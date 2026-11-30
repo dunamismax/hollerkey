@@ -15,6 +15,10 @@ BUILD.md tracks whatever is still open. Commit hashes refer to `main`.
 
 <!-- newest entries go directly below this line -->
 
+### Handoff moved from BUILD.md on 2026-11-30
+
+**2026-11-30 · The owner answered every open question (no step; docs only).** After `P0.3` the owner asked for every waiting question at once and answered them in the conversation. **Recorded:** `Q-1`–`Q-10` now carry the owner's answers, every one the default the plan already used, so no step's design changes. Three more were asked and recorded as `Q-11` (identities last 180 days), `Q-12` (`protocol-v1.ts` holds only what is served, confirming `P0.3`'s plan change) and `Q-13` (monitoring as on RiverMind). **Standing approvals** (D-15): deploys to `hollerkey.com` once the full gate passes and CI is green, administering `ubuntu-vm` for HollerKey, TestFlight uploads, and creating the App Store Connect records through the API. The tag, the release notes and the public App Store release still ask. **New decision D-17:** a session keeps going through ready steps, and the owner's in-person checks are listed under **Blockers** instead of stopping the work. **Facts:** the media port `3479` (UDP and TCP) is already forwarded to `ubuntu-vm`; the owner has an iPhone, AirPods or a Bluetooth headset and an Android phone, and no iPad, so `P4.7`, `P5.6` and `P6.3` name the iPhone and iPad work is verified in the Simulator. **Changed:** the App Store permission lost its draft header (confirmed as written); the owner gates on `P0.4` and `P3.6` are cleared; `AGENTS.md` sections 2, 3, 5 and 10 say the same. **Order chosen by the owner:** `P0.4`, then `P0.5`, then `P1.1`. **Checks:** none needed; no code changed. **Next:** **P0.4**: port `deploy/` from `rivermind-poker`, verify `4324` and `4325` with `ss -tlnp`, open `3479` in `ufw`, provision the databases, and deploy the Phase 0 shell.
+
 ### Phase 0 closed and step P0.5 moved from BUILD.md on 2026-11-30
 
 - [x] **P0.5 · Hardware-inspired visual kit and art generator** · Depends on: P0.1
