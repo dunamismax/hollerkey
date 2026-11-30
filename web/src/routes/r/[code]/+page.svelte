@@ -25,13 +25,9 @@
 	import { session } from '#lib/room/client.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
+	import { roomKind } from '#lib/room/words.ts';
 	import { readFragment } from '#lib/voice/psk.ts';
 
-	const MODES: Record<p.RoomMode, string> = {
-		walkie_talkie: 'Walkie-Talkie',
-		call: 'Group Call',
-		meeting: 'Group Meeting'
-	};
 	// How far up the key a finger slides to latch it, in CSS pixels.
 	const LATCH_PX = 56;
 	// The timer ring's circumference in its own units (r = 48).
@@ -593,7 +589,7 @@
 		{#if room}
 			<h2 class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase">
 				<span>{members.length} of {room.capacity} here</span>
-				<span class="ui-tag">{room.direct ? 'Drop a Line' : MODES[room.mode]}</span>
+				<span class="ui-tag">{roomKind(room)}</span>
 				<span class="ui-tag">{room.persistent ? 'Persistent' : 'Ephemeral'}</span>
 				{#if room.status === 'ringing'}<span class="ui-tag rx">Ringing</span>{/if}
 			</h2>

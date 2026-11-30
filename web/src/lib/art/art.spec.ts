@@ -28,7 +28,11 @@ const icons = await load<{
 }>('icons.js');
 const { readPalette } = await load<{ readPalette: () => Map<string, string> }>('palette.js');
 const { decodePng } = await load<{ decodePng: (png: Uint8Array) => Raster }>('png.js');
-const swift = await load<{ renderSwift: () => Map<string, string> }>('swift.js');
+const swift = await load<{
+	renderSwift: () => Map<string, string>;
+	renderAssets: () => { text: Map<string, string>; images: Map<string, Raster> };
+	artPieces: () => { name: string }[];
+}>('swift.js');
 
 const WEB = new URL('../../../', import.meta.url);
 const sprites = ui.renderUi();
@@ -157,6 +161,44 @@ test('the icons are the mark on the chassis, and the page names them', () => {
 	expect(head).toContain(`<meta name="theme-color" content="${palette.get(icons.THEME_COLOR)}" />`);
 }, 60_000);
 
-test('the app has no generated Swift before P4.1', () => {
-	expect(swift.renderSwift().size).toBe(0);
-});
+test('the app’s tokens, art and asset catalog are what the generators write (P4.1)', () => {
+	const files = swift.renderSwift();
+	expect([...files.keys()].map((path) => path.split('/').pop())).toEqual([
+		'Tokens.swift',
+		'ArtLibrary.swift'
+	]);
+	for (const [path, text] of files)
+		expect(read(path) === text, `${path} is stale: run pnpm art`).toBe(true);
+	// Every sprite of the site is a piece of the app's library, by its file's name.
+	expect(
+		swift
+			.artPieces()
+			.map((piece) => piece.name)
+			.sort()
+	).toEqual(
+		[...sprites.keys()]
+			.map((path) =>
+				path
+					.split('/')
+					.pop()!
+					.replace(/\.svg$/, '')
+					.replace(/^glyph-/, '')
+			)
+			.sort()
+	);
+	const assets = swift.renderAssets();
+	for (const [path, text] of assets.text)
+		expect(read(path), `${path} is stale: run pnpm art`).toBe(text);
+	const rgba = (name: string) => [
+		...[1, 3, 5].map((i) => parseInt(palette.get(name)!.slice(i, i + 2), 16)),
+		255
+	];
+	for (const [path, image] of assets.images) {
+		const committed = decodePng(new Uint8Array(readFileSync(new URL(path, WEB))));
+		expect(committed, `${path} is stale: run pnpm art`).toEqual(image);
+		expect([image.width, image.height]).toEqual([1024, 1024]);
+		const corner = [...image.data.subarray(0, 4)];
+		// The icon fills its square with the chassis; the dark and tinted ones stand on nothing.
+		expect(corner).toEqual(path.endsWith('/icon.png') ? rgba('chassis') : [0, 0, 0, 0]);
+	}
+}, 60_000);

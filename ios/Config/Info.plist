@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- What every release build adds to the generated Info.plist (P4.1): the launch
+	     screen is the chassis, the first screen without its content, as Apple asks. The
+	     colour is the asset catalog's Chassis, which `pnpm art` writes from theme.css.
+	     Config/Debug-Info.plist repeats it for debug builds. -->
+	<!-- Export compliance (docs/ios.md): standard algorithms only (TLS, and MLS and SFrame
+	     on CryptoKit and RustCrypto), so App Store Connect needs no documentation. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Chassis</string>
+	</dict>
+</dict>
+</plist>

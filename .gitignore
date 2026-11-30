@@ -13,10 +13,11 @@ node_modules/
 
 # The iPhone and iPad app's builds
 /ios/DerivedData/
+/ios/HollerKeyKit/.build/
+/ios/HollerKeyKit/.swiftpm/
+/ios/mls/swift/.swiftpm/
 /ios/mls/target/
 /ios/mls/swift/Frameworks/
 /ios/mls/swift/.build/
 *.xcframework
 
-# The app's voice page, built by `pnpm voice:bundle` until P5.6 retires it
-/ios/HollerKey/Voice.bundle/

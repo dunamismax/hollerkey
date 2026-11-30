@@ -1,0 +1,946 @@
+{
+	"note": "Written by pnpm ios:fixtures (web/src/lib/server/api/ios-fixtures.spec.ts). Never edit by hand.",
+	"http": [
+		{
+			"method": "GET",
+			"path": "/api/config",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "ConfigResponse",
+				"json": {
+					"protocol": 1,
+					"callsign_min": 2,
+					"callsign_max": 24,
+					"oldest_app_build": 1
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/session",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "SessionResponse",
+				"json": {
+					"ref": "ref-1",
+					"callsign": "callsign-1",
+					"created": true
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/session",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "SessionResponse",
+				"json": {
+					"ref": "ref-2",
+					"callsign": "callsign-2",
+					"created": true
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/session",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "SessionResponse",
+				"json": {
+					"ref": "ref-1",
+					"callsign": "callsign-1",
+					"created": false
+				}
+			}
+		},
+		{
+			"method": "PATCH",
+			"path": "/api/guest",
+			"request": {
+				"type": "RenameGuestRequest",
+				"json": {
+					"callsign": "callsign-3"
+				}
+			},
+			"status": 200,
+			"response": {
+				"type": "GuestResponse",
+				"json": {
+					"ref": "ref-1",
+					"callsign": "callsign-3"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms",
+			"request": {
+				"type": "CreateRoomRequest",
+				"json": {
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"floor": {
+						"control": "single",
+						"seconds": 15
+					}
+				}
+			},
+			"status": 201,
+			"response": {
+				"type": "CreateRoomResponse",
+				"json": {
+					"room": {
+						"id": "id-1",
+						"name": "name-1",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": null,
+						"floor": {
+							"control": "single",
+							"seconds": 15,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": []
+					},
+					"invite": {
+						"code": "code-1",
+						"path": "/r/code-1",
+						"kind": "permanent"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms",
+			"request": {
+				"type": "CreateRoomRequest",
+				"json": {
+					"mode": "call",
+					"persistent": true,
+					"floor": null
+				}
+			},
+			"status": 201,
+			"response": {
+				"type": "CreateRoomResponse",
+				"json": {
+					"room": {
+						"id": "id-2",
+						"name": "name-2",
+						"mode": "call",
+						"persistent": true,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": 1802592000,
+						"host": null,
+						"floor": null,
+						"members": []
+					},
+					"invite": {
+						"code": "code-2",
+						"path": "/r/code-2",
+						"kind": "permanent"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms",
+			"request": {
+				"type": "CreateRoomRequest",
+				"json": {
+					"mode": "meeting",
+					"persistent": false,
+					"floor": null
+				}
+			},
+			"status": 201,
+			"response": {
+				"type": "CreateRoomResponse",
+				"json": {
+					"room": {
+						"id": "id-3",
+						"name": "name-3",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": null,
+						"floor": null,
+						"members": []
+					},
+					"invite": {
+						"code": "code-3",
+						"path": "/r/code-3",
+						"kind": "permanent"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/quick",
+			"request": null,
+			"status": 201,
+			"response": {
+				"type": "CreateRoomResponse",
+				"json": {
+					"room": {
+						"id": "id-4",
+						"name": "name-4",
+						"mode": "call",
+						"persistent": false,
+						"direct": true,
+						"status": "ringing",
+						"capacity": 2,
+						"expires_at": null,
+						"host": null,
+						"floor": null,
+						"members": []
+					},
+					"invite": {
+						"code": "code-4",
+						"path": "/r/code-4",
+						"kind": "one_time"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms",
+			"request": {
+				"type": "CreateRoomRequest",
+				"json": {
+					"mode": "radio",
+					"persistent": false,
+					"floor": null
+				}
+			},
+			"status": 400,
+			"response": {
+				"type": "HttpError",
+				"json": {
+					"detail": "Invalid request: mode: must be \"walkie_talkie\", \"call\" or \"meeting\""
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/id-1/voice",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "VoiceGrantResponse",
+				"json": {
+					"room": "id-1",
+					"member": 1,
+					"token": "token-1",
+					"url": "/voice"
+				}
+			}
+		},
+		{
+			"method": "PATCH",
+			"path": "/api/guest",
+			"request": {
+				"type": "RenameGuestRequest",
+				"json": {
+					"callsign": null
+				}
+			},
+			"status": 200,
+			"response": {
+				"type": "GuestResponse",
+				"json": {
+					"ref": "ref-2",
+					"callsign": "callsign-4"
+				}
+			}
+		}
+	],
+	"messages": [
+		{
+			"from": "client",
+			"type": "HelloMessage",
+			"json": {
+				"type": "hello",
+				"protocol": 1
+			}
+		},
+		{
+			"from": "server",
+			"type": "WelcomeMessage",
+			"json": {
+				"type": "welcome",
+				"protocol": 1,
+				"ref": "ref-1",
+				"callsign": "callsign-3"
+			}
+		},
+		{
+			"from": "client",
+			"type": "JoinMessage",
+			"json": {
+				"type": "join",
+				"room": "id-1",
+				"invite": null
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "single",
+						"seconds": 15,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "single",
+						"seconds": 15,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						},
+						{
+							"member": 1,
+							"ref": "ref-2",
+							"callsign": "callsign-2"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorClaimMessage",
+			"json": {
+				"type": "floor.claim",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorGrantedMessage",
+			"json": {
+				"type": "floor.granted",
+				"room": "id-1",
+				"left_ms": 15000
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 0,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorReleaseMessage",
+			"json": {
+				"type": "floor.release",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 1,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorBreakInMessage",
+			"json": {
+				"type": "floor.break_in",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorGrantedMessage",
+			"json": {
+				"type": "floor.granted",
+				"room": "id-1",
+				"left_ms": 15000
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 0,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorReleaseMessage",
+			"json": {
+				"type": "floor.release",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorPolicyMessage",
+			"json": {
+				"type": "floor.policy",
+				"room": "id-1",
+				"control": "single",
+				"seconds": 15
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 1,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorPolicyMessage",
+			"json": {
+				"type": "floor.policy",
+				"room": "id-1",
+				"control": "open",
+				"seconds": 60
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "open",
+					"seconds": 60,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "open",
+						"seconds": 60,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						},
+						{
+							"member": 1,
+							"ref": "ref-2",
+							"callsign": "callsign-4"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "open",
+						"seconds": 60,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "HelloMessage",
+			"json": {
+				"type": "hello",
+				"protocol": 1
+			}
+		},
+		{
+			"from": "server",
+			"type": "WelcomeMessage",
+			"json": {
+				"type": "welcome",
+				"protocol": 1,
+				"ref": "ref-2",
+				"callsign": "callsign-2"
+			}
+		},
+		{
+			"from": "client",
+			"type": "JoinMessage",
+			"json": {
+				"type": "join",
+				"room": null,
+				"invite": "code-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "single",
+						"seconds": 15,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						},
+						{
+							"member": 1,
+							"ref": "ref-2",
+							"callsign": "callsign-2"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 0,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorClaimMessage",
+			"json": {
+				"type": "floor.claim",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorBusyMessage",
+			"json": {
+				"type": "floor.busy",
+				"room": "id-1",
+				"holder": 0
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorClaimMessage",
+			"json": {
+				"type": "floor.claim",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorGrantedMessage",
+			"json": {
+				"type": "floor.granted",
+				"room": "id-1",
+				"left_ms": 15000
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 1,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorRevokedMessage",
+			"json": {
+				"type": "floor.revoked",
+				"room": "id-1",
+				"reason": "break_in"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 0,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "FloorClaimMessage",
+			"json": {
+				"type": "floor.claim",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorGrantedMessage",
+			"json": {
+				"type": "floor.granted",
+				"room": "id-1",
+				"left_ms": 15000
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": 1,
+					"left_ms": 15000
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorRevokedMessage",
+			"json": {
+				"type": "floor.revoked",
+				"room": "id-1",
+				"reason": "timeout"
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "single",
+					"seconds": 15,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "FloorStateMessage",
+			"json": {
+				"type": "floor.state",
+				"room": "id-1",
+				"floor": {
+					"control": "open",
+					"seconds": 60,
+					"holder": null,
+					"left_ms": null
+				}
+			}
+		},
+		{
+			"from": "server",
+			"type": "GuestMessage",
+			"json": {
+				"type": "guest",
+				"ref": "ref-2",
+				"callsign": "callsign-4"
+			}
+		},
+		{
+			"from": "server",
+			"type": "RoomMessage",
+			"json": {
+				"type": "room",
+				"room": {
+					"id": "id-1",
+					"name": "name-1",
+					"mode": "walkie_talkie",
+					"persistent": false,
+					"direct": false,
+					"status": "open",
+					"capacity": 50,
+					"expires_at": null,
+					"host": 0,
+					"floor": {
+						"control": "open",
+						"seconds": 60,
+						"holder": null,
+						"left_ms": null
+					},
+					"members": [
+						{
+							"member": 0,
+							"ref": "ref-1",
+							"callsign": "callsign-3"
+						},
+						{
+							"member": 1,
+							"ref": "ref-2",
+							"callsign": "callsign-4"
+						}
+					]
+				}
+			}
+		},
+		{
+			"from": "client",
+			"type": "JoinMessage",
+			"json": {
+				"type": "join",
+				"room": null,
+				"invite": "no-such-invite00"
+			}
+		},
+		{
+			"from": "server",
+			"type": "ErrorMessage",
+			"json": {
+				"type": "error",
+				"code": "code-5",
+				"message": "That room is not open: it may have ended, or its link was used or is wrong."
+			}
+		},
+		{
+			"from": "client",
+			"type": "LeaveMessage",
+			"json": {
+				"type": "leave",
+				"room": "id-1"
+			}
+		},
+		{
+			"from": "server",
+			"type": "LeftMessage",
+			"json": {
+				"type": "left",
+				"room": "id-1",
+				"reason": "left"
+			}
+		}
+	]
+}

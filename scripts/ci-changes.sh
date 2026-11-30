@@ -11,7 +11,11 @@
 #           deploy relies on (deploy/ci-status.py)
 #   e2e     Playwright, one job per browser engine, desktop and phone
 #   voice   pnpm voice:check
-#   ios     ios/test.sh (its job arrives with P4.1)
+#   ios_package  ios-package: ios/test.sh package (HollerKeyKit's swift test), for the
+#           app or anything it talks to or is generated from (P4.1)
+#   ios_ui  ios-ui: ios/test.sh app (the UI tests in a simulator), only for the app's
+#           own sources: its screens, its UI tests, the kit's sources, the project,
+#           its configuration and the script (P4.1, D-18)
 #   mls     ios-mls: pnpm voice:mls, ios/mls/build-apple.sh and HollerKeyMLS's
 #           swift test, only for the MLS member's own files (P5.1, D-18)
 #
@@ -22,8 +26,8 @@
 # in step with AGENTS.md section 4 ("Before each push") and section 6.
 set -euo pipefail
 
-quick=false e2e=false voice=false ios=false mls=false
-all() { quick=true e2e=true voice=true ios=true mls=true; }
+quick=false e2e=false voice=false ios_package=false ios_ui=false mls=false
+all() { quick=true e2e=true voice=true ios_package=true ios_ui=true mls=true; }
 
 if [[ ${1:-} == - ]]; then
 	files=$(cat)
@@ -47,7 +51,10 @@ while IFS= read -r file; do
 		scripts/* | deploy/*) quick=true ;;
 		# The app's Rust MLS member, held to ts-mls by voice:mls.
 		ios/mls/*) mls=true ;;
-		ios/*) ios=true ;;
+		ios/HollerKey/* | ios/HollerKeyUITests/* | ios/HollerKeyKit/Sources/* | \
+			ios/HollerKey.xcodeproj/* | ios/Config/* | ios/test.sh)
+			ios_package=true ios_ui=true ;;
+		ios/*) ios_package=true ;;
 		web/*)
 			quick=true e2e=true
 			case $file in
@@ -55,10 +62,11 @@ while IFS= read -r file; do
 				web/package.json | web/pnpm-lock.yaml | web/pnpm-workspace.yaml | web/patches/*) all ;;
 				# What the app speaks to or is generated from (AGENTS.md section 4).
 				web/src/lib/protocol-v1.ts | web/src/lib/server/api/* | web/src/lib/server/room/* | \
-					web/server/* | \
-					web/scripts/protocol-swift.ts | web/scripts/ios-fixtures.ts | \
-					web/scripts/art/* | web/scripts/generate-art.js | web/voice/app/*)
-					ios=true ;;
+					web/server/* | web/src/lib/room/words.ts | web/src/lib/room/ios-display.spec.ts | \
+					web/src/lib/art/ios-art.spec.ts | web/src/styles/theme.css | web/src/styles/kit.css | \
+					web/src/styles/contrast.ts | web/scripts/protocol-swift.ts | \
+					web/scripts/art/* | web/scripts/generate-art.js)
+					ios_package=true ;;
 			esac
 			case $file in
 				# The voice stack: SFrame, MLS, signalling, the SFU and its checks.
@@ -69,7 +77,7 @@ while IFS= read -r file; do
 			esac
 			# Voice signalling and SFrame are ported to Swift.
 			case $file in
-				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe*) ios=true ;;
+				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe*) ios_package=true ;;
 			esac
 			# The MLS design the app's Rust member is held to.
 			case $file in
@@ -81,4 +89,5 @@ while IFS= read -r file; do
 	esac
 done <<< "$files"
 
-printf 'quick=%s\ne2e=%s\nvoice=%s\nios=%s\nmls=%s\n' "$quick" "$e2e" "$voice" "$ios" "$mls"
+printf 'quick=%s\ne2e=%s\nvoice=%s\nios_package=%s\nios_ui=%s\nmls=%s\n' \
+	"$quick" "$e2e" "$voice" "$ios_package" "$ios_ui" "$mls"

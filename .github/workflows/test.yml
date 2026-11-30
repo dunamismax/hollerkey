@@ -7,8 +7,8 @@ permissions:
 # `changes` and `quick`, and counts a job `changes` skipped as passed when the
 # code it would test passed earlier); the browsers run beside it, one job per
 # engine; `voice` runs the voice checks when the voice stack changed;
-# `ios-mls` (P5.1) the app's Rust MLS member against ts-mls. P4.1 adds the
-# app's own jobs, gated on their own outputs below.
+# `ios-mls` (P5.1) the app's Rust MLS member against ts-mls; `ios-package` and
+# `ios-ui` (P4.1) the app itself, each gated on its own output.
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -17,7 +17,8 @@ jobs:
       quick: ${{ steps.diff.outputs.quick }}
       e2e: ${{ steps.diff.outputs.e2e }}
       voice: ${{ steps.diff.outputs.voice }}
-      ios: ${{ steps.diff.outputs.ios }}
+      ios_package: ${{ steps.diff.outputs.ios_package }}
+      ios_ui: ${{ steps.diff.outputs.ios_ui }}
       mls: ${{ steps.diff.outputs.mls }}
     steps:
       - uses: actions/checkout@v6
@@ -171,6 +172,101 @@ jobs:
         with:
           name: voice-check
           path: web/test-results-voice-check/
+          retention-days: 7
+
+  # The iPhone and iPad app (Phase 4, docs/ios.md), in two jobs from the start
+  # (RiverMind Poker's D-27 split, D-18). GitHub's newest stable runner has Xcode
+  # 26.6 and iOS 26.5, not the Xcode 27.2 this Mac has; 26.6 is pinned, which
+  # also proves the app builds with Swift 6.2 for its oldest iOS, 26. Warnings
+  # fail the build.
+  #
+  # ios-package (a few minutes): HollerKeyKit's tests with swift test against
+  # the Node server built from web/, on the app's or the server's changes.
+  # PostgreSQL 18 is there for the kit's checks that restart a server on a
+  # database (from P4.2). A macOS runner has no service containers, so
+  # Homebrew's, on a cluster of its own over TCP alone; PostgreSQL will not
+  # start on macOS without a valid locale.
+  ios-package:
+    needs: changes
+    if: needs.changes.outputs.ios_package == 'true'
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: xcodebuild -version && swift --version
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm build
+        working-directory: web
+      - name: Start PostgreSQL 18
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          LC_ALL: en_US.UTF-8
+        run: |
+          brew install --quiet postgresql@18
+          pg="$(brew --prefix postgresql@18)/bin"
+          "$pg/initdb" --pgdata "$RUNNER_TEMP/pg" --username hollerkey --auth trust --encoding UTF8 >/dev/null
+          "$pg/pg_ctl" --pgdata "$RUNNER_TEMP/pg" --log "$RUNNER_TEMP/pg.log" --wait \
+            --options "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=" start
+          "$pg/createdb" --host 127.0.0.1 --port 5433 --username hollerkey hollerkey_test
+          echo "HOLLERKEY_TEST_DATABASE_URL=postgresql://hollerkey@127.0.0.1:5433/hollerkey_test" >> "$GITHUB_ENV"
+      - run: ios/test.sh package
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-package-logs
+          path: ios/DerivedData/logs/
+          retention-days: 7
+
+  # ios-ui: the app's UI tests in a simulator, against the Node server built
+  # from web/, only on a change to the app, its UI tests, the kit's sources, the
+  # project or the script. A push while one runs waits for it, and a later push
+  # replaces a run still waiting, so a burst of pushes runs the app's tests on
+  # its first and last commits alone.
+  ios-ui:
+    needs: changes
+    if: needs.changes.outputs.ios_ui == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    concurrency:
+      group: ios-ui-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: xcodebuild -version && swift --version
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm build
+        working-directory: web
+      - run: ios/test.sh app
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-results
+          path: |
+            ios/DerivedData/results/
+            ios/DerivedData/logs/
           retention-days: 7
 
   # ios-mls (P5.1, RiverMind's D-27 split, D-18): the app's MLS member, mls-rs

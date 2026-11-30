@@ -182,7 +182,8 @@ Each run migrates one template database and clones a database from it for each V
 | `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `web/` changed | Beside `quick`: each installs its own browser, builds, and runs `pnpm e2e` at desktop and phone sizes with a `postgres:18` service. |
 | `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1 on; the tap, recovery, RNNoise and PSK checks from P1.6). |
 | `ios-mls` | the app's MLS member (`ios/mls/`), the design it is held to (`web/src/lib/voice/{group,delivery,psk}.ts`, `web/scripts/mls-native.ts`), the `ts-mls` patch, dependencies | On macOS: `pnpm voice:mls` (mls-rs against ts-mls, some 20,000 group steps), `ios/mls/build-apple.sh`, and `swift test` on `HollerKeyMLS` (P5.1). |
-| `ios` (from P4.1) | the app, or what it talks to | `ios/test.sh`. |
+| `ios-package` | the app, its kit and fixtures, or anything of the site it speaks to or is generated from (the API, the room server, the protocol, the words, the art and the stylesheets) | On macOS with Homebrew's PostgreSQL 18: `ios/test.sh package`, HollerKeyKit's `swift test` (P4.1, [docs/ios.md](docs/ios.md)). |
+| `ios-ui` | only the app's screens, its UI tests, the kit's sources, the Xcode project, `ios/Config/` and `ios/test.sh` | On macOS: `ios/test.sh app`, the UI tests in a simulator; a later push replaces a run still waiting (P4.1). |
 
 A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
 

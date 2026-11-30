@@ -1,6 +1,6 @@
 // Writes the site's art (P0.5): the interface sprites (scripts/art/ui.js), the
-// site's icons (scripts/art/icons.js) and, from P4.1, the iPhone and iPad app's
-// tokens, art and icons (scripts/art/swift.js), and removes any sprite it no
+// site's icons (scripts/art/icons.js) and the iPhone and iPad app's tokens, art,
+// icons and colours (scripts/art/swift.js, P4.1), and removes any sprite it no
 // longer makes. With --preview DIR it also writes a page there for review
 // (art.html): every sprite at 1x and 2x on each surface, and the icons, to open
 // in a browser at each density. Keep DIR outside the repository.
@@ -9,18 +9,21 @@ import { dirname, relative, resolve } from 'node:path';
 import { renderIcons } from './art/icons.js';
 import { colours } from './art/palette.js';
 import { encodePng } from './art/png.js';
-import { renderSwift } from './art/swift.js';
+import { renderAssets, renderSwift } from './art/swift.js';
 import { DIR, renderUi } from './art/ui.js';
 
 const WEB = resolve(import.meta.dirname, '..');
 const ui = renderUi();
 const icons = renderIcons();
 const swift = renderSwift();
+const assets = renderAssets();
 const files = new Map([
 	...ui,
 	...icons.svgs,
 	...[...icons.images].map(([path, image]) => [path, encodePng(image)]),
-	...swift
+	...swift,
+	...assets.text,
+	...[...assets.images].map(([path, image]) => [path, encodePng(image)])
 ]);
 for (const [path, bytes] of files) {
 	const target = resolve(WEB, path);

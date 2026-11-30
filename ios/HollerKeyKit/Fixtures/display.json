@@ -1,0 +1,99 @@
+{
+	"note": "Written by pnpm ios:fixtures (web/src/lib/room/ios-display.spec.ts). Never edit by hand.",
+	"consoleActions": [
+		{
+			"id": "walkie_talkie",
+			"label": "New Walkie-Talkie",
+			"hint": "Push to talk, one speaker at a time",
+			"glyph": "radio"
+		},
+		{
+			"id": "line",
+			"label": "Drop a Line",
+			"hint": "A 1-on-1 call with a one-time link",
+			"glyph": "line"
+		},
+		{
+			"id": "call",
+			"label": "Start Group Call",
+			"hint": "Everyone talks at once, up to 50",
+			"glyph": "call"
+		},
+		{
+			"id": "meeting",
+			"label": "Start Group Meeting",
+			"hint": "Raise a hand to speak",
+			"glyph": "meeting"
+		}
+	],
+	"modes": [
+		{
+			"mode": "walkie_talkie",
+			"name": "Walkie-Talkie"
+		},
+		{
+			"mode": "call",
+			"name": "Group Call"
+		},
+		{
+			"mode": "meeting",
+			"name": "Group Meeting"
+		}
+	],
+	"roomKinds": [
+		{
+			"mode": "walkie_talkie",
+			"direct": false,
+			"kind": "Walkie-Talkie"
+		},
+		{
+			"mode": "walkie_talkie",
+			"direct": true,
+			"kind": "Drop a Line"
+		},
+		{
+			"mode": "call",
+			"direct": false,
+			"kind": "Group Call"
+		},
+		{
+			"mode": "call",
+			"direct": true,
+			"kind": "Drop a Line"
+		},
+		{
+			"mode": "meeting",
+			"direct": false,
+			"kind": "Group Meeting"
+		},
+		{
+			"mode": "meeting",
+			"direct": true,
+			"kind": "Drop a Line"
+		}
+	],
+	"keeps": [
+		{
+			"persistent": false,
+			"name": "Ephemeral",
+			"hint": "An ephemeral room is never written down, and is gone the moment it empties."
+		},
+		{
+			"persistent": true,
+			"name": "Persistent",
+			"hint": "A Persistent Channel is kept, with a link that keeps working, until nobody joins it for 30 days."
+		}
+	],
+	"controls": [
+		{
+			"control": "single",
+			"name": "Floor control",
+			"hint": "One speaker at a time, for up to 60 seconds; others hear a busy tone."
+		},
+		{
+			"control": "open",
+			"name": "Open PTT",
+			"hint": "Anyone keys up at any time."
+		}
+	]
+}

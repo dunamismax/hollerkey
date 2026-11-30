@@ -33,6 +33,8 @@
 		"voice:check": "playwright test --config playwright.voice-check.config.ts",
 		"voice:load": "node scripts/voice-load.ts",
 		"voice:mls": "node scripts/mls-native.ts",
+		"protocol:swift": "node scripts/protocol-swift.ts",
+		"ios:fixtures": "IOS_FIXTURES=write vitest --run src/lib/art/ios-art.spec.ts src/lib/room/ios-display.spec.ts src/lib/server/api/ios-fixtures.spec.ts",
 		"voice:measure": "playwright test --config playwright.voice-measure.config.ts"
 	},
 	"devDependencies": {

@@ -1,0 +1,158 @@
+{
+	"note": "Written by pnpm ios:fixtures (web/src/lib/art/ios-art.spec.ts). Never edit by hand.",
+	"cell": {
+		"width": 40,
+		"height": 40
+	},
+	"columns": 6,
+	"scales": [
+		2,
+		3
+	],
+	"pieces": [
+		{
+			"name": "radio",
+			"x": 0,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "a7ee19183cd25c7ed29b0be65c2b1c4ffe96231afe22cd3d4ddf30eb2aad8077"
+		},
+		{
+			"name": "call",
+			"x": 40,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "d8da30a5564f4ae7f6092c12c40dfc2dcebbcca205b9978d7989469dab2f2c50"
+		},
+		{
+			"name": "meeting",
+			"x": 80,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "fffa5c8515f33767338c35e5809af6c40ae11e9cfa944aa321efe07c9b168db7"
+		},
+		{
+			"name": "line",
+			"x": 120,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "0be0ec2e721b2504727ac4bfeb2b7d106c0f8e22c48e26febc4ceb9afa02f806"
+		},
+		{
+			"name": "mic",
+			"x": 160,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "91c5739347a7f1e37311f8c2f82150f0a093b44fe7e7710440a4a67c0be8499d"
+		},
+		{
+			"name": "mic-off",
+			"x": 200,
+			"y": 0,
+			"width": 24,
+			"height": 24,
+			"sha256": "cb4228477511d8d8fc1f85b19aeacd6d0f530ad1df10c7453a2f97f1901c4c90"
+		},
+		{
+			"name": "listen",
+			"x": 0,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "44cad4752e5dc83a71db5a1d779136b294f966ddabbb14874d11bb0c81b0df1b"
+		},
+		{
+			"name": "deafen",
+			"x": 40,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "e6e1421f39ce7a4742887076a9fb90eaa38a8aad83dd14d31e1ea95e077240cc"
+		},
+		{
+			"name": "speaker",
+			"x": 80,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "3d40dace6e4b93dd8be01989bd9492c2b7d0e984165e91b26bfa8aba1f2147ff"
+		},
+		{
+			"name": "hand",
+			"x": 120,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "bc91e30266f77f00d5052114162092d26b8c9b571a46a8ceb9d912f344ba1c19"
+		},
+		{
+			"name": "link",
+			"x": 160,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "e5a88999d47432582ca938b3a5145d3d0c7a66177e3c8960fb1976bc39636eeb"
+		},
+		{
+			"name": "qr",
+			"x": 200,
+			"y": 40,
+			"width": 24,
+			"height": 24,
+			"sha256": "6da32c80b1edda12e92b6052784f068ceafaf8c30cd7b0f0066ab57ef501989a"
+		},
+		{
+			"name": "lock",
+			"x": 0,
+			"y": 80,
+			"width": 24,
+			"height": 24,
+			"sha256": "2d25b99c29d44e1ffb592586e54b54eeb82ac8bcada431c0c126f778cb5b714c"
+		},
+		{
+			"name": "shield",
+			"x": 40,
+			"y": 80,
+			"width": 24,
+			"height": 24,
+			"sha256": "b0f3d45b1e1ab1092c6b523b31341256a5b35c6caa71464855ae1053f287a1c2"
+		},
+		{
+			"name": "signal",
+			"x": 80,
+			"y": 80,
+			"width": 24,
+			"height": 24,
+			"sha256": "aaf05d56a8cbeddb239f8a5fa8c1f1ecb41cf60f517dfcc4787c87018ae29e78"
+		},
+		{
+			"name": "settings",
+			"x": 120,
+			"y": 80,
+			"width": 24,
+			"height": 24,
+			"sha256": "b4f388038f3776964b6d18680e5598965153510053c39e287524e1e61be51bb6"
+		},
+		{
+			"name": "burn",
+			"x": 160,
+			"y": 80,
+			"width": 24,
+			"height": 24,
+			"sha256": "42aab15503e0a3657ad6492a8c530f29c8e8505dcb0839542d05ad57b7a8723e"
+		},
+		{
+			"name": "mark",
+			"x": 200,
+			"y": 80,
+			"width": 32,
+			"height": 32,
+			"sha256": "2733826e8426fd3a2cec4cb71b3775b53af031a303c0ce8044a9814f3ce21e2a"
+		}
+	]
+}

@@ -11,40 +11,24 @@
 	import { onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { burn, createRoom, dropALine, rename, session as openSession } from '#lib/room/client.ts';
+	import {
+		CONSOLE_ACTIONS,
+		CONTROL_NAMES,
+		KEEP_NAMES,
+		controlHint,
+		keepHint,
+		type ConsoleAction
+	} from '#lib/room/words.ts';
 	import { fragmentOf, newLinkSecret } from '#lib/voice/psk.ts';
 
-	type Action = 'walkie_talkie' | 'line' | 'call' | 'meeting';
+	type Action = ConsoleAction;
 
-	const actions: { id: Action; label: string; hint: string; glyph: string; key: string }[] = [
-		{
-			id: 'walkie_talkie',
-			label: 'New Walkie-Talkie',
-			hint: 'Push to talk, one speaker at a time',
-			glyph: 'sprite glyph glyph-radio',
-			key: 'ui-btn amber console-key'
-		},
-		{
-			id: 'line',
-			label: 'Drop a Line',
-			hint: 'A 1-on-1 call with a one-time link',
-			glyph: 'sprite glyph glyph-line',
-			key: 'ui-btn console-key'
-		},
-		{
-			id: 'call',
-			label: 'Start Group Call',
-			hint: 'Everyone talks at once, up to 50',
-			glyph: 'sprite glyph glyph-call',
-			key: 'ui-btn console-key'
-		},
-		{
-			id: 'meeting',
-			label: 'Start Group Meeting',
-			hint: 'Raise a hand to speak',
-			glyph: 'sprite glyph glyph-meeting',
-			key: 'ui-btn console-key'
-		}
-	];
+	// The keys' words come from words.ts, which the app shares; their look is the page's.
+	const actions = CONSOLE_ACTIONS.map((action) => ({
+		...action,
+		glyph: `sprite glyph glyph-${action.glyph}`,
+		key: action.id === 'walkie_talkie' ? 'ui-btn amber console-key' : 'ui-btn console-key'
+	}));
 
 	let guest = $state<p.SessionResponse | null>(null);
 	let status = $state('Tuning in…');
@@ -274,7 +258,7 @@
 							aria-pressed={!persistent}
 							onclick={() => (persistent = false)}
 						>
-							Ephemeral
+							{KEEP_NAMES.ephemeral}
 						</button>
 						<button
 							class="ui-btn choice small"
@@ -282,13 +266,11 @@
 							aria-pressed={persistent}
 							onclick={() => (persistent = true)}
 						>
-							Persistent
+							{KEEP_NAMES.persistent}
 						</button>
 					</div>
 					<p class="text-xs text-mist">
-						{persistent
-							? 'A Persistent Channel is kept, with a link that keeps working, until nobody joins it for 30 days.'
-							: 'An ephemeral room is never written down, and is gone the moment it empties.'}
+						{keepHint(persistent)}
 					</p>
 				</fieldset>
 				<fieldset class="flex flex-col gap-2">
@@ -300,7 +282,7 @@
 							aria-pressed={control === 'single'}
 							onclick={() => (control = 'single')}
 						>
-							Floor control
+							{CONTROL_NAMES.single}
 						</button>
 						<button
 							class="ui-btn choice small"
@@ -308,13 +290,11 @@
 							aria-pressed={control === 'open'}
 							onclick={() => (control = 'open')}
 						>
-							Open PTT
+							{CONTROL_NAMES.open}
 						</button>
 					</div>
 					<p class="text-xs text-mist">
-						{control === 'single'
-							? 'One speaker at a time, for up to 60 seconds; others hear a busy tone.'
-							: 'Anyone keys up at any time.'}
+						{controlHint(control)}
 					</p>
 				</fieldset>
 				<fieldset class="flex flex-col gap-2">

@@ -1,0 +1,51 @@
+import XCTest
+
+/// How long the UI tests wait (P4.1, sized as RiverMind Poker's were after its CI). CI's
+/// macOS runner is sometimes many times slower than this Mac: RiverMind's once took 23 s
+/// to set up a launch's automation session, and 50 s for one accessibility snapshot.
+/// A wait returns as soon as its element comes, so a long one costs only a failing test.
+enum UIWait {
+    /// A screen: the console after a launch, a room after a tap, a label a server changes.
+    static let screen: TimeInterval = 60
+    /// A sheet or card a tap opens on a screen already there.
+    static let sheet: TimeInterval = 30
+}
+
+extension XCUIApplication {
+    /// Launches the app and waits for the console: the first screen of every launch.
+    func launchToConsole(file: StaticString = #filePath, line: UInt = #line) {
+        launch()
+        let console = descendants(matching: .any)["console.ready"].firstMatch
+        XCTAssertTrue(
+            console.waitForExistence(timeout: UIWait.screen), "the console did not come", file: file, line: line)
+    }
+
+    /// Taps `button` until `target` is there, three times at most. A tap can land on a
+    /// banner from the system over the app's bar (RiverMind's CI simulator showed “Ready for
+    /// Apple Intelligence” there, and a tap opened Settings), so the app is brought
+    /// back to the front before each try, and a banner is waited out.
+    @discardableResult
+    func tap(
+        _ button: XCUIElement, until target: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) -> Bool {
+        for _ in 0..<3 {
+            if target.exists { return true }
+            if state != .runningForeground {
+                activate()
+                _ = wait(for: .runningForeground, timeout: UIWait.sheet)
+            }
+            waitOutBanners()
+            if button.waitForExistence(timeout: UIWait.sheet) && button.isHittable { button.tap() }
+            if target.waitForExistence(timeout: UIWait.sheet) { return true }
+        }
+        XCTFail("\(target) did not come after tapping \(button)", file: file, line: line)
+        return false
+    }
+
+    /// Waits, at most 15 s, while the system shows a notification banner.
+    func waitOutBanners() {
+        let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .otherElements["NotificationShortLookView"]
+        for _ in 0..<30 where banner.exists { usleep(500_000) }
+    }
+}

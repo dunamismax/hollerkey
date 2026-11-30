@@ -83,13 +83,20 @@ function inside(shape, px, py) {
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** The icon as RGBA, from the same shapes as its SVG: each pixel the mean of its samples' colours. */
-export function rasterise(icon, c, samples = 8) {
+/**
+ * The icon as RGBA, from the same shapes as its SVG: each pixel the mean of its
+ * samples' colours. `style` is for the app's icons (swift.js): without
+ * `background` the mark stands on nothing, and with `tint` its chassis-coloured
+ * details are holes and the rest is that one colour, as iOS's tinted icons ask.
+ */
+export function rasterise(icon, c, samples = 8, style = { background: true, tint: null }) {
 	const { size, radius } = icon;
 	const { x, y, scale } = placement(icon);
 	// Back to the mark's own box, where the shapes are: each sample is mapped there once.
 	const square = { type: 'rect', x: 0, y: 0, w: size, h: size, r: radius };
-	const layers = [...MARK].reverse().map((s) => [s, rgb(c(s.colour))]);
+	const layers = [...MARK]
+		.reverse()
+		.map((s) => [s, style.tint && s.colour === 'chassis' ? null : rgb(c(style.tint ?? s.colour))]);
 	const ground = rgb(c('chassis'));
 	const data = new Uint8Array(size * size * 4);
 	for (let py = 0; py < size; py++) {
@@ -106,7 +113,8 @@ export function rasterise(icon, c, samples = 8) {
 					const mx = (sx - x) / scale;
 					const my = (sy - y) / scale;
 					const hit = layers.find(([shape]) => inside(shape, mx, my));
-					const colour = hit ? hit[1] : ground;
+					const colour = hit ? hit[1] : style.background ? ground : null;
+					if (!colour) continue;
 					r += colour[0];
 					g += colour[1];
 					b += colour[2];
