@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `31a1977` (2026-11-30, "Split CI's iOS job and wait out slow runners in the UI tests (P6A.13)").
+**Last reviewed:** `e118bd5` (2026-11-30, "Verify backups with a restore drill and a live mid-hand restart (P7.2)").
 
 ## How to check
 
@@ -23,6 +23,17 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 11): `31a1977`..`e118bd5`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `e118bd5` | Verify backups with a restore drill and a live mid-hand restart (P7.2) | **Deferred** to `P6.2`: `deploy/restore-drill.sh` (restore the latest off-site dump onto a scratch database, migrate, have the release read it, drop it) is the site's own half of "verified backups"; HollerKey's persistent channels are its only rows. The live restart test's locator fix is poker-only. |
+| `fc7b9e8` | Review table voice for the security review (P7.5) | **Deferred** to `P6.5`: RiverMind's `docs/security-review.md` voice section (tokens, member lists, limits, MLS delivery rules, the inherent limits of group keys and the in-memory token ledger) is the checklist to hold HollerKey's voice service to there. No code finding upstream. |
+| `dc96ebb` | Let moderation close a table whose id starts with a dash (P6A.18) | **Skipped for now**: HollerKey has no operator moderation CLI. If `P2.5` or `P6.2` adds one, a room id is base64url and can start with `-`, so its argument parsing must take one as RiverMind's now does. |
+| `18fbd86`, `0c5158d` | Record deploys (P6A.18, P6A.13, P7.2) | **Skipped**: tracker only. |
+
+**`bebbdeb`'s real-iPhone result** (asked at the last review): still not in. RiverMind's `P5D.16` (two iPhones on TestFlight build 8) is waiting on its owner; read it again at the next review.
 
 ### Reviewed 2026-11-30 (run 10): `0fcccac`..`31a1977`
 
