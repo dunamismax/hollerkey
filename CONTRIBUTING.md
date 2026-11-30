@@ -122,6 +122,29 @@ Each run migrates one template database and clones a database from it for each V
 
 `.github/workflows/test.yml` runs on every push: `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`, and `pnpm e2e` in Chromium, Firefox and WebKit at desktop and phone sizes. A failed run is the next session's first job.
 
+## Deploying hollerkey.com
+
+`https://hollerkey.com` runs on the owner's `ubuntu-vm` under that host's web platform contract (`/home/sawyer/github/ubuntu-vm-backup/docs/web-platform.md`, which wins over this guide). Everything is in `deploy/`:
+
+| File | What it is |
+| --- | --- |
+| `setup-database.sh` | Creates the `hollerkey` and `hollerkey_test` databases, the four roles, their `pg_hba.conf` rules, the root-only env files in `/etc/web-apps/hollerkey/` and the session secret in `/var/lib/hollerkey/secret`. Safe to rerun; it keeps passwords and the secret. |
+| `hollerkey-web.service` | The site: `build/start.js` on `127.0.0.1:4324` as a dynamic user. |
+| `hollerkey-voice.service` | The voice service on `127.0.0.1:4325` and media on UDP and TCP `3479`. Installed but not started until a release has `build/voice/` (`P1.4`). |
+| `hollerkey.com.caddy` | The Caddy site: `/voice` to the voice service, everything else to the site, HSTS, rate limits, and no access log. |
+| `voice-firewall.nft` | Caps TCP connections to `3479` at 32 per IPv4 address or IPv6 `/64`, in its own `inet hollerkey_voice` table. |
+| `update.sh` | The fix-forward deploy of `origin/main`: build, stage, dump and migrate, candidate checks, switch, verify, voice, Caddy, record. |
+| `smoke.sh` | The quick check of a server: `deploy/smoke.sh https://hollerkey.com`. |
+| `ci-status.py` | Whether CI's `web` job passed a commit, so the deploy need not run Vitest again. |
+
+First time on the host, as root: clone the repository to `/home/sawyer/github/hollerkey` as `sawyer`, then `with-deploy-lock bash /home/sawyer/github/hollerkey/deploy/setup-database.sh`. Every deploy after that is one command, as root, once CI is green on the commit:
+
+```sh
+bash /home/sawyer/github/hollerkey/deploy/update.sh
+```
+
+It stops at the first failure and says which step. Until the switch the old release keeps serving; after it, fix forward with a new commit, never by pointing `current` back. Check the deployed site from the Mac with `pnpm e2e:live` (from `web/`; `LIVE_URL` points it elsewhere): it makes one guest there and burns it again.
+
 ## Git
 
 Work on `main` alone: no branches, no pull requests, no force-pushes. Commit a step when its criteria are verified, with a short imperative summary and a brief body that names the `BUILD.md` step. One `git push origin main` updates both GitHub and Codeberg. No commit, comment or document credits an AI tool.

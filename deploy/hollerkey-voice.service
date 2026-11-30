@@ -1,0 +1,111 @@
+# HollerKey voice (D-8): installed as /etc/systemd/system/hollerkey-voice.service
+# by deploy/update.sh. Runs build/voice/voice.js of the current release, with
+# mediasoup's worker binary beside it (web/vite.voice.config.ts, P1.4), on the
+# host's pinned Node 26. It relays each room's encrypted audio and carries its
+# MLS group, holds no key that could open a frame, and keeps its rooms in memory
+# only (docs/voice.md).
+#
+# Until P1.4 builds the voice service, a release has no build/voice/voice.js:
+# update.sh installs this unit but does not enable or start it, and
+# ConditionPathExists= below keeps it from starting by accident.
+#
+# It is a unit of its own, apart from hollerkey-web, for two reasons. It is
+# the one HollerKey process that listens beyond loopback: media arrive on UDP
+# and TCP 3479 from the internet (Q-1), an exception to the host's web platform
+# contract, which D-8 and D-15 make. And conversations outlast site deploys:
+# update.sh restarts this unit only when build/voice/, this file or the voice
+# key changed. Signalling listens on loopback only, on 127.0.0.1:4325, where
+# Caddy carries wss://hollerkey.com/voice.
+#
+# update.sh starts a copy of this file as hollerkey-voice-candidate before
+# every deploy: it rewrites the release path, PORT, VOICE_MEDIA_PORT and the
+# SocketBindAllow= lines to free candidate ports, and VOICE_LISTEN_IPS to
+# loopback, and leaves out the ExecStartPre= line, so a candidate never touches
+# the live port's firewall table. Keep HOST and PORT on one Environment= line,
+# the media settings on another, the firewall on one ExecStartPre= line, and
+# name the release only as /srv/hollerkey.com/current.
+[Unit]
+Description=HollerKey voice (hollerkey.com)
+Documentation=https://github.com/dunamismax/hollerkey
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/srv/hollerkey.com/current/build/voice/voice.js
+StartLimitIntervalSec=300
+StartLimitBurst=20
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=hollerkey-voice
+Group=hollerkey-voice
+WorkingDirectory=/srv/hollerkey.com/current
+# The cap on TCP connections to the media port from one address
+# (deploy/voice-firewall.nft): loaded as root before the service starts, so it
+# is there after a reboot. The `+` lifts this unit's sandbox for that one
+# command; the service itself runs with none of root's powers.
+ExecStartPre=+/usr/sbin/nft -f /srv/hollerkey.com/current/deploy/voice-firewall.nft
+ExecStart=/opt/node-26/bin/node /srv/hollerkey.com/current/build/voice/voice.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4325
+# The site's pages, and the iPhone and iPad app's voice page (Phase 4), which
+# WebKit sends as `hollerkey-voice://app`.
+Environment=VOICE_ORIGINS=https://hollerkey.com,hollerkey-voice://app
+# Media on every address of the VM, announced as the router's public address,
+# which the site's own name points at. The router and the Windows host forward
+# 3479 here (Q-1).
+Environment=VOICE_MEDIA_PORT=3479 VOICE_LISTEN_IPS=0.0.0.0
+Environment=VOICE_ANNOUNCED_HOST=hollerkey.com
+# The voice key, derived from the site's secret by update.sh
+# (`voice.js derive-key`): tokens from the web service verify under it, and
+# nothing here can sign a session cookie. Root-only where it is; systemd hands
+# this service a read-only copy.
+LoadCredential=voice-key:/var/lib/hollerkey/voice-key
+Environment=VOICE_KEY_FILE=%d/voice-key
+# A media worker that dies is replaced inside the service. If none can be
+# started, the service stops, and it starts again here.
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+SyslogIdentifier=hollerkey-voice
+
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# No MemoryDenyWriteExecute: V8's JIT needs writable, executable pages.
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+# Beyond the web unit's sandbox, as RiverMind's voice unit has it: only the
+# system calls a service needs, no view of other processes or of /proc beyond
+# its own, and a user namespace in which it is nobody on the host. After a Node
+# or mediasoup bump, try real UDP and TCP calls and a worker SIGKILL under a
+# scratch copy of this unit, so the filter never hides an EPERM (AGENTS.md).
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+ProcSubset=pid
+PrivateUsers=yes
+# Binds its signalling port and the media port, and nothing else.
+SocketBindAllow=tcp:4325
+SocketBindAllow=udp:3479
+SocketBindAllow=tcp:3479
+SocketBindDeny=any
+# The platform's defaults until P1.6 and P6.4 measure the worker pool.
+MemoryHigh=256M
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

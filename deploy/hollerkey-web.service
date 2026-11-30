@@ -1,0 +1,75 @@
+# HollerKey web server (SvelteKit on Node, D-7): installed as
+# /etc/systemd/system/hollerkey-web.service by deploy/update.sh.
+# Runs the current release in /srv/hollerkey.com/current (its build/ directory,
+# bundled by `pnpm build`, REVISION and package.json) on loopback, on the host's
+# pinned Node 26 (/opt/node-26, docs/web-platform.md in ubuntu-vm-backup). It
+# serves pages, assets, the HTTP API (/api/*) and the room protocol's /ws.
+# Caddy sends everything here but /voice (deploy/hollerkey.com.caddy).
+# The release needs no node_modules and no access to the checkout, so the
+# service runs as a dynamic user that can read nothing of the host's homes and
+# owns no file on the host.
+# update.sh starts a copy of this file as hollerkey-web-candidate on a port in
+# 4400-4499 before every deploy: it rewrites the release path and the port, and
+# adds HOLLERKEY_CANDIDATE=1 beside the port. Keep HOST and PORT on one
+# Environment= line and name the release only as /srv/hollerkey.com/current.
+[Unit]
+Description=HollerKey web server (hollerkey.com)
+Documentation=https://github.com/dunamismax/hollerkey
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+ConditionPathExists=/srv/hollerkey.com/current/build/start.js
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=hollerkey-web
+Group=hollerkey-web
+WorkingDirectory=/srv/hollerkey.com/current
+ExecStart=/opt/node-26/bin/node /srv/hollerkey.com/current/build/start.js
+# ORIGIN makes SvelteKit see https://hollerkey.com behind Caddy, so pages name
+# wss://hollerkey.com in their connect-src and session cookies are Secure.
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4324 ORIGIN=https://hollerkey.com
+Environment=SHUTDOWN_TIMEOUT=10
+# No HOLLERKEY_APPLE_APP_IDS yet: the site association file is served once the
+# iPhone and iPad app opens invite links (P4.2), as D9QMP3LP8H.com.hollerkey.app (Q-3).
+# DATABASE_URL for the hollerkey_web role, from deploy/setup-database.sh.
+EnvironmentFile=/etc/web-apps/hollerkey/web.env
+# The secret that signs session cookies (deploy/setup-database.sh makes it once),
+# so every guest stays signed in across restarts. It stays root-only where it
+# is; systemd hands this service a read-only copy that the dynamic user can read.
+LoadCredential=secret:/var/lib/hollerkey/secret
+Environment=HOLLERKEY_SECRET_FILE=%d/secret
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+SyslogIdentifier=hollerkey-web
+
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# No MemoryDenyWriteExecute: V8's JIT needs writable, executable pages.
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+# The platform's defaults until a load test measures otherwise (P6.4).
+MemoryHigh=256M
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

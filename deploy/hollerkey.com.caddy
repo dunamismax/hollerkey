@@ -1,0 +1,126 @@
+# hollerkey.com: installed as /etc/caddy/sites/hollerkey.com.caddy by
+# deploy/update.sh and loaded by the host Caddyfile (`import /etc/caddy/sites/*.caddy`).
+# DNS for both names points at the host, so Caddy obtains and renews certificates.
+# Everything but voice signalling comes from the Node server,
+# hollerkey-web.service on 127.0.0.1:4324: pages and assets, the API and the
+# rooms' /ws WebSocket. Voice signalling, the /voice WebSocket, goes to
+# hollerkey-voice.service on 127.0.0.1:4325, so a deploy of the site leaves
+# conversations alone; the audio itself never passes through Caddy (UDP and
+# TCP 3479, straight to that service). The Node server sets the pages'
+# Cache-Control (a year for the hashed files under /_app/immutable/, revalidate
+# for everything else) and a CSP carrying the hash of SvelteKit's start-up
+# script; Caddy adds its policy only to the API, the socket handshakes and its
+# own error page.
+#
+# Check: caddy-apply --check hollerkey.com deploy/hollerkey.com.caddy
+# Install and reload only through caddy-apply, inside with-deploy-lock (update.sh step 8).
+
+www.hollerkey.com {
+	redir https://hollerkey.com{uri} permanent
+}
+
+hollerkey.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# The microphone for this site's own pages, as the Node server sends it;
+		# never the camera or the location.
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+		-Server
+	}
+
+	request_body {
+		max_size 16KB
+	}
+
+	# Each zone counts an address whole. The app counts IPv6 by /64 and keys its
+	# own limits by a keyed hash of the network; these could count by /64 too with
+	# `ipv6_prefix 64`, but the host's caddy-ratelimit (v0.1.0) drops that option,
+	# so add it when the host's Caddy moves on. Phase 2 adds zones for rooms,
+	# invites, spoken codes and reports with the routes they limit.
+	rate_limit {
+		# New guests (POST /api/session on a first visit) are cheap but stored;
+		# slow down scripted creation. The app limits them per network too.
+		zone new_guests {
+			match {
+				method POST
+				path /api/session
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		# Renaming or burning an identity.
+		zone guest {
+			match {
+				method PATCH DELETE
+				path /api/guest
+			}
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		# The voice socket's handshake. Each voice token opens one connection; the
+		# voice service limits its sockets per address too.
+		zone voice {
+			match {
+				path /voice
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+	}
+
+	# The Node server sends each page's policy itself, with the hash of SvelteKit's
+	# start-up script, and leaves it off a 304, so the browser keeps the cached
+	# page's. Caddy must not add a policy to a page or an asset: Chromium applies
+	# a 304's headers to the cached page, and this stricter policy would block the
+	# start-up script on every reload. The API's answers, the socket handshakes and
+	# Caddy's own error page get it.
+	handle /api/* {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss://hollerkey.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4324
+	}
+
+	# The room protocol's socket. Matched by path alone: a handshake over HTTP/2
+	# carries no Upgrade header to match on.
+	handle /ws {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss://hollerkey.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4324 {
+			# A config reload would otherwise close every open room socket.
+			stream_close_delay 5m
+		}
+	}
+
+	# Voice signalling v1 on a WebSocket, to the voice service, which checks the
+	# Origin itself and reads the client's address from X-Forwarded-For for its
+	# own limits. Matched by path alone, as /ws is. Until P1.4 starts the voice
+	# service nothing listens on 4325, and a handshake gets Caddy's 502 page.
+	handle /voice {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss://hollerkey.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4325 {
+			# A config reload would otherwise end every conversation's signalling.
+			stream_close_delay 5m
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:4324
+	}
+
+	handle_errors 502 503 504 {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' wss://hollerkey.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-store"
+		respond "HollerKey is restarting. Try again in a minute." 503
+	}
+
+	# No access log: it would record every visitor's address and every invite
+	# link's path, and HollerKey keeps neither (D-3, /privacy). Caddy's own
+	# runtime log still records its errors.
+}
