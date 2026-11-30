@@ -83,7 +83,11 @@ export default defineConfig({
 				test: {
 					name: 'unit',
 					environment: 'node',
-					include: ['src/**/*.{test,spec}.{js,ts}', 'server/**/*.{test,spec}.ts'],
+					include: [
+						'src/**/*.{test,spec}.{js,ts}',
+						'server/**/*.{test,spec}.ts',
+						'scripts/**/*.spec.ts'
+					],
 					exclude: ['src/**/*.db.spec.ts']
 				}
 			},

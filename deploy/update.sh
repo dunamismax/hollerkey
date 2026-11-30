@@ -15,7 +15,9 @@
 #              pnpm-lock.yaml: check, lint, Vitest with the database tests on
 #              the test database) and the build. Playwright's browsers are not on
 #              this host: CI runs them. When GitHub's CI has passed the commit's
-#              `web` job (deploy/ci-status.py), Vitest is not run again here;
+#              `changes` and `quick` jobs (deploy/ci-status.py; a skipped
+#              `quick` passes when the same code passed earlier), Vitest is not
+#              run again here;
 #              check, lint and the build always are. HOLLERKEY_DEPLOY_SUITES=always
 #              runs it whatever CI says, and HOLLERKEY_CI_WAIT=<seconds> waits that
 #              long for a CI run still going. The log says which and why.

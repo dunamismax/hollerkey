@@ -12,7 +12,7 @@ What is left to do before and after 1.0, and where it stands. Start with **Now**
 | --- | --- |
 | **Current phase** | [Phase 1 · Port and scale the E2EE voice stack](#phase-1--port-and-scale-the-e2ee-voice-stack). Phase 0 closed on 2026-11-30 (in `docs/build-history.md`). |
 | **Next step** | **P1.1 · SFrame (RFC 9605 `0x0004`) engine and worker**, then **P1.2** (MLS) and **P1.4** (the voice service). `P0.1`–`P0.5`, done, are in `docs/build-history.md`. |
-| **In progress** | None. |
+| **In progress** | **P1.0** · CI split into a quick job a deploy relies on, browser jobs beside it, and path filters (2026-11-30, build run 2). |
 | **Background run** | None. |
 | **Blockers** | None. **Checks waiting for the owner:** none yet (list them here as steps reach them, D-17). Standing conditions inherited from this Mac and `ubuntu-vm`: (1) `pnpm install --frozen-lockfile` fetches mediasoup's worker binary from GitHub; (2) the iOS Simulator microphone emits silence on this Mac, so simulator voice tests inject a `#if DEBUG` tone; (3) `ssh root@ubuntu-vm` may pause at a Tailscale SSH browser check; (4) `sawyer` on `ubuntu-vm` has no passwordless `sudo`, so host work runs as `ssh root@ubuntu-vm`. |
 | **Live site** | `https://hollerkey.com` serves the Phase 0 shell and `/style` from `hollerkey-web` at `75cc673` (deployed 2026-11-30); `smoke.sh` and `pnpm e2e:live` pass. `hollerkey-voice` is installed but not started until `P1.4`; `ufw` allows `3479` and the `inet hollerkey_voice` cap is loaded. Routine deploys are the coordinating session's (AGENTS.md section 4). |
@@ -107,9 +107,16 @@ Build on these; change one only with the owner’s explicit approval.
 **Goal:** Extract RiverMind Poker's complete end-to-end encrypted voice engine into HollerKey, generalize it from poker tables to scalable voice rooms, add zero-knowledge `#k=` External PSK support, and verify every cryptographic, privacy, latency, and capacity claim by measurement.
 
 **Exit criteria**
-- [ ] Every step `P1.1`–`P1.6` is ticked.
+- [ ] Every step `P1.0`–`P1.6` is ticked.
 - [ ] `pnpm voice:check` passes in Chromium, Firefox, and WebKit (macOS) and in CI Linux Docker, including the keyless SFU tap proof.
 - [ ] `docs/voice.md` documents the full threat model, SFrame/MLS/PSK wire spec, and measured latency, packet-loss, RNNoise, and multi-worker capacity benchmarks.
+
+- [ ] **P1.0 · CI fast enough for a deploy to rely on** · Depends on: P0.4 · Added 2026-11-30 (the owner, through the coordinating session: "I want the same ci speed up strategies implemented in hollerkey"), mirroring RiverMind's P6A.17, ahead of P1.1
+  - Found (2026-11-30): CI's one `web` job runs install, check, lint, Vitest, the build, Playwright's install of all three browsers and `pnpm e2e` in all six projects, one after another, on every push, a `BUILD.md`-only commit included: 2 min 22 s to 7 min 56 s (runs 46470063598 and 46468017254), of which Playwright's install took 40 s to 6 min 35 s. `deploy/ci-status.py` waits on that whole job, so a deploy right after a push runs Vitest on the host. Voice (P1.6) and iOS (P4.1) jobs would only lengthen it.
+  - [ ] The `web` job is split. A quick job (`quick`) runs what a deploy would otherwise repeat (install, check, lint, Vitest with the database, the build) and finishes in minutes. Playwright runs beside it in one job per engine (`e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)`, desktop and phone each), each installing only its browser; `voice` and `ios` arrive as jobs of their own (P1.6, P4.1). `deploy/ci-status.py` names `changes` and `quick`, so a deploy can skip its suites once those have passed, whatever the browsers are still doing.
+  - [ ] A push runs only the jobs its changes call for: a first job (`changes`, `scripts/ci-changes.sh`) reads the diff. A commit that touches only `BUILD.md`, `docs/`, `AGENTS.md` or other text runs nothing heavy. A skipped `quick` counts as passed for `ci-status.py` when the nearest earlier commit with a run passed (the code is the same), and never when `changes` itself failed. The rules have their own test (`scripts/ci-changes.test.sh`, in `quick`), and `ci-status.py` its Vitest spec against a fake GitHub API.
+  - [ ] Deploys do not wait for CI (already D-15 as amended in `ce2d56c`): `AGENTS.md` sections 4 and 10, `CONTRIBUTING.md` and `update.sh`'s header say how the jobs and the check work now.
+  - [ ] Measured: wall time of a full push's CI before and after, the quick job's time, and a text-only push's time. Recorded here.
 
 - [ ] **P1.1 · SFrame (RFC 9605 `0x0004`) engine and worker** · Depends on: P0.1
   - [ ] Port `sframe.ts`, `sframe-transform.ts`, `sframe-client.ts`, `sframe.worker.ts`, and `scripts/sframe-vectors.ts` (`sframe-vectors.json`) from `rivermind-poker`.

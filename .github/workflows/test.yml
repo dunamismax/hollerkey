@@ -2,15 +2,40 @@ name: Test
 on: [push, pull_request]
 permissions:
   contents: read
+# Each push gets the jobs its changes call for (P1.0). `changes` reads the
+# diff; `quick` is what a deploy relies on (deploy/ci-status.py names
+# `changes` and `quick`, and counts a job `changes` skipped as passed when the
+# code it would test passed earlier); the browsers run beside it, one job per
+# engine. P1.6 adds `voice` (pnpm voice:check, pnpm voice:mls) and P4.1 adds
+# `ios`, each gated on its own output below.
 jobs:
-  # The SvelteKit app and the Node server: types, lint, unit and database
-  # tests, the production build, and Playwright in three browsers, desktop and
-  # phone, against the built Node server, as the live site runs it.
-  web:
+  changes:
     runs-on: ubuntu-latest
-    # Playwright's system packages come from Ubuntu's mirror, which can take
-    # half an hour on a slow day.
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      quick: ${{ steps.diff.outputs.quick }}
+      e2e: ${{ steps.diff.outputs.e2e }}
+      voice: ${{ steps.diff.outputs.voice }}
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # A push compares with the commit main was at before it; a pull request
+      # with its base. A new branch or a force push has no usable base, and
+      # then every job runs.
+      - id: diff
+        run: scripts/ci-changes.sh "$BASE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+
+  # What a deploy would otherwise run on the host: types, lint, unit and
+  # database tests, the production build. A few minutes.
+  quick:
+    needs: changes
+    if: needs.changes.outputs.quick == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     # PostgreSQL for the Vitest database tests (*.db.spec.ts), which fail
     # rather than skip in CI. Its role may create databases: each Vitest
     # worker clones its own from a migrated template.
@@ -44,18 +69,68 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: shellcheck and the CI path filter
+        working-directory: .
+        run: |
+          shellcheck -S warning deploy/*.sh scripts/*.sh
+          scripts/ci-changes.test.sh
       - run: pnpm check
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm e2e
+
+  # Playwright against the built Node server, as the live site runs it, one
+  # engine per job (desktop and phone), beside `quick` rather than after it.
+  # Each installs only its own browser and builds the site itself.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    name: e2e (${{ matrix.browser }})
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    # Playwright's system packages come from Ubuntu's mirror, which can take
+    # half an hour on a slow day.
+    timeout-minutes: 45
+    # The database-backed server of e2e/database-setup.ts.
+    services:
+      postgres:
+        image: postgres:18
         env:
-          E2E_SKIP_BUILD: '1'
+          POSTGRES_USER: hollerkey
+          POSTGRES_PASSWORD: hollerkey
+          POSTGRES_DB: hollerkey_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hollerkey -d hollerkey_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HOLLERKEY_TEST_DATABASE_URL: postgresql://hollerkey:hollerkey@localhost:5432/hollerkey_test
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm e2e --project ${{ matrix.browser }} --project ${{ matrix.browser }}-phone
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: |
             web/playwright-report/
             web/test-results/

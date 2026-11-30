@@ -82,7 +82,7 @@ Name the files before `--project`: it takes several values, and a file after it 
 
 With `HOLLERKEY_TEST_DATABASE_URL` set, the run also starts one server on that database (`e2e/database-setup.ts`, port 8890), emptied and migrated first, for the tests of what the server keeps (`e2e/database.e2e.ts`). Without it those tests are skipped locally; in CI they fail instead. A test that needs a server of its own, such as a release candidate, starts one on `sparePort` (8950 and up).
 
-Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone` with the same variable set. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
+Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone` with the same variable set. CI runs all six browser projects, one job per engine, on every push that changes `web/` ([Continuous integration](#continuous-integration) below). Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
 
 ## The look and the art
 
@@ -145,7 +145,16 @@ Each run migrates one template database and clones a database from it for each V
 
 ## Continuous integration
 
-`.github/workflows/test.yml` runs on every push: `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`, and `pnpm e2e` in Chromium, Firefox and WebKit at desktop and phone sizes. A failed run is the next session's first job.
+`.github/workflows/test.yml` runs on every push, with only the jobs the push's changes call for (P1.0):
+
+| Job | Runs when | What |
+| --- | --- | --- |
+| `changes` | always | `scripts/ci-changes.sh` reads the diff from the commit `main` was at before the push (a pull request's base) and decides the rest. With no usable base (a new branch, a force push) everything runs. |
+| `quick` | anything but text or the app changed | `pnpm install`, `shellcheck`, `scripts/ci-changes.test.sh`, `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`. The job a deploy relies on. |
+| `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `web/` changed | Beside `quick`: each installs its own browser, builds, and runs `pnpm e2e` at desktop and phone sizes with a `postgres:18` service. |
+| `voice` (from P1.6), `ios` (from P4.1) | the voice stack, or the app and what it talks to | `pnpm voice:check` and `pnpm voice:mls`; `ios/test.sh`. |
+
+A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
 
 ## Deploying hollerkey.com
 
@@ -160,7 +169,7 @@ Each run migrates one template database and clones a database from it for each V
 | `voice-firewall.nft` | Caps TCP connections to `3479` at 32 per IPv4 address or IPv6 `/64`, in its own `inet hollerkey_voice` table. |
 | `update.sh` | The fix-forward deploy of `origin/main`: build, stage, dump and migrate, candidate checks, switch, verify, voice, Caddy, record. |
 | `smoke.sh` | The quick check of a server: `deploy/smoke.sh https://hollerkey.com`. |
-| `ci-status.py` | Whether CI's `web` job passed a commit, so the deploy need not run Vitest again. |
+| `ci-status.py` | Whether CI's `changes` and `quick` jobs passed a commit, so the deploy need not run Vitest again. A `quick` job skipped for a text-only push passes when the nearest earlier commit with a run passed. Tested by `web/scripts/ci-status.spec.ts`. |
 
 First time on the host, as root: clone the repository to `/home/sawyer/github/hollerkey` as `sawyer`, then `with-deploy-lock bash /home/sawyer/github/hollerkey/deploy/setup-database.sh`. Every deploy after that is one command, as root, once CI is green on the commit:
 
