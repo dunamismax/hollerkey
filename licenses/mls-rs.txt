@@ -1,0 +1,253 @@
+The iPhone and iPad app's MLS member (ios/mls, the HollerKeyMLS XCFramework,
+P5.1) links mls-rs 0.58.0 (https://github.com/awslabs/mls-rs, Copyright
+Amazon.com, Inc. or its affiliates) and the Rust crates below, statically,
+into the app. Each is used under the licence named; where a crate offers a
+choice of "MIT OR Apache-2.0", HollerKey takes it under the MIT licence.
+Crates marked as build-time (proc-macro crates and their helpers: darling*,
+ident_case, maybe-async, mls-rs-codec-derive, proc-macro2, quote, strsim, syn,
+thiserror-impl, unicode-ident, zeroize_derive) run only while compiling and
+are not in the shipped library. Versions are pinned by ios/mls/Cargo.lock.
+
+Crate                        Version    Licence
+aead                         v0.6.1     MIT OR Apache-2.0
+aes                          v0.9.4     MIT OR Apache-2.0
+aes-gcm                      v0.11.1    Apache-2.0 OR MIT
+base16ct                     v1.0.0     Apache-2.0 OR MIT
+base64ct                     v1.8.3     Apache-2.0 OR MIT
+block-buffer                 v0.12.1    MIT OR Apache-2.0
+cfg-if                       v1.0.5     MIT OR Apache-2.0
+chacha20                     v0.10.2    MIT OR Apache-2.0
+chacha20poly1305             v0.11.0    Apache-2.0 OR MIT
+cipher                       v0.5.2     MIT OR Apache-2.0
+cmov                         v0.5.4     Apache-2.0 OR MIT
+const-oid                    v0.10.3    Apache-2.0 OR MIT
+cpubits                      v0.1.1     MIT OR Apache-2.0
+cpufeatures                  v0.3.1     MIT OR Apache-2.0
+crypto-bigint                v0.7.11    Apache-2.0 OR MIT
+crypto-common                v0.2.2     MIT OR Apache-2.0
+ctr                          v0.10.1    MIT OR Apache-2.0
+ctutils                      v0.4.8     Apache-2.0 OR MIT
+curve25519-dalek             v5.1.0     BSD-3-Clause
+darling                      v0.20.11   MIT
+darling_core                 v0.20.11   MIT
+darling_macro                v0.20.11   MIT
+debug_tree                   v0.4.0     MIT
+der                          v0.8.3     Apache-2.0 OR MIT
+digest                       v0.11.3    MIT OR Apache-2.0
+ecdsa                        v0.17.0    Apache-2.0 OR MIT
+ed25519                      v3.0.0     Apache-2.0 OR MIT
+ed25519-dalek                v3.0.0     BSD-3-Clause
+either                       v1.19.0    MIT OR Apache-2.0
+elliptic-curve               v0.14.3    Apache-2.0 OR MIT
+ff                           v0.14.0    MIT/Apache-2.0
+fnv                          v1.0.7     Apache-2.0 / MIT
+getrandom                    v0.4.3     MIT OR Apache-2.0
+ghash                        v0.6.0     Apache-2.0 OR MIT
+group                        v0.14.0    MIT/Apache-2.0
+hex                          v0.4.3     MIT OR Apache-2.0
+hkdf                         v0.13.0    MIT OR Apache-2.0
+hmac                         v0.13.0    MIT OR Apache-2.0
+hybrid-array                 v0.4.15    MIT OR Apache-2.0
+ident_case                   v1.0.1     MIT/Apache-2.0
+inout                        v0.2.6     MIT OR Apache-2.0
+itertools                    v0.14.0    MIT OR Apache-2.0
+libc                         v0.2.191   MIT OR Apache-2.0
+maybe-async                  v0.2.11    MIT
+mls-rs                       v0.58.0    Apache-2.0 OR MIT
+mls-rs-codec                 v0.7.1     Apache-2.0 OR MIT
+mls-rs-codec-derive          v0.2.0     Apache-2.0 OR MIT
+mls-rs-core                  v0.27.0    Apache-2.0 OR MIT
+mls-rs-crypto-hpke           v0.22.0    Apache-2.0 OR MIT
+mls-rs-crypto-rustcrypto     v0.24.0    Apache-2.0 OR MIT
+mls-rs-crypto-traits         v0.22.0    Apache-2.0 OR MIT
+num-traits                   v0.2.19    MIT OR Apache-2.0
+once_cell                    v1.21.4    MIT OR Apache-2.0
+p256                         v0.14.0    Apache-2.0 OR MIT
+p384                         v0.14.0    Apache-2.0 OR MIT
+pem-rfc7468                  v1.0.0     Apache-2.0 OR MIT
+pkcs8                        v0.11.0    Apache-2.0 OR MIT
+poly1305                     v0.9.1     Apache-2.0 OR MIT
+polyval                      v0.7.3     Apache-2.0 OR MIT
+primefield                   v0.14.0    Apache-2.0 OR MIT
+primeorder                   v0.14.0    Apache-2.0 OR MIT
+proc-macro2                  v1.0.107   MIT OR Apache-2.0
+quote                        v1.0.47    MIT OR Apache-2.0
+rand_core                    v0.10.1    MIT OR Apache-2.0
+rfc6979                      v0.6.0     Apache-2.0 OR MIT
+sec1                         v0.8.1     Apache-2.0 OR MIT
+serde                        v1.0.229   MIT OR Apache-2.0
+serde_core                   v1.0.229   MIT OR Apache-2.0
+sha2                         v0.11.3    MIT OR Apache-2.0
+signature                    v3.0.0     Apache-2.0 OR MIT
+spin                         v0.10.1    MIT
+spki                         v0.8.1     Apache-2.0 OR MIT
+strsim                       v0.11.1    MIT
+subtle                       v2.6.1     BSD-3-Clause
+syn                          v2.0.119   MIT OR Apache-2.0
+syn                          v3.0.10    MIT OR Apache-2.0
+thiserror                    v2.0.21    MIT OR Apache-2.0
+thiserror-impl               v2.0.21    MIT OR Apache-2.0
+typenum                      v1.20.1    MIT OR Apache-2.0
+unicode-ident                v1.0.27    (MIT OR Apache-2.0) AND Unicode-3.0
+universal-hash               v0.6.1     MIT OR Apache-2.0
+wnaf                         v0.14.1    Apache-2.0 OR MIT
+x25519-dalek                 v3.0.0     BSD-3-Clause
+zeroize                      v1.9.2     Apache-2.0 OR MIT
+zeroize_derive               v1.5.0     Apache-2.0 OR MIT
+
+------------------------------------------------------------------------------
+The MIT licence, as the MIT-licensed and "MIT OR Apache-2.0" crates above
+carry it, with each crate's own copyright holders named in its Cargo.toml:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+The BSD-3-Clause crates, each licence as it ships:
+
+== curve25519-dalek-5.1.0 ==
+
+Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
+Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+== ed25519-dalek-3.0.0 ==
+
+Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+
+== x25519-dalek-3.0.0 ==
+
+Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
+Copyright (c) 2019-2021 DebugSteven. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+
+== subtle-2.6.1 ==
+
+Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
+Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+
+------------------------------------------------------------------------------
+unicode-ident (build-time only) also carries the Unicode License v3 for its
+tables: https://www.unicode.org/license.txt

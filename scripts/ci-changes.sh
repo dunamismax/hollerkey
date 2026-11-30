@@ -10,8 +10,10 @@
 #   quick   install, check, lint, Vitest with the database, the build: the job a
 #           deploy relies on (deploy/ci-status.py)
 #   e2e     Playwright, one job per browser engine, desktop and phone
-#   voice   pnpm voice:check (pnpm voice:mls joins it with P5.1)
+#   voice   pnpm voice:check
 #   ios     ios/test.sh (its job arrives with P4.1)
+#   mls     ios-mls: pnpm voice:mls, ios/mls/build-apple.sh and HollerKeyMLS's
+#           swift test, only for the MLS member's own files (P5.1, D-18)
 #
 # A change to the text alone (the manuals, docs/, licences) calls for nothing.
 # When BASE is missing, all zeros (a new branch) or not in the checkout (a
@@ -20,8 +22,8 @@
 # in step with AGENTS.md section 4 ("Before each push") and section 6.
 set -euo pipefail
 
-quick=false e2e=false voice=false ios=false
-all() { quick=true e2e=true voice=true ios=true; }
+quick=false e2e=false voice=false ios=false mls=false
+all() { quick=true e2e=true voice=true ios=true mls=true; }
 
 if [[ ${1:-} == - ]]; then
 	files=$(cat)
@@ -43,8 +45,8 @@ while IFS= read -r file; do
 		*.md | docs/* | licenses/* | LICENSE | .gitignore | .gitattributes) ;;
 		# Shell and the deploy's helpers: the quick job's shellcheck and Vitest.
 		scripts/* | deploy/*) quick=true ;;
-		# The native app; the Rust MLS crate is also a voice:mls peer.
-		ios/mls/*) ios=true voice=true ;;
+		# The app's Rust MLS member, held to ts-mls by voice:mls.
+		ios/mls/*) mls=true ;;
 		ios/*) ios=true ;;
 		web/*)
 			quick=true e2e=true
@@ -69,9 +71,14 @@ while IFS= read -r file; do
 			case $file in
 				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe*) ios=true ;;
 			esac
+			# The MLS design the app's Rust member is held to.
+			case $file in
+				web/src/lib/voice/group.ts | web/src/lib/voice/delivery.ts | web/src/lib/voice/psk.ts | \
+					web/scripts/mls-native.ts) mls=true ;;
+			esac
 			;;
 		*) all ;;
 	esac
 done <<< "$files"
 
-printf 'quick=%s\ne2e=%s\nvoice=%s\nios=%s\n' "$quick" "$e2e" "$voice" "$ios"
+printf 'quick=%s\ne2e=%s\nvoice=%s\nios=%s\nmls=%s\n' "$quick" "$e2e" "$voice" "$ios" "$mls"

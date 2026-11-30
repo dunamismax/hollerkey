@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `0fcccac` (2026-11-30, "Record iOS voice fix deploy and TestFlight build 8 upload (P5D.10, P5D.16)").
+**Last reviewed:** `31a1977` (2026-11-30, "Split CI's iOS job and wait out slow runners in the UI tests (P6A.13)").
 
 ## How to check
 
@@ -23,6 +23,12 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 10): `0fcccac`..`31a1977`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `31a1977` | Split CI's iOS job and wait out slow runners in the UI tests (P6A.13) | **Ported and deferred by part.** **Ported** (`P5.1`): `ios/mls`'s `Cargo.lock` at `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620) and `sha2` 0.11.3 (0.11.2 yanked), and the `ios-mls` job on its own path filter (`scripts/ci-changes.sh`'s `mls`). **Deferred** to `P4.1`: `ios-package` / `ios-ui` with a `concurrency` group and the UI tests' CI-sized waits (`UITestSupport.swift`), which that step already names; to `P4.2`: `APIClient`'s request timeout as a parameter (15 s, 60 s for a debug build against a local server, so a starved CI runner does not fail a UI test). **Skipped:** the scoped `AGENTS.md` files counted as prose (HollerKey has one manual), RiverMind's own UI tests. |
 
 ### Reviewed 2026-11-30 (owner's request): `4c20c52`..`0fcccac`
 

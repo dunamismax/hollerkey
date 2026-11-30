@@ -14,25 +14,30 @@ expect() {
 	fi
 }
 
-none='quick=false e2e=false voice=false ios=false'
-every='quick=true e2e=true voice=true ios=true'
+none='quick=false e2e=false voice=false ios=false mls=false'
+every='quick=true e2e=true voice=true ios=true mls=true'
 
 expect "$none" BUILD.md
 expect "$none" BUILD.md AGENTS.md docs/upstream.md docs/build-history.md licenses/ts-mls.txt LICENSE
 expect "$none" ''
-expect 'quick=true e2e=false voice=false ios=false' deploy/update.sh
-expect 'quick=true e2e=false voice=false ios=false' scripts/upstream-check.sh BUILD.md
-expect 'quick=true e2e=true voice=false ios=false' web/src/routes/+page.svelte
-expect 'quick=true e2e=true voice=false ios=false' web/e2e/site.e2e.ts docs/design.md
-expect 'quick=true e2e=true voice=true ios=false' web/src/lib/server/voice/media.ts
-expect 'quick=true e2e=true voice=true ios=true' web/src/lib/voice/sframe.ts
-expect 'quick=true e2e=true voice=true ios=true' web/src/lib/voice/signalling.ts
-expect 'quick=true e2e=true voice=false ios=true' web/src/lib/protocol-v1.ts
-expect 'quick=true e2e=true voice=false ios=true' web/server/api.ts
-expect 'quick=true e2e=true voice=false ios=true' web/src/lib/server/room/rooms.ts
-expect 'quick=true e2e=true voice=false ios=true' web/scripts/art/mark.js
-expect 'quick=false e2e=false voice=false ios=true' ios/HollerKey/ContentView.swift
-expect 'quick=false e2e=false voice=true ios=true' ios/mls/src/lib.rs
+expect 'quick=true e2e=false voice=false ios=false mls=false' deploy/update.sh
+expect 'quick=true e2e=false voice=false ios=false mls=false' scripts/upstream-check.sh BUILD.md
+expect 'quick=true e2e=true voice=false ios=false mls=false' web/src/routes/+page.svelte
+expect 'quick=true e2e=true voice=false ios=false mls=false' web/e2e/site.e2e.ts docs/design.md
+expect 'quick=true e2e=true voice=true ios=false mls=false' web/src/lib/server/voice/media.ts
+expect 'quick=true e2e=true voice=true ios=false mls=true' web/src/lib/voice/group.ts
+expect 'quick=true e2e=true voice=true ios=false mls=true' web/src/lib/voice/psk.ts
+expect 'quick=true e2e=true voice=true ios=false mls=true' web/scripts/mls-native.ts
+expect 'quick=true e2e=true voice=true ios=false mls=false' web/src/lib/voice/room.ts
+expect 'quick=true e2e=true voice=true ios=true mls=false' web/src/lib/voice/sframe.ts
+expect 'quick=true e2e=true voice=true ios=true mls=false' web/src/lib/voice/signalling.ts
+expect 'quick=true e2e=true voice=false ios=true mls=false' web/src/lib/protocol-v1.ts
+expect 'quick=true e2e=true voice=false ios=true mls=false' web/server/api.ts
+expect 'quick=true e2e=true voice=false ios=true mls=false' web/src/lib/server/room/rooms.ts
+expect 'quick=true e2e=true voice=false ios=true mls=false' web/scripts/art/mark.js
+expect 'quick=false e2e=false voice=false ios=true mls=false' ios/HollerKey/ContentView.swift
+expect 'quick=false e2e=false voice=false ios=false mls=true' ios/mls/src/lib.rs
+expect 'quick=false e2e=false voice=false ios=false mls=true' ios/mls/swift/Package.swift ios/mls/Cargo.lock
 expect "$every" web/pnpm-lock.yaml
 expect "$every" .github/workflows/test.yml
 expect "$every" scripts/ci-changes.sh

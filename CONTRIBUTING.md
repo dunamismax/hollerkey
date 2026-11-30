@@ -7,6 +7,7 @@ How to set up, test and change this repository. [AGENTS.md](AGENTS.md) holds the
 - **Node `26.13.1`** (`web/.node-version`) and **pnpm `12.18.0`** (`packageManager` in `web/package.json`). Both are enforced: `engineStrict` refuses another Node, and pnpm refuses another pnpm. A version manager that reads `.node-version` (mise, fnm) picks Node up by itself.
 - **PostgreSQL 18** for the database tests ([PostgreSQL](#postgresql) below). CI uses the `postgres:18` image.
 - **Playwright's browsers**, once: `pnpm exec playwright install chromium firefox webkit` from `web/`.
+- **Rust's `rustup`** ([rustup.rs](https://rustup.rs)) for the app's MLS member (`ios/mls/`): its `rust-toolchain.toml` installs Rust 1.99.1 on first use, and `ios/mls/build-apple.sh` adds the iOS targets. Only `pnpm voice:mls` and the app need it.
 
 Every dependency is pinned to an exact version (`saveExact`). Install only from the lockfile:
 
@@ -77,6 +78,7 @@ It listens on `127.0.0.1:4325` (`HOST`, `PORT`). Start the local server with `HO
 | Command (from `web/`) | What it does |
 | --- | --- |
 | `pnpm voice:check` | SFrame's vectors and a call through the worker (`sframe.check.ts`); people in rooms through the whole pipeline (`room.check.ts`); a keyless listener at the SFU that hears nothing (`tap.check.ts`); a dead media worker, a changed network, a lossy one, one that passes no audio, and a full service (`recovery.check.ts`); RNNoise under the CSP (`denoise.check.ts`); and the Room Secret absent from every request, frame and log (`psk.check.ts`). CI runs it. |
+| `pnpm voice:mls` | The app's MLS member (mls-rs, `ios/mls/`) against the pages' (ts-mls, `group.ts`) in one group under the voice service's rules, open rooms and rooms with a Room Secret, some 20,000 group steps in about 40 s; `--rooms`, `--steps`, `--seed`. Builds the crate's driver with cargo first. `HOLLERKEY_MLS_DEBUG=1` says why mls-rs refused a message. CI runs it in `ios-mls`, beside `ios/mls/build-apple.sh` and `(cd ios/mls/swift && swift test -Xswiftc -warnings-as-errors)`. |
 | `scripts/voice-check-linux.sh` | The same in Playwright's Linux browsers in Docker, as CI runs them; arguments go to `playwright test`. It copies the working tree into Playwright's image for the pinned version. |
 | `pnpm voice:measure delay` | Mouth-to-ear delay with a marked tone, for pairs in each engine, across engines and nine in a room, raw and as the site sends and plays. Prints `[delay]` lines; `MEASURE_SECONDS` sets each window (40). |
 | `pnpm voice:measure loss` | Speech through a network that loses and delays packets (the relay, `relay.ts`), in each engine. Prints `[loss]` lines and writes what the listener heard to `artifacts/voice-loss/`. On macOS the speech is the system's voice (`say`); elsewhere `MEASURE_SPEECH` names a WAVE file. |
@@ -178,7 +180,8 @@ Each run migrates one template database and clones a database from it for each V
 | `changes` | always | `scripts/ci-changes.sh` reads the diff from the commit `main` was at before the push (a pull request's base) and decides the rest. With no usable base (a new branch, a force push) everything runs. |
 | `quick` | anything but text or the app changed | `pnpm install`, `shellcheck`, `scripts/ci-changes.test.sh`, `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`. The job a deploy relies on. |
 | `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `web/` changed | Beside `quick`: each installs its own browser, builds, and runs `pnpm e2e` at desktop and phone sizes with a `postgres:18` service. |
-| `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, `ios/mls/`, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1 on; the tap, recovery, RNNoise and PSK checks from P1.6); `pnpm voice:mls` joins it with P5.1. |
+| `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1 on; the tap, recovery, RNNoise and PSK checks from P1.6). |
+| `ios-mls` | the app's MLS member (`ios/mls/`), the design it is held to (`web/src/lib/voice/{group,delivery,psk}.ts`, `web/scripts/mls-native.ts`), the `ts-mls` patch, dependencies | On macOS: `pnpm voice:mls` (mls-rs against ts-mls, some 20,000 group steps), `ios/mls/build-apple.sh`, and `swift test` on `HollerKeyMLS` (P5.1). |
 | `ios` (from P4.1) | the app, or what it talks to | `ios/test.sh`. |
 
 A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.

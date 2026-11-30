@@ -32,6 +32,7 @@
 		"art": "node scripts/generate-art.js",
 		"voice:check": "playwright test --config playwright.voice-check.config.ts",
 		"voice:load": "node scripts/voice-load.ts",
+		"voice:mls": "node scripts/mls-native.ts",
 		"voice:measure": "playwright test --config playwright.voice-measure.config.ts"
 	},
 	"devDependencies": {

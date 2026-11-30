@@ -1,0 +1,30 @@
+[package]
+name = "hollerkey-mls"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "The iPhone and iPad app's member of a room's voice MLS group (P5.1), on mls-rs"
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[[bin]]
+name = "hollerkey-mls-peer"
+path = "src/bin/peer.rs"
+
+[dependencies]
+mls-rs = { version = "=0.58.0", default-features = false, features = ["std", "by_ref_proposal", "tree_index", "fast_serialize", "psk"] }
+mls-rs-crypto-rustcrypto = "=0.24.0"
+# The Room Secret's derivation (src/psk.rs), as web/src/lib/voice/psk.ts makes
+# it; already in the tree through mls-rs-crypto-rustcrypto.
+hkdf = "=0.13.0"
+hmac = "=0.13.0"
+sha2 = "=0.11.3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
