@@ -1,0 +1,8 @@
+# Package managers
+pnpm-lock.yaml
+
+# Static files, served as they are
+/static/
+
+# Written by drizzle-kit (pnpm db:generate)
+/drizzle/

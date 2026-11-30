@@ -1,0 +1,22 @@
+# Local settings and builds
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+
+# Measurements, captures and scratch outputs
+/artifacts/
+
+# The SvelteKit and server build (pnpm build)
+/web/build/
+
+# The iPhone and iPad app's builds
+/ios/DerivedData/
+/ios/mls/target/
+/ios/mls/swift/Frameworks/
+/ios/mls/swift/.build/
+*.xcframework
+
+# The app's voice page, built by `pnpm voice:bundle` until P5.6 retires it
+/ios/HollerKey/Voice.bundle/

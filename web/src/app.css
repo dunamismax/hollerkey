@@ -1,0 +1,106 @@
+/*
+ * HollerKey's look (D-10): a dark radio console drawn in CSS and SVG, with the
+ * system's fonts. Tailwind CSS 4 styles the pages on the theme below, which
+ * holds the site's own tokens and nothing of Tailwind's. The full palette, the
+ * kit and the sprites arrive with the design kit (P0.5: styles/theme.css,
+ * kit.css and sprites.css, docs/design.md); until then this is the shell's.
+ */
+@import 'tailwindcss' source(none);
+
+/* Only the pages carry utilities: the server code is never scanned. */
+@source './routes';
+
+@theme static {
+	/* Nothing of Tailwind's default theme. */
+	--*: initial;
+
+	--color-chassis: #101216;
+	--color-panel: #1a1d24;
+	--color-rule: #2c313c;
+	--color-haze: #a4acbb;
+	--color-paper: #eceff4;
+	--color-amber: #f0a43c;
+
+	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+	--spacing: 4px;
+
+	--text-s: 14px;
+	--text-m: 16px;
+	--text-l: 20px;
+	--text-xl: 32px;
+}
+
+/*
+ * The page itself, under the utilities and over Tailwind's preflight, which
+ * has already taken every margin, border and list marker away.
+ */
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	* {
+		box-sizing: border-box;
+	}
+
+	html {
+		background: var(--color-chassis);
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+
+	body {
+		background: var(--color-chassis);
+		color: var(--color-paper);
+		font-family: var(--font-sans);
+		font-size: var(--text-m);
+		line-height: 1.4;
+		min-height: 100vh;
+		min-height: 100svh;
+		font-synthesis: none;
+		font-variant-numeric: tabular-nums;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+
+	h1,
+	h2,
+	h3 {
+		line-height: 1.2;
+	}
+
+	a {
+		color: var(--color-amber);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+
+	:focus-visible {
+		outline: var(--spacing) solid var(--color-amber);
+		outline-offset: var(--spacing);
+	}
+
+	/* SvelteKit's route announcer, without its inline style (see vite.config.ts). */
+	#svelte-announcer {
+		position: absolute;
+		left: 0;
+		top: 0;
+		clip-path: inset(50%);
+		overflow: hidden;
+		white-space: nowrap;
+		width: 1px;
+		height: 1px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}

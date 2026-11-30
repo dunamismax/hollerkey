@@ -1,0 +1,62 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  # The SvelteKit app and the Node server: types, lint, unit and database
+  # tests, the production build, and Playwright in three browsers, desktop and
+  # phone, against the built Node server, as the live site runs it.
+  web:
+    runs-on: ubuntu-latest
+    # Playwright's system packages come from Ubuntu's mirror, which can take
+    # half an hour on a slow day.
+    timeout-minutes: 60
+    # PostgreSQL for the Vitest database tests (*.db.spec.ts), which fail
+    # rather than skip in CI. Its role may create databases: each Vitest
+    # worker clones its own from a migrated template.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hollerkey
+          POSTGRES_PASSWORD: hollerkey
+          POSTGRES_DB: hollerkey_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hollerkey -d hollerkey_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HOLLERKEY_TEST_DATABASE_URL: postgresql://hollerkey:hollerkey@localhost:5432/hollerkey_test
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm e2e
+        env:
+          E2E_SKIP_BUILD: '1'
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
