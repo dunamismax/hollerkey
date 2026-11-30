@@ -15,11 +15,11 @@ HollerKey extracts and generalizes the battle-tested end-to-end encrypted voice 
 
 ## Status
 
-**Phase 0 · Foundation. Pre-1.0, DNS configured for `hollerkey.com`, ready to scaffold.**
+**Phase 0 · Foundation. Pre-1.0, DNS configured for `hollerkey.com`, not yet deployed.** The repository scaffold (`P0.1`) and the database (`P0.2`) are built.
 
 The entire cryptographic, media-relay, audio-processing, and deployment foundation is proven in production inside RiverMind Poker (`rivermind-poker`): RFC 9605 SFrame in a dedicated encoded-transform worker, RFC 9420 MLS group key agreement (`ts-mls` on the web and `mls-rs` in Rust for native iOS/iPadOS, verified byte-for-byte across 20,000 mixed-group steps), RNNoise WebAssembly noise suppression, Chromium echo-cancellation loopback, single-port UDP/TCP mediasoup forwarding, 4-word BIP-39 safety codes, anonymous signed guest sessions, and fix-forward zero-disruption deployment on `ubuntu-vm`.
 
-**Now:** Bootstrap the repository (`P0.1`), database schema (`P0.2`), anonymous room server (`P0.3`), live `hollerkey.com` hosting (`P0.4`), and hardware-inspired visual kit (`P0.5`), then port and scale the E2EE voice stack in Phase 1.
+**Now:** The anonymous room server (`P0.3`), live `hollerkey.com` hosting (`P0.4`), and hardware-inspired visual kit (`P0.5`), then port and scale the E2EE voice stack in Phase 1.
 
 **Next:** Build the room/invite/walkie-talkie control plane (Phase 2), the dedicated web radio and calling console (Phase 3), the native SwiftUI iPhone and iPad app with immediate cross-play (Phase 4), the true native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
 
@@ -79,7 +79,7 @@ The entire cryptographic, media-relay, audio-processing, and deployment foundati
 
 ## Run locally
 
-Once Phase 0 (`P0.1`–`P0.3`) and Phase 1 (`P1.4`) are built, run HollerKey locally with Node `26.13.1` (`web/.node-version`) and pnpm `12.18.0`:
+Once Phase 0 (`P0.3`) and Phase 1 (`P1.4`) are built, run HollerKey locally with Node `26.13.1` (`web/.node-version`) and pnpm `12.18.0`:
 
 ```sh
 cd web
@@ -152,7 +152,7 @@ Database tests require `HOLLERKEY_TEST_DATABASE_URL` pointing to a disposable Po
 | --- | --- |
 | Working rules, invariants, and commands | [AGENTS.md](AGENTS.md) |
 | Build phases, decisions, and open questions | [BUILD.md](BUILD.md) |
-| Development setup and deployment guide | `CONTRIBUTING.md` (created in `P0.1`) |
+| Development setup and deployment guide | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Voice E2EE threat model, MLS/SFrame spec, and benchmarks | `docs/voice.md` (created in `P1.1`) |
 | Room & voice signalling protocol | `docs/protocol.md` (created in `P0.3`) |
 | Visual tokens, hardware console art, and layout rules | `docs/design.md` (created in `P0.5`) |
@@ -167,4 +167,4 @@ Bug reports, security findings, and ideas are welcome as issues on [GitHub](http
 
 HollerKey's end-to-end encrypted voice engine, MLS/SFrame interop layer, mediasoup media service, anonymous invite architecture, and deployment tooling derive directly from the owner's [RiverMind Poker](https://github.com/dunamismax/rivermind-poker) project (its "table voice" system).
 
-HollerKey is licensed under the **GNU General Public License, version 3 or later (GPL-3.0-or-later)**, with the owner's additional permission under section 7 to distribute the iPhone and iPad app through the Apple App Store (`licenses/App-Store-permission.txt`, created in `P0.1`). All third-party notices carried over from RiverMind Poker and any newly added dependencies are preserved in `licenses/`: RFC 9605 SFrame test vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 / MIT), BIP-39 English word list via `python-mnemonic` (MIT), and RNNoise WebAssembly via `@sapphi-red/web-noise-suppressor` (MIT / Apache-2.0 / BSD-3-Clause).
+HollerKey is licensed under the **GNU General Public License, version 3 or later (GPL-3.0-or-later)**, with the owner's additional permission under section 7 to distribute the iPhone and iPad app through the Apple App Store (`licenses/App-Store-permission.txt`). All third-party notices carried over from RiverMind Poker and any newly added dependencies are preserved in `licenses/`: RFC 9605 SFrame test vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 / MIT), BIP-39 English word list via `python-mnemonic` (MIT), and RNNoise WebAssembly via `@sapphi-red/web-noise-suppressor` (MIT / Apache-2.0 / BSD-3-Clause).
