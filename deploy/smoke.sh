@@ -46,7 +46,7 @@ local_headers=()
 # fetch PATH: the status code; the headers and body are left in $work.
 fetch() {
     curl -sS --max-time 20 "${local_headers[@]}" -D "$work/headers" -o "$work/body" \
-        -w '%{http_code}' "$base$1" || echo 000
+        -w '%{http_code}' "$base$1" || true
 }
 header() { grep -i "^$1:" "$work/headers" | head -n 1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'; }
 
@@ -103,7 +103,7 @@ if ((!candidate)); then
     # An unsafe request from another site's page is refused.
     status=$(curl -sS --max-time 20 "${local_headers[@]}" -o /dev/null -w '%{http_code}' \
         -X POST -H 'Origin: https://elsewhere.invalid' -H 'Content-Type: application/json' \
-        --data '{}' "$base/api/session" || echo 000)
+        --data '{}' "$base/api/session" || true)
     [[ $status == 403 ]] || fail "POST /api/session from another origin answered $status, not 403"
 fi
 

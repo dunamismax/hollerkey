@@ -489,6 +489,12 @@ activate)
 
     step "9. record"
     logger -t web-deploy "$SITE $commit live"
+    # Caddy obtains a new name's certificate after the reload, so the public site
+    # may take a minute to answer on a first deploy.
+    for _ in $(seq 90); do
+        curl -fsS --max-time 5 -o /dev/null "https://$SITE/healthz" 2>/dev/null && break
+        sleep 2
+    done
     bash "$release/deploy/smoke.sh" "${voice_smoke[@]}" --revision "$commit" "https://$SITE"
     find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -name '20*Z-*' -printf '%f\n' | sort -r | tail -n +6 |
         while read -r old; do
