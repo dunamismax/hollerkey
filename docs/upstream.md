@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `b59167f` (2026-11-30, "Test ci-changes.py's diff in a repository of its own (P6A.17)").
+**Last reviewed:** `6f96ec8` (2026-11-30, "Add P6A.18: the owner deletes tables, and unused tables close after six hours").
 
 ## How to check
 
@@ -23,6 +23,10 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 5): `b59167f`..`6f96ec8`
+
+Nothing listed: the three commits (`5316f11`, `ad686a9`, `6f96ec8`) record RiverMind's P6A.17 and add its P6A.18 (closing a poker table), and touch no inherited path.
 
 ### Reviewed 2026-11-30 (run 4): `88f1a44`..`b59167f`
 

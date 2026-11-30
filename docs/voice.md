@@ -50,14 +50,14 @@ This is the design Discord adopted for its own end-to-end encrypted voice ([DAVE
 
 A frame that does not open is dropped before the decoder, which conceals it as it would a lost packet. Each is counted under its reason in the transform's tally.
 
-| Reason         | What arrived                                                                         |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `malformed`    | No SFrame header, a header written longer than it needs, or too few bytes for a tag  |
-| `unknown-key`  | A key id this page has no key for: an epoch it was never given, or a context         |
-| `stale-epoch`  | An epoch this page has retired                                                       |
+| Reason | What arrived |
+| --- | --- |
+| `malformed` | No SFrame header, a header written longer than it needs, or too few bytes for a tag |
+| `unknown-key` | A key id this page has no key for: an epoch it was never given, or a context |
+| `stale-epoch` | An epoch this page has retired |
 | `wrong-sender` | A frame sealed as someone other than the stream's person, or as this page's own leaf |
-| `tampered`     | The key, the header, the frame or the tag is not what a member sealed                |
-| `replayed`     | A counter already opened under this key, or too far behind to tell                   |
+| `tampered` | The key, the header, the frame or the tag is not what a member sealed |
+| `replayed` | A counter already opened under this key, or too far behind to tell |
 
 Frames with no bytes at all (Firefox's padding probes as a direct call starts) are dropped unread and counted as `empty`, apart from `malformed`. On the way out, a frame with no key to seal it under, or sent while the page is held, is dropped and counted `unsent`: no frame leaves a page as plain Opus. A listener handed plain Opus, from a sender with no worker at all, refuses every frame of it.
 
@@ -69,11 +69,11 @@ Alone in a worker, one frame at a time, 3,000 frames of 161 bytes (a 20 ms Opus 
 
 On this Mac (Apple M5, macOS 27.2, load average about 8 from other work), 2026-11-30:
 
-| Engine   | Seal    | Open    | A full room, of one core |
-| -------- | ------- | ------- | ------------------------ |
-| Chromium | 2.2 µs  | 2.9 µs  | 0.23%                    |
-| Firefox  | 11.0 µs | 11.2 µs | 0.90%                    |
-| WebKit   | 9.3 µs  | 10.3 µs | 0.82%                    |
+| Engine | Seal | Open | A full room, of one core |
+| --- | --- | --- | --- |
+| Chromium | 2.2 µs | 2.9 µs | 0.23% |
+| Firefox | 11.0 µs | 11.2 µs | 0.90% |
+| WebKit | 9.3 µs | 10.3 µs | 0.82% |
 
 Every frame is sealed or opened long before the next is due (20 ms). Phones are measured from the live site's own tallies at P6.3.
 
