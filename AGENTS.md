@@ -73,7 +73,7 @@ Approval for one owner-gated action does not carry over to the next.
 - push `main` to `origin` once the local gate passes;
 - deploy `main` to `hollerkey.com` with `deploy/update.sh` once the full local gate passes and CI is green on that commit;
 - administer `ubuntu-vm` over SSH for HollerKey alone, as **Server administration** below says;
-- upload a build to TestFlight with `ios/release.sh` once the full gate with `ios/test.sh` passes;
+- upload a build to TestFlight with `ios/release.sh` once the full gate with `ios/test.sh` passes (the coordinating session's job, not a build run's: [section 4](#4-git));
 - create HollerKey's App Store Connect app record, bundle ID (`com.hollerkey.app`), distribution certificate and provisioning profile through the App Store Connect API.
 
 **The owner's in-person checks are batched** (`D-17`). A real-device check or a playtest does not stop a session: finish the rest of the step, list the check under **Blockers** in `BUILD.md` as one short instruction, leave its criterion unticked with a `Remaining:` line, and move to other ready steps. The owner tests on an iPhone, AirPods or a Bluetooth headset, and an Android phone; there is no iPad, so verify iPad layouts in the Simulator.
@@ -90,8 +90,9 @@ Approval for one owner-gated action does not carry over to the next.
 - **Commit** verified work to `main` when a step or a coherent part of one is done, or when the owner asks. Push to `origin main` once the local gate passes: the owner gave standing approval for pushes (`D-15`). `origin` has two push URLs, so one push updates both GitHub and Codeberg.
 - **Testing in two tiers:**
   - **While working on a step:** run only what the change touches — `pnpm check`, affected Vitest files (including DB tests when schema/store changed), and Playwright in Chromium on the affected spec (`pnpm e2e e2e/<file> --project chromium --project chromium-phone`). Commit each step once it passes this tier and its criteria are verified.
-  - **Before each push (once per step in a session that does several, D-17):** run the full local gate. Always: from `web/`, `pnpm check && pnpm lint`, Vitest with `HOLLERKEY_TEST_DATABASE_URL` set, `pnpm build`, and `pnpm e2e --project chromium --project chromium-phone` with the test database set. Plus the targeted suites for what changed: `pnpm voice:check` when `web/src/lib/voice/` or `web/voice/` changed; `pnpm voice:mls` when MLS group/PSK/delivery or `ios/mls/` changed; `pnpm visual` when styles or markup changed; `ios/test.sh` (and `ios/voice-crossplay.sh` for voice changes) when `ios/`, the API, room protocol, voice signalling, or a ported file changed. Fix failures forward with a new commit before pushing.
+  - **Before each push (once per step in a session that does several, D-17):** run the full local gate. Always: from `web/`, `pnpm check && pnpm lint`, Vitest with `HOLLERKEY_TEST_DATABASE_URL` set, `pnpm build`, and `pnpm e2e --project chromium --project chromium-phone` with the test database set. Plus the targeted suites for what changed: `pnpm voice:check` when `web/src/lib/voice/` or `web/voice/` changed; `pnpm voice:mls` when MLS group/PSK/delivery or `ios/mls/` changed; `pnpm visual` when styles or markup changed; `ios/test.sh package` and a Simulator build of the app when `ios/`, the API, room protocol, voice signalling, or a ported file changed. Fix failures forward with a new commit before pushing.
   - **Other browsers are CI's.** CI runs Playwright across all six desktop/phone projects (Chromium, Firefox, WebKit), `pnpm voice:check`, `pnpm voice:mls`, and `ios/test.sh` on every push. Run Firefox or WebKit locally only for a browser-specific change or to reproduce a CI failure.
+  - **The app's slow checks are the coordinator's** (owner, 2026-11-30: a build run waited over 12 minutes on the app's UI tests). A build run never runs `ios/test.sh` in full, `ios/test.sh app`, `ios/voice-crossplay.sh`, `ios/screenshots.sh` or `ios/release.sh`. When it changed the app or what the app talks to, it runs `ios/test.sh package` (about a minute), builds the app for the Simulator (`xcodebuild build`, simulator `"HollerKey Test"`, no development team), commits an app change with a new build number (and its `app-sessions/build-<n>.json` when wire behavior changed), and names in its handoff (`BUILD.md` and its final report) what waits for the coordinator: the UI tests and cross-play modes to run and review, and the TestFlight build to archive and upload. The coordinating session runs those between build runs, one at a time, and records the results in `BUILD.md`. If they fail, fixing them is the next build run's first job. CI still runs `ios/test.sh` on every push.
 - **Before committing:** check `git status` for stray files, ensure every intended change is staged, never commit anything `.gitignore` excludes (`artifacts/`, `Voice.bundle`, `*.xcframework`, secrets, `.env`), and stage explicit paths if sharing the checkout.
 - **Messages:** a short imperative summary line, then a brief body saying what changed and why, naming the `BUILD.md` step (`P1.2`) where there is one.
 - **No AI attribution** (see the top of this file).
@@ -207,19 +208,19 @@ pnpm voice:bundle                # (Phase 4 only, retired at P5.6) builds web/vo
 
 ### Native iPhone & iPad app and Rust MLS
 
-From the repository root, on macOS with Xcode 27.2 (CI uses 26.6) and a built `web/` (`pnpm build`):
+From the repository root, on macOS with Xcode 27.2 (CI uses 26.6) and a built `web/` (`pnpm build`). Commands marked *(coordinator)* are run only by the coordinating session between build runs, never by a build run ([section 4](#4-git)):
 
 ```sh
-ios/test.sh                      # HollerKeyKit swift test (warnings as errors) + XCUITest against local Node server
-ios/test.sh package              # swift test alone
-ios/test.sh app                  # xcodebuild test alone in simulator "HollerKey Test"
-ios/voice-crossplay.sh           # app + Chromium/Firefox/WebKit in one E2EE room through keyless tap listener
+ios/test.sh                      # (coordinator) HollerKeyKit swift test (warnings as errors) + XCUITest against local Node server
+ios/test.sh package              # swift test alone (build runs: about a minute)
+ios/test.sh app                  # (coordinator) xcodebuild test alone in simulator "HollerKey Test"
+ios/voice-crossplay.sh           # (coordinator) app + Chromium/Firefox/WebKit in one E2EE room through keyless tap listener
                                  # modes: call | unreachable | controls | network | full | ptt | psk
 ios/mls/build-apple.sh           # builds HollerKeyMLS.xcframework for iOS, Simulator, and macOS (--locked)
 (cd ios/mls/swift && swift test -Xswiftc -warnings-as-errors)
-ios/screenshots.sh               # App Store screenshots into ios/AppStore/screenshots
-ios/release.sh export            # manual-signed release archive & verified .ipa (no -allowProvisioningUpdates!)
-ios/release.sh upload            # uploads verified .ipa via xcrun altool + App Store Connect API key
+ios/screenshots.sh               # (coordinator) App Store screenshots into ios/AppStore/screenshots
+ios/release.sh export            # (coordinator) manual-signed release archive & verified .ipa (no -allowProvisioningUpdates!)
+ios/release.sh upload            # (coordinator) uploads verified .ipa via xcrun altool + App Store Connect API key
 ```
 
 ### Database, art, and protocol generation
