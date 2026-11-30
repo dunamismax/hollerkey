@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `7a38e27` (2026-11-30, "Claim P6A.10").
+**Last reviewed:** `4c20c52` (2026-11-30, "Split AGENTS.md into scoped manuals and tighten workflow rules (D-28)").
 
 ## How to check
 
@@ -23,6 +23,14 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 8): `7a38e27`..`4c20c52`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `b96252e` | Hold V to talk on a hardware keyboard in the app (P6A.10) | **deferred** to `P4.3`, which already names RiverMind's `GCKeyboard` `TalkKeyReader.swift` + `TalkKey.swift` from this commit. |
+| `a262910` | Give the owner aggregate counts on the host (P7.1) | **deferred** to `P6.2`, which already names it (admin socket, the voice service's loopback `/counts`, counts printed by `update.sh`). |
+| `4c20c52` | Split AGENTS.md into scoped manuals and tighten workflow rules (D-28) | **skipped**: RiverMind's own documentation layout and process; HollerKey's AGENTS.md was rewritten the same day under `D-17`. Adopting scoped manuals here would be an owner decision. |
 
 ### Reviewed 2026-11-30 (run 6): `6f96ec8`..`88130db`
 
