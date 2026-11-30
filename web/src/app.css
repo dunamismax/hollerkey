@@ -1,36 +1,27 @@
 /*
- * HollerKey's look (D-10): a dark radio console drawn in CSS and SVG, with the
- * system's fonts. Tailwind CSS 4 styles the pages on the theme below, which
- * holds the site's own tokens and nothing of Tailwind's. The full palette, the
- * kit and the sprites arrive with the design kit (P0.5: styles/theme.css,
- * kit.css and sprites.css, docs/design.md); until then this is the shell's.
+ * HollerKey's look (D-10): a dark precision radio drawn in CSS and SVG, with
+ * the system's fonts. Tailwind CSS 4 styles the pages on the theme in
+ * styles/theme.css (the palette, the fonts, the spacing step, the text sizes
+ * and the animations, and nothing of Tailwind's own). The kit's frames, keys,
+ * lamps, meter and fields are in kit.css and its sprites in sprites.css, both
+ * in the components layer, so a utility always overrides a kit class. See
+ * docs/design.md.
  */
 @import 'tailwindcss' source(none);
+@import './styles/theme.css';
+@import './styles/kit.css' layer(components);
+@import './styles/sprites.css' layer(components);
 
-/* Only the pages carry utilities: the server code is never scanned. */
+/*
+ * Only the pages and their components carry utilities: the server code is
+ * never scanned. Tailwind reads every word of a source as a possible class, so
+ * ordinary words the pages say but never mean as utilities are ruled out.
+ */
 @source './routes';
+@source not inline('{container,contents,filter,inline,outline,ring,static,table,transform,transition,visible}');
 
-@theme static {
-	/* Nothing of Tailwind's default theme. */
-	--*: initial;
-
-	--color-chassis: #101216;
-	--color-panel: #1a1d24;
-	--color-rule: #2c313c;
-	--color-haze: #a4acbb;
-	--color-paper: #eceff4;
-	--color-amber: #f0a43c;
-
-	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-
-	--spacing: 4px;
-
-	--text-s: 14px;
-	--text-m: 16px;
-	--text-l: 20px;
-	--text-xl: 32px;
-}
+/* Hover on every device, as the kit's own keys do; Tailwind's default skips touch screens. */
+@custom-variant hover (&:hover);
 
 /*
  * The page itself, under the utilities and over Tailwind's preflight, which

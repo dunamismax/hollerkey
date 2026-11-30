@@ -1,0 +1,98 @@
+# HollerKey design
+
+The site has one look (D-10): a **dark precision radio**, drawn in CSS and SVG. A matte charcoal chassis, slate panels and keys, an ink-black well for readouts, monospaced telemetry, and lamps in three colours that each mean one thing. The aim is the easiest radio to work with one thumb on a phone or from a keyboard at a desk. It is dark only for 1.0 (`Q-10`; a daylight theme is `P8.8`). The [design reference page](../web/src/routes/style/+page.svelte) (`/style` on any build, unlinked and `noindex`) shows every token and piece of the kit as the site draws it.
+
+Nothing is an image file but the sprites and the icons, which are SVG and PNG drawn by code (`pnpm art`). The art is original and licensed with the rest of the project under [GPL-3.0-or-later](../LICENSE).
+
+## The rules
+
+- **Tokens, not values.** Every colour, text size and animation is a theme token in [`theme.css`](../web/src/styles/theme.css); markup names them by role (`bg-panel`, `text-amber`), never by value.
+- **One meaning per lamp colour.** Amber is standby and the accent (focus, a chosen option, the host). Signal green is receiving: someone else is talking, a link is good, a safety code is verified. Transmit crimson is sending: this device's microphone is live, and it is also the colour of danger (a stranger holding encryption, burning an identity). Never use green or crimson for decoration. `theme.spec.ts` keeps the three hues at least 25° apart.
+- **Nothing moves under a finger.** The push-to-talk key, the mute and deafen keys and every control near them keep their place and size in every state. States change colour, a ring or a glow, never a box's size or position; the kit's PTT rules are checked for that. An endless animation changes only colour, opacity or a shadow (`blink`, `glow`, `speak`), never a transform, which would also break Playwright's clicks. `prefers-reduced-motion` stops every animation.
+- **Readable first.** Every pair of text and background meets WCAG 2.2 AA, controls and focus 3:1, measured by `theme.spec.ts` from the values in `theme.css` (below). Dim text with a palette colour (`text-haze`), never `opacity`. Keys are at least 48px tall (36px for `.small`), the PTT key 176px across (128px `.compact`).
+- **No inline style or script.** The Content-Security-Policy forbids both, and `pnpm build` fails on either (`check-inline-code.js`). Levels light segments by class (`.ui-meter > i.on`), swatches are classes, and animations are CSS keyframes, never Svelte transitions.
+- **The system's fonts.** `--font-sans` for words and `--font-mono` for channels, codes, timers and telemetry. No font file and no third-party origin.
+
+## Styling: Tailwind on the kit's own theme
+
+The pages are styled with Tailwind CSS 4 utilities on a theme that replaces Tailwind's entirely (`--*: initial`), so the utilities offer only what the kit has:
+
+| Token | Utilities | Values |
+| --- | --- | --- |
+| `--color-<name>` | `bg-panel`, `text-amber`, `border-raised` | The palette's colours, by name. No other colour has a class. |
+| `--spacing` | `p-3`, `gap-4`, `w-60` | One step, 4px: `p-3` is 12px. A length off the grid is written out (`gap-[3px]`), which marks it. |
+| `--text-<size>` | `text-xs` to `text-xxl` | 12, 14, 16, 20, 32 and 48px. |
+| `--font-sans`, `--font-mono` | `font-sans` (the default), `font-mono` | The system's own fonts. |
+| `--animate-<name>` | `animate-blink`, `animate-glow`, `animate-speak`, `animate-fade`, `animate-rise` | Eased, never stepped. Only `fade` and `rise` (one-shot) move anything. |
+
+[`app.css`](../web/src/app.css) imports Tailwind and the theme, puts the kit (`kit.css`, `sprites.css`) in the `components` layer so a utility always overrides a kit class, and keeps the page's own element styles in `base`. Only `src/routes` is scanned for classes; a few ordinary words (`table`, `filter`, `transform` and others) are ruled out, because Tailwind reads every word of a source as a candidate. `hover:` applies on every device, as the kit's keys do. Corners (`--radius-s` 6px, `--radius-m` 12px, `--radius-l` 20px), shadows (`--elevation-1` to `-3`), easings and the faint `--edge` are plain custom properties on `:root`, not theme tokens, so they add no utilities.
+
+## Tokens
+
+| Role | Tokens |
+| --- | --- |
+| Surfaces, darkest first | well `#07080b` (readouts, fields, the member strip), chassis `#0e1014` (the page), panel `#171a21`, raised `#232832` (raised plates and keys), bezel `#687286` (a control's rim) |
+| Text | white `#ffffff`, paper `#eceff4`, paper-dim `#c9cfda`, mist `#aeb6c5` (secondary), haze `#9ea7b8` (tertiary, disabled) |
+| Amber: standby, accent | amber-deep `#3d2709`, amber-dark `#b8741f`, amber `#f0a43c`, amber-light `#ffc978` |
+| Signal: receiving | signal-deep `#0e2a1a`, signal-dark `#1f7a48`, signal `#5fd38d` |
+| Transmit: sending, danger | transmit-deep `#3a0e0b`, transmit-dark `#c8352a`, transmit `#ff6b5e` |
+| Quiet roles | blue-light `#8fbcff` (listen-only), violet-light `#b9a8ff` (a raised hand) |
+
+**Contrast** (WCAG 2.2, measured by [`theme.spec.ts`](../web/src/styles/theme.spec.ts) over the pairs in [`contrast.ts`](../web/src/styles/contrast.ts)). Text on the surfaces it sits on, 4.5:1 needed:
+
+| Text | well `#07080b` | chassis `#0e1014` | panel `#171a21` | raised `#232832` |
+| --- | ---: | ---: | ---: | ---: |
+| paper `#eceff4` | 17.4 | 16.5 | 15.1 | 12.8 |
+| paper-dim `#c9cfda` | 12.8 | 12.2 | 11.1 | 9.4 |
+| mist `#aeb6c5` | 9.8 | 9.3 | 8.5 | 7.2 |
+| haze `#9ea7b8` | 8.3 | 7.9 | 7.2 | 6.1 |
+| amber `#f0a43c` | 9.6 | 9.1 | 8.4 | 7.1 |
+| amber-light `#ffc978` | 13.2 | 12.6 | 11.5 | 9.8 |
+| signal `#5fd38d` | 10.7 | 10.1 | 9.3 | 7.9 |
+| transmit `#ff6b5e` | 7.2 | 6.8 | 6.2 | 5.3 |
+| blue-light `#8fbcff` | 10.3 | 9.8 | 9.0 | 7.6 |
+| violet-light `#b9a8ff` | 9.6 | 9.2 | 8.4 | 7.1 |
+
+Text on a colour of its own (4.5:1): paper on a raised key 12.8, well on an amber key 9.6, on amber-light 13.2 and on signal 10.7, white on a transmit key 5.3 and on a signal key 5.3, well on paper 17.4, and each tag's text on its ground: amber-light on amber-deep 9.3, signal on signal-deep 8.2, transmit on transmit-deep 6.0.
+
+Controls, lamps and focus (3:1): the bezel on well 4.1, chassis 3.9, panel 3.6 and raised 3.1; the amber focus ring and thumb on chassis 9.1; the transmit and signal key faces on chassis 3.6 and on a panel 3.3.
+
+## The kit
+
+[`kit.css`](../web/src/styles/kit.css) holds the shared classes, drawn without an image file:
+
+| Class | Use and drawing |
+| --- | --- |
+| `.ui-panel`, `.ui-raised`, `.ui-well` | Frames: a panel with a faint edge and a soft shadow, a raised plate, a sunken well. Each keeps a transparent 16px border under its surface, with the edge drawn as a ring outside it. |
+| `.ui-amber`, `.ui-alert` | A frame that wants attention (an invite, the safety code) with an amber ring; a warning (a stranger holds encryption, a burn) in transmit-deep with a crimson ring. |
+| `.ui-btn` with `.amber`, `.signal`, `.transmit`, `.small`, `.choice` | A key: a raised face with a bezel rim, the label semibold and centred. Pressing darkens the face and sinks it with an inner shadow; the label never moves. Amber starts things (a new channel), signal admits, transmit burns or ends. `.choice` lights amber when chosen (`aria-pressed`, or a checked input before it). Disabled is a panel face with a haze label. A link drawn as a key has no underline. |
+| `.ui-ptt` with `data-state="tx" / "rx" / "busy"`, `.compact` | The push-to-talk key: a round slate face in a bezel ring and a panel collar, 176px (128px compact). Held (`:active` or `tx`) it lights transmit crimson and glows; `rx` rings it green while someone else talks; `busy` rings it amber and dims its label while the floor is taken. Only colour and shadow change. `touch-action: none` and no callout, so a long press is a press. |
+| `.ui-lamp` with `.standby`, `.rx`, `.tx`, `.busy`, `.lit` | A 12px LED, dark when off; lit it takes its colour and a glow, and `.lit` makes the glow breathe in place. |
+| `.ui-meter` | Twelve segments in a well, lit by class (`i.on`): green to the eighth, amber to the tenth, crimson above. |
+| `.ui-lcd` (`.amber`) | A monospaced readout in a well: a channel, a spoken code, a floor timer. |
+| `.ui-tag` with `.tx`, `.rx`, `.amber`, `.listen`, `.hand` | A small uppercase status badge: muted, transmitting, receiving, host, listening, hand up. |
+| `.ui-speaking` | A member's ring while they talk: green, breathing in place. |
+| `.ui-field`, `select.ui-field`, `input.ui-range` | A well with a bezel rim; a select's caret is a chevron of two gradients; a slider is a slim groove and a round amber thumb. |
+| `.ui-kbd` | A keyboard key in a hint (`Space`, `V`, `M`). |
+| `.sprite` with `.glyph` (`.small`) or `.mark` | Sprites as background images ([`sprites.css`](../web/src/styles/sprites.css)): glyphs at 24px (16px small), the mark at 32px. Use `<span class="sprite glyph glyph-mic" aria-hidden="true">` beside a text label. |
+
+## How the art is made
+
+The sprites and icons are drawn by code in [`web/scripts/art/`](../web/scripts/art/), from the palette in `theme.css` ([`palette.js`](../web/scripts/art/palette.js)), and `pnpm art` writes them: the sprites into [`web/src/lib/art/ui/`](../web/src/lib/art/ui/), the icons into `web/static/` and `web/static/icons/`. Vite gives each sprite a content-hashed URL. From `web/`:
+
+```sh
+pnpm art                                  # write the art
+pnpm art --preview /tmp/hollerkey-art     # also write art.html: every sprite at 1x and 2x on each surface, and the icons
+```
+
+Open the preview at each device-pixel ratio before accepting a change, and keep it outside the repository. Never edit a generated file by hand. [`art.spec.ts`](../web/src/lib/art/art.spec.ts) fails if a file drifts from its generator or the sprite directory holds another, if a file is not well-formed SVG of drawing alone (no script, style, text or external reference), if a colour is off the palette, if a sprite class has no sprite (or a sprite no class) or a sprite is not the kit's size, if an icon drifts or is not the mark on the chassis, if the maskable icon's mark leaves its middle 60%, or if `app.html` names other icons or another theme colour.
+
+**The glyphs** ([`ui.js`](../web/scripts/art/ui.js)). Each is 24 × 24 paper strokes, 1.75 wide with round ends, on a transparent ground: the three modes (`radio`, `call`, `meeting`) and Drop a Line (`line`); `mic`, `mic-off`, `listen` (headphones), `deafen` (headphones crossed out), `speaker`; `hand`; `link`, `qr`, `lock`; `shield` (the safety code), `signal`, `settings`, `burn`. A glyph that says "off" is crossed by a crimson slash over a chassis gap, so it reads on any surface. No letter in any of them is text.
+
+**The mark and the icons** ([`icons.js`](../web/scripts/art/icons.js)). The mark is an amber handheld radio: an antenna, a side key, a body with a dark display window, a green receive lamp in it and a three-line grille. It is drawn from a list of rectangles, circles and round-ended lines, which the SVGs and a small rasteriser of its own share, so `pnpm art` writes the same PNG pixels on any machine (8 × 8 samples a pixel). The icons are the mark centred on a chassis square: `favicon.svg` (32, corners rounded), `favicon.png` (48, for browsers without SVG icons), `apple-touch-icon.png` (180, square: the phone rounds it), and for the installable web app (`P3.5`) `icons/icon-192.png`, `icons/icon-512.png` and `icons/icon-maskable-512.png`, whose mark stays inside the middle 60% that every launcher's mask leaves whole. `theme-color` is the chassis, `#0e1014`.
+
+**The iPhone and iPad app** ([`swift.js`](../web/scripts/art/swift.js)). From `P4.1`, `pnpm art` also writes the app's tokens (`Tokens.swift`, from `theme.css` and `contrast.ts`), its art (`ArtLibrary.swift`) and its asset catalog from the same sources, so the two never drift. Until then it writes nothing.
+
+## Comparing screenshots
+
+`pnpm visual` captures fixed scenes of the production build (today `/` and `/style`) at 375 × 812, 768 × 1024 and 1440 × 900 at one, two and three device pixels per CSS pixel, and at 1024 × 768 at one, in Chromium, Firefox and WebKit, into `VISUAL_OUT` (`artifacts/visual/current` by default). Motion is reduced so every lamp stands still, and a scene is saved only once two captures in a row agree. `pnpm visual:compare` checks two sets pixel for pixel ([CONTRIBUTING.md](../CONTRIBUTING.md#comparing-screenshots)). Run it for any change to styles or markup.

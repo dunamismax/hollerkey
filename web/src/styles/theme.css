@@ -1,0 +1,127 @@
+/*
+ * HollerKey's tokens (D-10, P0.5): a dark precision radio. A matte charcoal
+ * chassis, slate panels and keys, an ink-black well for readouts, and lamps in
+ * three colours that mean one thing each: amber is standby and the accent,
+ * signal green is receiving, transmit crimson is sending. The system's own
+ * fonts, with monospaced telemetry. Tailwind's theme holds the palette, the
+ * fonts, the spacing step, the text sizes and the animations, and nothing of
+ * Tailwind's own, so the utilities offer only these; `static` writes every
+ * variable into the page's CSS, so the kit's own stylesheets can use any of
+ * them. theme.spec.ts measures the contrast of every pair of text and
+ * background the pages use (contrast.ts lists them), and scripts/art/ reads its
+ * colours from here. docs/design.md has the language. Dark only for 1.0 (Q-10).
+ */
+@theme static {
+	/* Nothing of Tailwind's default theme. */
+	--*: initial;
+
+	/* Surfaces, darkest first: bg-well, bg-chassis, bg-panel, bg-raised. */
+	--color-well: #07080b;
+	--color-chassis: #0e1014;
+	--color-panel: #171a21;
+	--color-raised: #232832;
+	/* The edge of a control: a key's rim, a field's frame. */
+	--color-bezel: #687286;
+
+	/* Text, brightest first. */
+	--color-white: #ffffff;
+	--color-paper: #eceff4;
+	--color-paper-dim: #c9cfda;
+	--color-mist: #aeb6c5;
+	--color-haze: #9ea7b8;
+
+	/* Amber: standby, the accent, focus. */
+	--color-amber-deep: #3d2709;
+	--color-amber-dark: #b8741f;
+	--color-amber: #f0a43c;
+	--color-amber-light: #ffc978;
+
+	/* Signal green: receiving, a good link, a verified safety code. */
+	--color-signal-deep: #0e2a1a;
+	--color-signal-dark: #1f7a48;
+	--color-signal: #5fd38d;
+
+	/* Transmit crimson: sending, a held key, a stranger warning, a burn. */
+	--color-transmit-deep: #3a0e0b;
+	--color-transmit-dark: #c8352a;
+	--color-transmit: #ff6b5e;
+
+	/* Two quiet roles: listen-only (blue) and a raised hand (violet). */
+	--color-blue-light: #8fbcff;
+	--color-violet-light: #b9a8ff;
+
+	/* The system's own fonts: no font file and no third-party origin. */
+	--font-sans:
+		system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+	--default-font-family: var(--font-sans);
+	--default-mono-font-family: var(--font-mono);
+
+	/* The spacing step: p-3 is 12px. The kit's sizes count in it. */
+	--spacing: 4px;
+
+	/* Text sizes: text-xs to text-xxl. */
+	--text-xs: 12px;
+	--text-s: 14px;
+	--text-m: 16px;
+	--text-l: 20px;
+	--text-xl: 32px;
+	--text-xxl: 48px;
+
+	/* A soft shadow under light text on a lit surface. */
+	--text-shadow-ink: 0 1px 2px rgb(0 0 0 / 0.5);
+
+	/* A lamp that is waiting (standby, a knock). */
+	--animate-blink: blink 1.2s var(--ease-in-out) infinite;
+	/* A lamp that is lit by a live signal: transmit or receive glows in place. */
+	--animate-glow: glow 1.4s var(--ease-in-out) infinite;
+	/* A member who is speaking: their ring brightens and fades, and nothing moves. */
+	--animate-speak: speak 1s var(--ease-in-out) infinite;
+	/* A sheet or notice arriving, once. */
+	--animate-fade: fade 0.2s var(--ease-out);
+	--animate-rise: rise 0.24s var(--ease-out);
+
+	@keyframes blink {
+		50% {
+			opacity: 0.35;
+		}
+	}
+	@keyframes glow {
+		50% {
+			box-shadow:
+				0 0 0 1px rgb(255 255 255 / 0.18),
+				0 0 calc(4 * var(--spacing)) calc(1 * var(--spacing)) var(--lamp-glow, transparent);
+		}
+	}
+	@keyframes speak {
+		50% {
+			box-shadow:
+				0 0 0 2px var(--color-signal),
+				0 0 0 calc(2 * var(--spacing)) rgb(95 211 141 / 0.28);
+		}
+	}
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes rise {
+		from {
+			transform: translateY(12px);
+			opacity: 0;
+		}
+	}
+}
+
+/* What the kit draws with besides the theme: corners, one shadow scale, easing and a faint edge. */
+:root {
+	--radius-s: 6px;
+	--radius-m: 12px;
+	--radius-l: 20px;
+	--elevation-1: 0 1px 2px rgb(0 0 0 / 0.4);
+	--elevation-2: 0 4px 14px rgb(0 0 0 / 0.4);
+	--elevation-3: 0 14px 36px rgb(0 0 0 / 0.5);
+	--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+	--edge: rgb(255 255 255 / 0.07);
+}

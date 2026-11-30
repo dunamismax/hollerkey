@@ -84,6 +84,31 @@ With `HOLLERKEY_TEST_DATABASE_URL` set, the run also starts one server on that d
 
 Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone` with the same variable set. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
 
+## The look and the art
+
+`docs/design.md` is the design language: tokens in `web/src/styles/theme.css`, the kit in `kit.css`, the sprites in `sprites.css`, and `/style` on any build shows them all. The sprites and icons are generated; change the generators in `web/scripts/art/`, never the files:
+
+```sh
+pnpm art                                 # rewrite src/lib/art/ui/, static/ icons (and, from P4.1, the app's Swift look)
+pnpm art --preview /tmp/hollerkey-art    # also write art.html there to review the art at each density
+```
+
+`art.spec.ts` fails while a generated file is stale, and `theme.spec.ts` while a colour pair the pages use falls below WCAG 2.2 AA.
+
+### Comparing screenshots
+
+`pnpm visual` captures `/` and `/style` of the production build at three sizes and three pixel densities (and a laptop at one), in Chromium, Firefox and WebKit, with motion reduced, into `VISUAL_OUT`. For a change to styles or markup, capture the commit before it two or three times, then the change, and compare:
+
+```sh
+git stash                                              # or check out the commit to compare with
+VISUAL_OUT=../artifacts/visual/before-1 pnpm visual    # two or three times, into before-1, before-2, ...
+git stash pop
+VISUAL_OUT=../artifacts/visual/after pnpm visual
+pnpm visual:compare ../artifacts/visual/before-{1,2} ../artifacts/visual/after --diff ../artifacts/visual/diff
+```
+
+A pixel passes when some "before" capture has exactly its value; with `--diff` each failing screenshot is written with the changed pixels in magenta. Expected changes are confirmed by eye in the "after" captures. Never run two `pnpm visual` at once, nor beside a `pnpm build`.
+
 ## PostgreSQL
 
 Persistent channels, their invites, guests and safety records live in PostgreSQL 18, through Drizzle ORM on node-postgres. An ephemeral room, the default, writes no row at all (D-6). With Homebrew, install and start a server, then create a development database and a disposable test database:

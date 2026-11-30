@@ -1,0 +1,61 @@
+/*
+ * The sprites (P0.5): hand-drawn SVG in lib/art/ui/, written by
+ * scripts/art/ui.js through `pnpm art`, and drawn into the boxes kit.css gives
+ * them (.glyph 24 × 24, .mark 32 × 32). Use one with its size class:
+ * <span class="sprite glyph glyph-mic"></span>. art.spec.ts checks that every
+ * class here has its file and every file its class.
+ */
+.glyph-radio {
+	background-image: url('../lib/art/ui/glyph-radio.svg');
+}
+.glyph-call {
+	background-image: url('../lib/art/ui/glyph-call.svg');
+}
+.glyph-meeting {
+	background-image: url('../lib/art/ui/glyph-meeting.svg');
+}
+.glyph-line {
+	background-image: url('../lib/art/ui/glyph-line.svg');
+}
+.glyph-mic {
+	background-image: url('../lib/art/ui/glyph-mic.svg');
+}
+.glyph-mic-off {
+	background-image: url('../lib/art/ui/glyph-mic-off.svg');
+}
+.glyph-listen {
+	background-image: url('../lib/art/ui/glyph-listen.svg');
+}
+.glyph-deafen {
+	background-image: url('../lib/art/ui/glyph-deafen.svg');
+}
+.glyph-speaker {
+	background-image: url('../lib/art/ui/glyph-speaker.svg');
+}
+.glyph-hand {
+	background-image: url('../lib/art/ui/glyph-hand.svg');
+}
+.glyph-link {
+	background-image: url('../lib/art/ui/glyph-link.svg');
+}
+.glyph-qr {
+	background-image: url('../lib/art/ui/glyph-qr.svg');
+}
+.glyph-lock {
+	background-image: url('../lib/art/ui/glyph-lock.svg');
+}
+.glyph-shield {
+	background-image: url('../lib/art/ui/glyph-shield.svg');
+}
+.glyph-signal {
+	background-image: url('../lib/art/ui/glyph-signal.svg');
+}
+.glyph-settings {
+	background-image: url('../lib/art/ui/glyph-settings.svg');
+}
+.glyph-burn {
+	background-image: url('../lib/art/ui/glyph-burn.svg');
+}
+.mark {
+	background-image: url('../lib/art/ui/mark.svg');
+}

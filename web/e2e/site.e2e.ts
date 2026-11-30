@@ -58,3 +58,36 @@ test('shows the shell under the policy, within the screen, and accessibly', asyn
 	expect(violations).toEqual([]);
 	expect(cspViolations).toEqual([]);
 });
+
+test('shows the design kit under the policy, within the screen, accessibly and unindexed', async ({
+	page,
+	cspViolations
+}) => {
+	await page.goto('/style');
+	await expect(page.getByRole('heading', { level: 1, name: 'Design kit' })).toBeVisible();
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+	await noOverflow(page);
+	// Every sprite drew: each glyph has a background image and the kit's size.
+	const glyphs = page.locator('.sprite.glyph:not(.small)');
+	await expect(glyphs).toHaveCount(18);
+	for (const box of await glyphs.evaluateAll((all) =>
+		all.map((el) => {
+			const style = getComputedStyle(el);
+			return [style.backgroundImage.startsWith('url('), style.width, style.height];
+		})
+	))
+		expect(box).toEqual([true, '24px', '24px']);
+	// The push-to-talk key's size is the same in every state.
+	const keys = await page
+		.locator('.ui-ptt:not(.compact)')
+		.evaluateAll((all) => all.map((el) => [el.clientWidth, el.clientHeight]));
+	expect(keys).toEqual([
+		[176, 176],
+		[176, 176]
+	]);
+	const { violations } = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+		.analyze();
+	expect(violations).toEqual([]);
+	expect(cspViolations).toEqual([]);
+});
