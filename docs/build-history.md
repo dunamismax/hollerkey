@@ -15,6 +15,16 @@ BUILD.md tracks whatever is still open. Commit hashes refer to `main`.
 
 <!-- newest entries go directly below this line -->
 
+### 2026-11-30 · P0.3 finished: guest sessions, protocol v1 and the room server skeleton
+
+- [x] **P0.3 · Anonymous guest session, room protocol v1, and Node server skeleton** · Depends on: P0.2
+  - [x] Port anonymous session auth (`hk_session` HMAC-SHA256 cookie, `publicRef = SHA-256("ref:" + guestId).slice(0,16)`, radio/nature callsign generator, editable callsign with length/safety filter, `DELETE /api/guest` immediate burn/erasure, `networkOf` IPv4 + IPv6 `/64`).
+  - [x] Build `web/server/index.ts`, `app.ts`, and `api.ts`: `/healthz` (with `REVISION` and DB check), `/api/*` ahead of SvelteKit with strict `originAllowed()`, `/ws` with `15_000 ms` heartbeat pings and `64 KiB` max text frame, `/.well-known/apple-app-site-association` (matching `/r/*` when `HOLLERKEY_APPLE_APP_IDS` is set), `/voice-files.json`, and `HOLLERKEY_CANDIDATE=1` read-only mode.
+  - [x] Define `web/src/lib/protocol-v1.ts` (the HTTP DTOs and `/ws` messages served so far: the configuration, guest sessions, and the socket's `hello`, `welcome`, `guest` and `error`; each Phase 2 step adds the room messages it builds, with the code that answers them) and document it in `docs/protocol.md`.
+  - [x] Verify session lifecycle, CORS/origin rejection, candidate mode, burn-identity erasure, and `/healthz` with Vitest and Playwright against the built server.
+  - Evidence: `ac6ede4`. Vitest with the database, 130 tests: sessions, callsigns, limits, validation, the guest store in memory and PostgreSQL, the API, the socket, the runtime and the server (heartbeat, frame limits, `403` handshakes). Playwright against the built server in `chromium` and `chromium-phone` (26 tests), and `session.e2e.ts` and `database.e2e.ts` in Firefox and WebKit too: the browser's cookie jar and WebSocket, origin refusal, candidate mode, and erasure in PostgreSQL.
+  - CI: run 46458623016 green on `ac6ede4` (check, lint, tests with `postgres:18`, build, Playwright in all six projects).
+
 ### 2026-11-30 · P0.1 and P0.2 finished: the repository scaffold and the database
 
 - [x] **P0.1 · Repository scaffold, licenses, and CI** · Depends on: none
