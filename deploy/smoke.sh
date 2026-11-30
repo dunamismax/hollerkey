@@ -8,7 +8,8 @@
 #
 #   BASE_URL      http://127.0.0.1:PORT for a local server, or https://hollerkey.com
 #   --candidate   a release candidate (HOLLERKEY_CANDIDATE=1): /healthz must also
-#                 report that this release can read the database's schema, and
+#                 report that this release can read the database's schema and
+#                 restore every persistent channel (`rooms`, P2.1), and
 #                 the API, which a candidate does not serve, is not checked
 #   --voice       the release has a voice service (P1.4): /voice-files.json is
 #                 served, and on the public site /voice reaches the voice service
@@ -63,6 +64,7 @@ if revision:
 assert body.get('database') == 'ok', 'database is not ok'
 if candidate:
     assert body.get('schema') == 'ok', 'this release cannot read the database schema'
+    assert body.get('rooms') == 'ok', 'this release cannot restore every persistent channel'
 PY
 
 status=$(fetch /)

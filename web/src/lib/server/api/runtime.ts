@@ -13,6 +13,11 @@
  *                              one everything lives in memory.
  *   HOLLERKEY_ALLOWED_ORIGINS  other origins whose pages may use the API and
  *                              the socket, comma-separated.
+ *   HOLLERKEY_VOICE_URL        the voice service on loopback, such as
+ *                              http://127.0.0.1:4325: rooms tell it their
+ *                              members and give their members voice tokens.
+ *                              Without it rooms have no voice. A release
+ *                              candidate never uses it.
  *
  * `server/index.ts` makes one at start-up and serves the API ahead of
  * SvelteKit's handler and the sockets on `/ws`. A release candidate
@@ -28,6 +33,11 @@ import { createApi, type ApiHandler } from './api.ts';
 import type { Secret } from './auth.ts';
 import { Site } from './site.ts';
 import { createSocketServer, type SocketServer } from './socket.ts';
+import { consoleLog, httpVoiceLink, Voice } from './voice.ts';
+import { voiceKey } from '../voice/tokens.ts';
+import { wallClock } from '../db/time.ts';
+import { Rooms } from '../room/rooms.ts';
+import { DatabaseRoomStore, MemoryRoomStore } from '../room/store.ts';
 
 export const SECRET_ENV = 'HOLLERKEY_SECRET';
 export const SECRET_FILE_ENV = 'HOLLERKEY_SECRET_FILE';
@@ -76,20 +86,25 @@ export function originsFrom(text: string | undefined): string[] {
 
 export interface Runtime {
 	site: Site;
+	rooms: Rooms;
 	api: ApiHandler;
 	sockets: SocketServer;
 	/** Whether the secret was made for this process alone: sessions end when it stops. */
 	ephemeralSecret: boolean;
-	/** Finish what a crash left half-done and tidy old guests. Call before serving; never as a candidate. */
+	/**
+	 * Finish what a crash left half-done, tidy old guests and remove
+	 * Persistent Channels unused for 30 days. Call before serving; never as a
+	 * candidate.
+	 */
 	start(): Promise<void>;
-	/** Stop the daily tidy and close the database pool, if any. */
+	/** Stop the daily tidy and the rooms' timers and voice lists, and close the database pool, if any. Once. */
 	close(): Promise<void>;
 	/** /healthz's checks for the live server: `database`, a query through the pool, when there is one. */
 	checks: Record<string, () => Promise<boolean>>;
 	/**
-	 * A release candidate's checks (HOLLERKEY_CANDIDATE=1): `database`, and
-	 * `schema`, that every table this release reads is there to be read. Both
-	 * only read.
+	 * A release candidate's checks (HOLLERKEY_CANDIDATE=1): `database`;
+	 * `schema`, that every table this release reads is there to be read; and
+	 * `rooms`, that every open Persistent Channel restores. All only read.
 	 */
 	candidateChecks: Record<string, () => Promise<boolean>>;
 }
@@ -111,12 +126,27 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 	const db = pool ? createDatabase(pool) : null;
 	const site = new Site({ secret, db });
 	const allowedOrigins = originsFrom(env.HOLLERKEY_ALLOWED_ORIGINS);
+	const voiceUrl = options.candidate ? null : env.HOLLERKEY_VOICE_URL || null;
+	const voice = voiceUrl
+		? new Voice({
+				secret,
+				link: httpVoiceLink(voiceUrl, voiceKey(secret)),
+				now: wallClock,
+				log: consoleLog
+			})
+		: null;
+	const store = db ? new DatabaseRoomStore(db) : new MemoryRoomStore();
+	const rooms = new Rooms({ store, guests: site.guests, voice, clock: site.clock });
+	site.watch(rooms);
 	let timer: ReturnType<typeof setInterval> | null = null;
+	let closed = false;
 
 	async function tidy(): Promise<void> {
 		const { burned, forgotten } = await site.tidy();
 		if (burned) console.log(`Finished burning ${burned} identities`);
 		if (forgotten) console.log(`Removed ${forgotten} guests whose sessions had expired`);
+		const expired = await rooms.tidy();
+		if (expired) console.log(`Removed ${expired} channels unused for 30 days`);
 	}
 
 	const checks: Runtime['checks'] = {};
@@ -138,12 +168,14 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 			]);
 			return true;
 		};
+		candidateChecks.rooms = async () => (await store.unreadable()) === 0;
 	}
 
 	return {
 		site,
-		api: createApi(site, { allowedOrigins }),
-		sockets: createSocketServer(site, { allowedOrigins }),
+		rooms,
+		api: createApi(site, { allowedOrigins, rooms }),
+		sockets: createSocketServer(site, { allowedOrigins, rooms }),
 		ephemeralSecret: loaded === null,
 		checks,
 		candidateChecks,
@@ -153,14 +185,17 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 				// The error's code alone: its message can carry the database's address.
 				tidy().catch((error: unknown) =>
 					console.error(
-						`Tidying guests failed (${(error as { code?: string } | null)?.code ?? 'no code'})`
+						`Tidying guests and channels failed (${(error as { code?: string } | null)?.code ?? 'no code'})`
 					)
 				);
 			}, TIDY_MS);
 			timer.unref();
 		},
 		async close() {
+			if (closed) return;
+			closed = true;
 			if (timer) clearInterval(timer);
+			rooms.stop();
 			await pool?.end();
 		}
 	};

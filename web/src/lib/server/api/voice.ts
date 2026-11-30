@@ -12,6 +12,7 @@
 // service never drops a departure, a kick or a block.
 //
 // Nothing here logs a room, a guest or a reference: only that a list was late.
+import type * as p from '../../protocol-v1.ts';
 import { publicRef } from './auth.ts';
 import { HttpError } from './errors.ts';
 import { MEMBERS_PATH, signMembers, type MemberList } from '../voice/members.ts';
@@ -86,8 +87,8 @@ export type VoiceOptions = {
 };
 
 // What `token` answers: the signed token, the member number it names, and
-// the path of the voice service on the site's own origin.
-export type VoiceGrantResponse = { room: string; member: number; token: string; url: string };
+// the path of the voice service on the site's own origin (protocol-v1.ts).
+export type VoiceGrantResponse = p.VoiceGrantResponse;
 
 // One list on its way to the voice service, made afresh for each try.
 type Outgoing = { make: () => Promise<MemberList> };

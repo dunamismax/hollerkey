@@ -12,6 +12,9 @@
  *   POST   /api/session   the guest this client is, made on its first visit
  *   PATCH  /api/guest     take a new callsign
  *   DELETE /api/guest     burn this identity
+ *   POST   /api/rooms     make a room (P2.1)
+ *   POST   /api/rooms/quick            Drop a Line: a call of two
+ *   POST   /api/rooms/{id}/voice       a member's token for the room's voice
  */
 import type * as p from '../../protocol-v1.ts';
 import { clientAddress } from '../network.ts';
@@ -29,13 +32,20 @@ import { CALLSIGN_MAX, CALLSIGN_MIN } from './callsigns.ts';
 import { CLIENT_HEADER, clientKind } from './clients.ts';
 import { HttpError } from './errors.ts';
 import type { GuestRecord } from './guests.ts';
-import { OLDEST_APP_BUILD, PROTOCOL_VERSION, RenameGuestRequest } from './protocol.ts';
+import {
+	CreateRoomRequest,
+	OLDEST_APP_BUILD,
+	PROTOCOL_VERSION,
+	RenameGuestRequest
+} from './protocol.ts';
+import type { Rooms } from '../room/rooms.ts';
 import type { Site } from './site.ts';
 import { describe, Invalid, parseJson, type Schema } from './validate.ts';
 
 export const NO_SESSION_MESSAGE = 'Your session has ended. Reload the page to start a new one.';
 export const OTHER_SITE_MESSAGE = 'Requests from other sites are not allowed.';
 export const TOO_MANY_MESSAGE = 'Too many requests: wait a moment and try again.';
+export const NO_ROOMS_MESSAGE = 'This server does not serve rooms.';
 export const BAD_CALLSIGN_MESSAGE = `That callsign cannot be used. Use ${CALLSIGN_MIN} to ${CALLSIGN_MAX} letters and digits, with single spaces, hyphens or apostrophes between them.`;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -50,6 +60,8 @@ export type ApiHandler = (request: Request, info: RequestInfo) => Promise<Respon
 export interface ApiOptions {
 	/** Origins besides the server's own whose pages may use the API, such as `https://example.com`. */
 	allowedOrigins?: Iterable<string>;
+	/** The room server; without one the room routes answer 503. */
+	rooms?: Rooms | null;
 }
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -113,6 +125,7 @@ interface Entry {
 export function createApi(site: Site, options: ApiOptions = {}): ApiHandler {
 	const origins = new Set([...(options.allowedOrigins ?? [])].map((o) => o.replace(/\/+$/, '')));
 	const limiters = site.limiters;
+	const rooms = options.rooms ?? null;
 
 	/** The network a request came from, as the key its limits are kept under. */
 	function network(request: Request, info: RequestInfo): string {
@@ -215,10 +228,49 @@ export function createApi(site: Site, options: ApiOptions = {}): ApiHandler {
 		});
 	};
 
+	function roomServer(): Rooms {
+		if (rooms === null) throw new HttpError(503, NO_ROOMS_MESSAGE);
+		return rooms;
+	}
+
+	/** A guest may make a few rooms at once, then one every half minute. */
+	function mayMakeRoom(guest: GuestRecord): void {
+		const key = `guest:${guest.guestId}`;
+		if (!limiters.newRoom.allow(key)) throw tooMany(limiters.newRoom.retryAfter(key));
+	}
+
+	/** Make a room in a mode, ephemeral unless asked to be persistent, with a permanent invite. */
+	const createRoom: Route = async (request) => {
+		const asked = await body(request, CreateRoomRequest);
+		const guest = await guestOf(request);
+		const server = roomServer();
+		mayMakeRoom(guest);
+		const made = await server.create(guest, asked.mode, asked.persistent);
+		return json(made, 201);
+	};
+
+	/** Drop a Line: an ephemeral call of two with a one-time invite, ringing until the other joins. */
+	const quickRoom: Route = async (request) => {
+		const guest = await guestOf(request);
+		const server = roomServer();
+		mayMakeRoom(guest);
+		return json(await server.quick(guest), 201);
+	};
+
+	/** A member's token for the room's voice. */
+	const roomVoice: Route = async (request) => {
+		const guest = await guestOf(request);
+		const id = new URL(request.url).pathname.split('/')[3];
+		return json(await roomServer().voiceGrant(guest.guestId, id));
+	};
+
 	const routes: Entry[] = [
 		{ pattern: /^\/api\/config$/, methods: { GET: config } },
 		{ pattern: /^\/api\/session$/, methods: { POST: session } },
-		{ pattern: /^\/api\/guest$/, methods: { PATCH: renameGuest, DELETE: burnGuest } }
+		{ pattern: /^\/api\/guest$/, methods: { PATCH: renameGuest, DELETE: burnGuest } },
+		{ pattern: /^\/api\/rooms$/, methods: { POST: createRoom } },
+		{ pattern: /^\/api\/rooms\/quick$/, methods: { POST: quickRoom } },
+		{ pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/voice$/, methods: { POST: roomVoice } }
 	];
 
 	return async function handle(request, info) {

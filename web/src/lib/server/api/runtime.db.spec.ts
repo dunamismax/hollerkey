@@ -170,9 +170,10 @@ describe.skipIf(!url)('the room server on PostgreSQL', () => {
 		const before = await everything();
 		// A candidate is made and asked its checks, and never started.
 		const candidate = runtime();
-		expect(Object.keys(candidate.candidateChecks)).toEqual(['database', 'schema']);
+		expect(Object.keys(candidate.candidateChecks)).toEqual(['database', 'schema', 'rooms']);
 		expect(await candidate.candidateChecks.database()).toBe(true);
 		expect(await candidate.candidateChecks.schema()).toBe(true);
+		expect(await candidate.candidateChecks.rooms()).toBe(true);
 		expect(await everything()).toBe(before);
 	});
 

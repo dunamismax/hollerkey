@@ -106,7 +106,7 @@ test('a page opens the room socket, hears its new callsign, and is cut off when 
 		.toEqual({
 			type: 'error',
 			code: 'bad_request',
-			message: 'That message is not served here.'
+			message: 'Invalid message: type: is not a known type'
 		});
 
 	const renamed = await page.evaluate(async () => {

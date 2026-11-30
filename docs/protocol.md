@@ -6,7 +6,7 @@ How a client talks to the room server: the HTTP API under `/api/` and the WebSoc
 
 Voice has its own protocol on `/voice`, spoken to the voice service: [voice signalling v1](#voice-signalling-v1), below, whose source is [`web/src/lib/voice/signalling.ts`](../web/src/lib/voice/signalling.ts).
 
-**What is served so far.** The configuration, guest sessions, and the socket's opening. Rooms, invites, floor control and moderation join this page with the Phase 2 step that builds each one. Nothing here describes a message the server does not yet answer.
+**What is served so far.** The configuration, guest sessions, the socket's opening, and rooms: making one, Drop a Line, joining and leaving, and voice tokens (`P2.1`). Spoken codes and the rest of the invite suite, floor control and moderation join this page with the Phase 2 step that builds each one. Nothing here describes a message the server does not yet answer.
 
 ## Ground rules
 
@@ -94,7 +94,75 @@ A callsign is kept normalized (NFKC), trimmed, with runs of spaces made one. It 
 
 Burn this identity. No body. The answer is `204` with a `Set-Cookie` that clears the session.
 
-From that moment no session or socket opens as the guest. Every socket of theirs receives an `error` with code `unauthorized` and closes with `4401`. Their row is erased, with every mute, block, report and suspension that names them, on either side. The next `POST /api/session` makes someone new.
+From that moment no session or socket opens as the guest. They leave every room they are in, and a room they leave empty closes at once; no room admits them by id again. Every socket of theirs receives an `error` with code `unauthorized` and closes with `4401`. Their row is erased, with every mute, block, report and suspension that names them, on either side. The next `POST /api/session` makes someone new.
+
+## Rooms
+
+A room is one of three modes (D-4): `walkie_talkie`, `call` or `meeting`. It is **ephemeral** unless made **persistent** (D-6):
+
+- An **ephemeral room** lives in the room server's memory alone. It and its invites write no row to the database. It closes the moment its last member leaves, and its invites stop working. When the last member's socket drops instead (a reload, a lost network, a missed ping), it waits 20 seconds for them to come back first (`Q-16`). A room nobody joins within two minutes of being made closes too.
+- A **Persistent Channel** is kept in the database: its row in `rooms`, and only the SHA-256 of each invite's code in `room_invites`. It survives a restart of the server: the first join through one of its invites after a restart loads it again. Each join keeps it 30 more days (`Q-9`); after 30 days with no join it is removed with its invites. An empty channel leaves the server's memory as an ephemeral room would, and stays stored.
+
+A room holds 50 people (`Q-5`); a Drop a Line call holds two. A guest is in at most four rooms at once.
+
+Rooms carry no name a person typed (D-1). The server names each one, such as `Channel Kilo 27`; people label their channels on their own devices (Saved Channel Presets, `P2.5`).
+
+### Invites
+
+An invite is a code of 16 base64url characters (96 random bits) and its link, `/r/<code>`. A Room Secret, when a room has one, is added by the client as `#k=…` and never reaches the server. The server keeps only `SHA-256("invite:v1:" + code)`, so a copy of its database or memory opens no room, and looks a code up by that hash. A code that is unknown, used up, expired or wrong in shape gets the same answer as a room that has closed: `not_found`.
+
+`P2.1` makes two kinds. Each room gets a **permanent** invite when it is made. A Drop a Line call gets a **one-time** invite, used up by the first person who joins through it. An invite counts only for someone the room had not let in before: its maker opening their own link uses nothing up. Spoken codes, expiring and counted links, rotation and revocation come with `P2.2`.
+
+### Who may join by the room's id
+
+The room **admits** its maker, and everyone who joins through an invite. While the room runs, an admitted guest may join again by the room's id alone, as after a reload or from a second tab. Anyone else needs an invite. A guest who burns their identity is never admitted again. A persistent channel loaded after a restart has admitted nobody yet: everyone comes back through an invite.
+
+### `POST /api/rooms`
+
+Make a room. The maker is admitted and joins it on the socket by its id.
+
+```json
+{ "mode": "walkie_talkie", "persistent": false }
+```
+
+`persistent` may be left out (`false`). The answer is `201`:
+
+```json
+{
+  "room": {
+    "id": "r_Xq3k9TzA1bC7dE2f",
+    "name": "Channel Kilo 27",
+    "mode": "walkie_talkie",
+    "persistent": false,
+    "direct": false,
+    "status": "open",
+    "capacity": 50,
+    "expires_at": null,
+    "members": []
+  },
+  "invite": { "code": "pQ7xT2mN9aBcDeF0", "path": "/r/pQ7xT2mN9aBcDeF0", "kind": "permanent" }
+}
+```
+
+For a Persistent Channel `expires_at` is when it is removed if nobody joins, in seconds since the epoch, shown when it is made. A guest may make ten rooms at once, then one every 30 seconds (`429` with `Retry-After` beyond that). `503` says the server holds as many rooms as it can (2,000).
+
+### `POST /api/rooms/quick`
+
+**Drop a Line**: a 1-on-1 call in one tap. No body. The answer is as above, for an ephemeral `call` room with `direct: true`, `capacity: 2`, `status: "ringing"`, and a `one_time` invite to send to the other person. The room rings until they join, and is `open` from then.
+
+### `POST /api/rooms/{id}/voice`
+
+A member's way into the room's voice. No body. Only a guest in the room, with a socket in it, gets one (`403` otherwise); a server without a voice service answers `503`.
+
+```json
+{ "room": "r_Xq3k9TzA1bC7dE2f", "member": 0, "token": "v1.…", "url": "/voice" }
+```
+
+The token is single-use and lasts 60 seconds. The client opens `url` on the server's own origin and speaks [voice signalling v1](#voice-signalling-v1) with it. Before it answers, the server sends the voice service the room's member list again, so a voice service that has just restarted knows the room's people before the token reaches it.
+
+### What the voice service is told
+
+After every change to who is in a room, the room server sends the voice service the room's member list on loopback (`POST /members`, signed with the voice key, `voice-members:v1:`): each member's number and `ref`, never their guest id. The voice service takes out at once whoever is no longer on it, which starts a new epoch of the room's MLS group. A list the voice service has not taken is sent again after 1 second, then twice as long each time up to 30 seconds, until it arrives or a newer list replaces it. When a room closes, its last list is empty.
 
 ## The socket
 
@@ -111,8 +179,12 @@ The server pings every socket every 15 seconds and ends one that has not answere
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `hello` | `protocol: 1` | The first message on every socket. |
+| `join` | `room` or `invite`, the other `null` or left out | Join a room through an invite's code, or by its id if the room admitted the guest before. |
+| `leave` | `room` | Leave the room. Every socket of the guest leaves it with this one. |
 
-Nothing else is served yet: any other message is answered with `error`, code `bad_request`.
+Any other message is answered with `error`, code `bad_request`.
+
+A guest is a **member** of a room while at least one of their sockets is in it: a second tab joins as the same person, and only that socket hears the room's state. A socket that closes takes its guest out of every room where it was their last. Each member has a **member number** for the room's voice, kept while they stay and not given to anyone else while the room runs.
 
 ### Server to client
 
@@ -120,7 +192,23 @@ Nothing else is served yet: any other message is answered with `error`, code `ba
 | --- | --- | --- |
 | `welcome` | `protocol: 1`, `ref`, `callsign` | The answer to `hello`. |
 | `guest` | `ref`, `callsign` | The guest's own callsign changed, perhaps in another tab. |
+| `room` | `room`: the room's whole state | Sent to every socket in the room after each change: someone joined or left, took a new callsign, or answered a Drop a Line call. Also the answer to a `join`. |
+| `left` | `room`, `reason` | This socket is no longer in the room: `left` when the guest left it, `closed` when it closed. |
 | `error` | `code`, `message` | A message was refused. `message` is a sentence for the person. |
+
+A room's state:
+
+| Field | What |
+| --- | --- |
+| `id` | `r_` and 16 base64url characters. Members see it; it lets nobody in who was not admitted. |
+| `name` | The name the server gave it. |
+| `mode` | `walkie_talkie`, `call` or `meeting`. |
+| `persistent` | A Persistent Channel. |
+| `direct` | A Drop a Line call. |
+| `status` | `ringing` for a Drop a Line call nobody has answered yet, else `open`. |
+| `capacity` | 50, or 2 for a Drop a Line call. |
+| `expires_at` | For a Persistent Channel, when it is removed if nobody joins, in seconds since the epoch; else `null`. |
+| `members` | `{ "member", "ref", "callsign" }` for each person, in the order they joined. |
 
 ### Error codes
 
@@ -128,7 +216,9 @@ Nothing else is served yet: any other message is answered with `error`, code `ba
 | --- | --- |
 | `bad_request` | The message is not JSON, has no `type`, breaks a rule, or is not served here. |
 | `unauthorized` | There is no session, or the identity was burned. The socket closes. |
-| `rate_limited` | Too many messages, or too many sockets for one guest. |
+| `rate_limited` | Too many messages, too many sockets for one guest, or too many rooms at once. |
+| `not_found` | No open room by that id admits the guest, or the invite opens no room. The two are not told apart. |
+| `room_full` | The room holds as many people as it can. |
 
 ### Close codes
 
@@ -154,6 +244,9 @@ The room server keeps these limits itself. Caddy, the voice service and the medi
 | New guests | 30 at once, then 1 every 2 seconds, for each network |
 | Socket messages after the `hello` | 60 at once, then 10 a second, for each socket; 50 refusals in a row close it |
 | Open sockets | 8 for each guest |
+| New rooms | 10 at once, then 1 every 30 seconds, for each guest |
+| Rooms one guest is in | 4 at once |
+| Rooms in memory | 2,000 |
 
 A **network** is an IPv4 address, or an IPv6 `/64`: a phone on IPv6 holds a whole `/64` and moves within it. The server never keeps or logs an address or a network as text. Limits are kept under a keyed hash of the network.
 
@@ -167,7 +260,7 @@ A **network** is an IPv4 address, or an IPv6 `/64`: a phone on IPv6 holds a whol
 
 ### A release candidate
 
-A deploy starts the new release beside the live one, with `HOLLERKEY_CANDIDATE=1`, before it swaps them. A candidate answers `/healthz` and serves pages, and nothing else of the room server: `/api/*` is not answered and `/ws` closes with `1013`. It connects to the same database and only reads. Its `/healthz` adds `schema`, which says every table the release reads is there. It never reads or makes the secret file, and it never finishes a burn or removes an old guest: those are the live server's to do.
+A deploy starts the new release beside the live one, with `HOLLERKEY_CANDIDATE=1`, before it swaps them. A candidate answers `/healthz` and serves pages, and nothing else of the room server: `/api/*` is not answered and `/ws` closes with `1013`. It connects to the same database and only reads. Its `/healthz` adds `schema`, which says every table the release reads is there, and `rooms`, which says every open Persistent Channel restores in this release. It never reads or makes the secret file, and it never finishes a burn or removes an old guest: those are the live server's to do.
 
 ## Voice signalling v1
 

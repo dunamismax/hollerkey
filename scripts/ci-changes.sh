@@ -52,7 +52,8 @@ while IFS= read -r file; do
 				# Dependencies can change anything.
 				web/package.json | web/pnpm-lock.yaml | web/pnpm-workspace.yaml | web/patches/*) all ;;
 				# What the app speaks to or is generated from (AGENTS.md section 4).
-				web/src/lib/protocol-v1.ts | web/src/lib/server/api/* | web/server/* | \
+				web/src/lib/protocol-v1.ts | web/src/lib/server/api/* | web/src/lib/server/room/* | \
+					web/server/* | \
 					web/scripts/protocol-swift.ts | web/scripts/ios-fixtures.ts | \
 					web/scripts/art/* | web/scripts/generate-art.js | web/voice/app/*)
 					ios=true ;;

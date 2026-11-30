@@ -4,7 +4,8 @@
  *
  * {@link RateLimiter} is a token bucket per key, and {@link Limits} holds the
  * limits: unsafe HTTP requests per guest (or per network without a session),
- * new guests per network, messages per socket and sockets per guest. Keys that
+ * new guests per network, new rooms per guest, messages per socket and sockets
+ * per guest. Keys that
  * stand for a network are keyed hashes (`networkTag`), never an address.
  */
 
@@ -73,6 +74,9 @@ export interface Limits {
 	/** Guests made (`POST /api/session` without a session) per network. */
 	newGuestRate: number;
 	newGuestBurst: number;
+	/** Rooms made per guest (`POST /api/rooms`, `POST /api/rooms/quick`). */
+	newRoomRate: number;
+	newRoomBurst: number;
 	/** Messages per socket after the hello. */
 	socketRate: number;
 	socketBurst: number;
@@ -89,6 +93,9 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
 	// Several guests can share a network, as a household or an office does.
 	newGuestRate: 0.5,
 	newGuestBurst: 30,
+	// A few rooms at once, then one every half minute.
+	newRoomRate: 1 / 30,
+	newRoomBurst: 10,
 	socketRate: 10,
 	socketBurst: 60,
 	socketStrikes: 50,
@@ -103,6 +110,8 @@ export const UNLIMITED: Readonly<Limits> = Object.freeze({
 	httpBurst: 1e9,
 	newGuestRate: 1e9,
 	newGuestBurst: 1e9,
+	newRoomRate: 1e9,
+	newRoomBurst: 1e9,
 	socketRate: 1e9,
 	socketBurst: 1e9,
 	socketsPerGuest: 1e9
@@ -113,11 +122,13 @@ export class Limiters {
 	readonly limits: Readonly<Limits>;
 	readonly http: RateLimiter;
 	readonly newGuest: RateLimiter;
+	readonly newRoom: RateLimiter;
 
 	constructor(limits: Readonly<Limits> = DEFAULT_LIMITS) {
 		this.limits = limits;
 		this.http = new RateLimiter(limits.httpRate, limits.httpBurst, limits.clock);
 		this.newGuest = new RateLimiter(limits.newGuestRate, limits.newGuestBurst, limits.clock);
+		this.newRoom = new RateLimiter(limits.newRoomRate, limits.newRoomBurst, limits.clock);
 	}
 
 	/** A bucket for one socket. */

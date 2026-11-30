@@ -1,6 +1,7 @@
 /**
  * The site's guests, limits and open sockets, shared by the HTTP API and the
- * socket server (P0.3). The room server joins it in Phase 2.
+ * socket server (P0.3). The room server (P2.1) watches it, so a rename or a
+ * burned identity reaches every room the guest is in.
  *
  * With a database guests are in PostgreSQL through Drizzle; without one they
  * live in memory for as long as the process.
@@ -33,6 +34,13 @@ export interface Attached {
 	end(message: p.ErrorMessage, code: number): void;
 }
 
+/** What else must hear of a guest's change: the room server. */
+export interface SiteWatcher {
+	renamed?(guestId: string, callsign: string): Promise<void>;
+	/** The guest burned their identity: let go of them everywhere, before their sockets close. */
+	burned?(guestId: string): Promise<void>;
+}
+
 export interface SiteOptions {
 	/** Signs session cookies. Keep it private and stable: changing it signs everyone out. */
 	secret: Secret;
@@ -54,6 +62,7 @@ export class Site {
 	readonly counts = new ClientCounts();
 	/** Guest id -> their open sockets. */
 	private readonly attached = new Map<string, Set<Attached>>();
+	private readonly watchers: SiteWatcher[] = [];
 
 	constructor(options: SiteOptions) {
 		const db = options.db ?? null;
@@ -71,6 +80,10 @@ export class Site {
 		if (!session) return null;
 		const guest = await this.guests.get(session.guestId);
 		return guest ? { guest, issued: session.issued } : null;
+	}
+
+	watch(watcher: SiteWatcher): void {
+		this.watchers.push(watcher);
 	}
 
 	/** The key a network's limits are kept under: a keyed hash, never the address. */
@@ -112,16 +125,18 @@ export class Site {
 			callsign: renamed.callsign
 		};
 		for (const socket of this.attached.get(guest.guestId) ?? []) socket.send(message);
+		for (const watcher of this.watchers) await watcher.renamed?.(renamed.guestId, renamed.callsign);
 		return renamed;
 	}
 
 	/**
 	 * Burn a guest's identity (D-3): no session opens as them from this moment,
-	 * every socket of theirs is closed, and their row goes, with everything
-	 * that names them.
+	 * they leave every room, every socket of theirs is closed, and their row
+	 * goes, with everything that names them.
 	 */
 	async burn(guestId: string): Promise<void> {
 		await this.guests.markDeleted(guestId);
+		for (const watcher of this.watchers) await watcher.burned?.(guestId);
 		const ended: p.ErrorMessage = { type: 'error', code: 'unauthorized', message: BURNED_MESSAGE };
 		for (const socket of [...(this.attached.get(guestId) ?? [])]) {
 			socket.end(ended, CLOSE_SESSION_ENDED);

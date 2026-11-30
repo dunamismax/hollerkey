@@ -1,4 +1,5 @@
-import type { SessionResponse } from '../src/lib/protocol-v1.ts';
+import { WebSocket as NodeSocket } from 'ws';
+import type { CreateRoomResponse, ServerMessage, SessionResponse } from '../src/lib/protocol-v1.ts';
 import { execute, testDatabaseUrl } from '../src/lib/server/db/testing.ts';
 import { DATABASE_SITE_ENV } from './database-setup.ts';
 import { expect, sparePort, withCsp } from './fixtures.ts';
@@ -104,7 +105,8 @@ test('a release candidate beside the live server checks the database and changes
 			status: 'ok',
 			revision: null,
 			database: 'ok',
-			schema: 'ok'
+			schema: 'ok',
+			rooms: 'ok'
 		});
 		expect((await request.get(`${candidate.url}/api/config`)).status()).toBe(404);
 		expect(await snapshot()).toEqual(before);
@@ -116,4 +118,77 @@ test('a release candidate beside the live server checks the database and changes
 		async () => (await (await fetch('/api/session', { method: 'POST' })).json()) as SessionResponse
 	);
 	expect(still).toEqual({ ...guest, created: false });
+});
+
+/** A socket from Node with a guest's cookie, and what it heard. */
+async function nodeSocket(url: string, cookie: string) {
+	const heard: ServerMessage[] = [];
+	const socket = new NodeSocket(`${url.replace(/^http/, 'ws')}/ws`, {
+		headers: { cookie, origin: url }
+	});
+	socket.on('message', (data) => heard.push(JSON.parse(String(data)) as ServerMessage));
+	await new Promise((resolve, reject) => {
+		socket.once('open', resolve);
+		socket.once('error', reject);
+	});
+	socket.send(JSON.stringify({ type: 'hello', protocol: 1 }));
+	return { socket, heard };
+}
+
+test('a Persistent Channel survives a restart of the server, and an ephemeral room leaves no row', async ({
+	request
+}, testInfo) => {
+	const own = new SiteServer(sparePort(testInfo.parallelIndex), {
+		databaseUrl: testDatabaseUrl()!
+	});
+	await own.start();
+	try {
+		const session = await request.post(`${own.url}/api/session`);
+		const cookie = session.headers()['set-cookie'].split(';')[0];
+		const headers = { cookie, origin: own.url };
+		const ephemeral = await request.post(`${own.url}/api/rooms`, {
+			headers,
+			data: { mode: 'walkie_talkie', persistent: false }
+		});
+		expect(ephemeral.status()).toBe(201);
+		const temporary = (await ephemeral.json()) as CreateRoomResponse;
+		const response = await request.post(`${own.url}/api/rooms`, {
+			headers,
+			data: { mode: 'meeting', persistent: true }
+		});
+		expect(response.status()).toBe(201);
+		const made = (await response.json()) as CreateRoomResponse;
+		expect(
+			await rows('SELECT id FROM rooms WHERE id = ANY($1)', [[temporary.room.id, made.room.id]])
+		).toEqual([{ id: made.room.id }]);
+		expect(
+			await rows('SELECT count(*)::int AS n FROM room_invites WHERE room_id = $1', [
+				temporary.room.id
+			])
+		).toEqual([{ n: 0 }]);
+
+		const first = await nodeSocket(own.url, cookie);
+		first.socket.send(JSON.stringify({ type: 'join', room: made.room.id, invite: null }));
+		await expect.poll(() => first.heard.at(-1)?.type).toBe('room');
+		first.socket.close();
+
+		// Killed outright, as a crash would, and started again on the same database.
+		await own.restart();
+		const back = await nodeSocket(own.url, cookie);
+		back.socket.send(JSON.stringify({ type: 'join', room: null, invite: made.invite.code }));
+		await expect
+			.poll(() => back.heard.at(-1))
+			.toMatchObject({
+				type: 'room',
+				room: { id: made.room.id, name: made.room.name, mode: 'meeting', persistent: true }
+			});
+		back.socket.close();
+		// The ephemeral room went with the process.
+		const gone = await nodeSocket(own.url, cookie);
+		gone.socket.send(JSON.stringify({ type: 'join', room: null, invite: temporary.invite.code }));
+		await expect.poll(() => gone.heard.at(-1)).toMatchObject({ type: 'error', code: 'not_found' });
+		gone.socket.close();
+	} finally {
+		await own.stop();
+	}
 });

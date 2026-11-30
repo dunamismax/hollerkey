@@ -8,8 +8,9 @@
  * handled one at a time, in the order they arrive; a refused one is answered
  * with an `error` message and changes nothing.
  *
- * Rooms arrive in Phase 2 as a {@link RoomHandler}. Until then nothing but the
- * hello is served, and any other message is a `bad_request`.
+ * Every message after the hello goes to the {@link RoomHandler}, the room
+ * server (`room/rooms.ts`, P2.1). Without one nothing but the hello is
+ * served, and any other message is a `bad_request`.
  */
 import type * as p from '../../protocol-v1.ts';
 import { originAllowed, publicRef, COOKIE_NAME } from './auth.ts';
@@ -72,7 +73,7 @@ export interface Connection extends Attached {
 }
 
 /**
- * What handles the messages after the hello: the room server, from Phase 2.
+ * What handles the messages after the hello: the room server (P2.1).
  * `handle` throws a {@link RequestError} to refuse a message.
  */
 export interface RoomHandler {

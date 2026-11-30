@@ -32,6 +32,10 @@ ExecStart=/opt/node-26/bin/node /srv/hollerkey.com/current/build/start.js
 # wss://hollerkey.com in their connect-src and session cookies are Secure.
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4324 ORIGIN=https://hollerkey.com
 Environment=SHUTDOWN_TIMEOUT=10
+# The voice service on loopback (hollerkey-voice.service): rooms send it their
+# member lists, signed with the voice key the session secret derives, and give
+# their members voice tokens (P2.1). A release candidate never uses it.
+Environment=HOLLERKEY_VOICE_URL=http://127.0.0.1:4325
 # No HOLLERKEY_APPLE_APP_IDS yet: the site association file is served once the
 # iPhone and iPad app opens invite links (P4.2), as D9QMP3LP8H.com.hollerkey.app (Q-3).
 # DATABASE_URL for the hollerkey_web role, from deploy/setup-database.sh.

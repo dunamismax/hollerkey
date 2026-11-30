@@ -29,6 +29,7 @@ expect 'quick=true e2e=true voice=true ios=true' web/src/lib/voice/sframe.ts
 expect 'quick=true e2e=true voice=true ios=true' web/src/lib/voice/signalling.ts
 expect 'quick=true e2e=true voice=false ios=true' web/src/lib/protocol-v1.ts
 expect 'quick=true e2e=true voice=false ios=true' web/server/api.ts
+expect 'quick=true e2e=true voice=false ios=true' web/src/lib/server/room/rooms.ts
 expect 'quick=true e2e=true voice=false ios=true' web/scripts/art/mark.js
 expect 'quick=false e2e=false voice=false ios=true' ios/HollerKey/ContentView.swift
 expect 'quick=false e2e=false voice=true ios=true' ios/mls/src/lib.rs

@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `88130db` (2026-11-30, "Let the owner close tables, and close tables unused for six hours (P6A.18)").
+**Last reviewed:** `7a38e27` (2026-11-30, "Claim P6A.10").
 
 ## How to check
 

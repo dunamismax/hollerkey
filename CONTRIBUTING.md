@@ -68,7 +68,7 @@ HOLLERKEY_SECRET_FILE=../artifacts/secret VOICE_ORIGINS=http://127.0.0.1:8000 \
   VOICE_MEDIA_PORT=0 VOICE_WORKERS=2 VOICE_LISTEN_IPS=127.0.0.1 node build/voice/voice.js
 ```
 
-It listens on `127.0.0.1:4325` (`HOST`, `PORT`). `VOICE_MEDIA_PORT=0` lets each worker pick free media ports; with a number, worker n takes that port plus n, UDP and TCP. The header of `web/voice/server.ts` lists every setting, and [docs/voice.md](docs/voice.md#the-voice-service-as-built-p14) the design. Firefox needs a LAN address in `VOICE_LISTEN_IPS` as well as loopback (AGENTS.md section 9).
+It listens on `127.0.0.1:4325` (`HOST`, `PORT`). Start the local server with `HOLLERKEY_VOICE_URL=http://127.0.0.1:4325` so its rooms tell the voice service their members and give them voice tokens (`POST /api/rooms/{id}/voice`); without it rooms run and voice answers `503`. `VOICE_MEDIA_PORT=0` lets each worker pick free media ports; with a number, worker n takes that port plus n, UDP and TCP. The header of `web/voice/server.ts` lists every setting, and [docs/voice.md](docs/voice.md#the-voice-service-as-built-p14) the design. Firefox needs a LAN address in `VOICE_LISTEN_IPS` as well as loopback (AGENTS.md section 9).
 
 ### Voice checks and measurements
 
