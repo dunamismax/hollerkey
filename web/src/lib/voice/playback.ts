@@ -23,6 +23,13 @@
 // Every voice also has an audio element of its own holding its track, muted
 // while the graph plays it: Chromium feeds a remote track to Web Audio only
 // while a media element holds it.
+//
+// Every element here is in the page, hidden and `playsinline`, and is played
+// again when its track comes back from a mute; and a context WebKit has
+// `interrupted` is asked to run again at once. RiverMind Poker found on two
+// iPhones (2026-11-30) that an element out of the document, a track that
+// starts muted and a context interrupted as the microphone starts can each
+// leave a room silent there.
 
 export type Output = 'direct' | 'loopback' | 'elements';
 
@@ -74,6 +81,8 @@ type Stream = {
 	key: string;
 	track: MediaStreamTrack;
 	element: HTMLAudioElement;
+	// Plays the element again when its track comes back from a mute.
+	onunmute: () => void;
 	volume: number;
 	pan: number;
 	gate: SpeakingGate;
@@ -100,6 +109,24 @@ export type PlaybackOptions = {
 	loopback?: boolean;
 	log?: (line: string) => void;
 };
+
+// An audio element for a stream: in the page, where iOS plays it reliably,
+// never drawn, and never taking the screen over as a media player does.
+function elementFor(): HTMLAudioElement {
+	const element = new Audio();
+	element.autoplay = true;
+	element.setAttribute('playsinline', '');
+	element.hidden = true;
+	if (typeof document !== 'undefined') document.body?.append(element);
+	return element;
+}
+
+// WebKit's own state for a context the system has taken the audio from (a
+// call, or the hardware changing as the microphone starts); not yet in
+// TypeScript's `AudioContextState`.
+function stateOf(context: AudioContext): string {
+	return context.state;
+}
 
 const POLL_MS = 100;
 const STATS_MS = 300;
@@ -183,7 +210,14 @@ export class Playback {
 				() => this.#checkBlocked(),
 				() => this.#checkBlocked()
 			);
-			context.onstatechange = () => this.#checkBlocked();
+			context.onstatechange = () => {
+				this.#checkBlocked();
+				// Often only for a moment: ask for it back now, and `#poll` gives the
+				// graph up if it stays away.
+				if (stateOf(context) === 'interrupted' && !document.hidden) {
+					void context.resume().catch(() => {});
+				}
+			};
 			this.#clock = { time: context.currentTime, at: performance.now() };
 			this.#noteGesture();
 		} catch (error) {
@@ -205,13 +239,17 @@ export class Playback {
 
 	add(key: string, track: MediaStreamTrack, volume = 1, pan = 0): void {
 		this.remove(key);
-		const element = new Audio();
-		element.autoplay = true;
+		const element = elementFor();
 		element.srcObject = new MediaStream([track]);
+		const onunmute = () => {
+			if (element.paused) void this.#play(element);
+		};
+		track.addEventListener('unmute', onunmute);
 		const stream: Stream = {
 			key,
 			track,
 			element,
+			onunmute,
 			volume,
 			pan,
 			gate: new SpeakingGate(),
@@ -228,9 +266,11 @@ export class Playback {
 		const stream = this.#streams.get(key);
 		if (!stream) return;
 		this.#streams.delete(key);
+		stream.track.removeEventListener('unmute', stream.onunmute);
 		this.#unwire(stream);
 		stream.element.pause();
 		stream.element.srcObject = null;
+		stream.element.remove();
 		if (stream.speaking) this.#options.onspeaking?.(key, false);
 	}
 
@@ -316,6 +356,8 @@ export class Playback {
 		if (this.#out) {
 			this.#out.pause();
 			this.#out.srcObject = null;
+			this.#out.remove();
+			this.#out = null;
 		}
 		void this.#context?.close().catch(() => {});
 		this.#context = null;
@@ -337,7 +379,8 @@ export class Playback {
 	}
 
 	#checkBlocked(): void {
-		const contextHeld = this.#context !== null && this.#context.state === 'suspended';
+		const state = this.#context ? stateOf(this.#context) : null;
+		const contextHeld = state === 'suspended' || state === 'interrupted';
 		const elementHeld = [...this.#streams.values()].some(
 			(stream) => this.#mode === 'elements' && stream.element.paused
 		);
@@ -381,8 +424,7 @@ export class Playback {
 	}
 
 	async #startLoopback(context: AudioContext, master: GainNode): Promise<void> {
-		const out = new Audio();
-		out.autoplay = true;
+		const out = elementFor();
 		this.#out = out;
 		try {
 			const destination = context.createMediaStreamDestination();
@@ -436,6 +478,7 @@ export class Playback {
 			this.#loop = [];
 			this.#out = null;
 			out.srcObject = null;
+			out.remove();
 			if (this.#context === context) {
 				master.connect(context.destination);
 				this.#mode = 'direct';
@@ -514,6 +557,7 @@ export class Playback {
 		for (const connection of this.#loop) connection.close();
 		this.#loop = [];
 		this.#out?.pause();
+		this.#out?.remove();
 		this.#out = null;
 		void this.#context?.close().catch(() => {});
 		this.#context = null;

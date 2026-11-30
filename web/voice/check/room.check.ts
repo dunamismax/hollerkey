@@ -30,6 +30,16 @@ const close = async (people: Person[]) => {
 	for (const person of people) await person.page.context().close();
 };
 
+// Playback's audio elements in a person's page (the check page keeps its own
+// out of the document).
+const audioInPage = (person: Person) =>
+	person.page.evaluate(() =>
+		[...document.querySelectorAll('body > audio')].map((element) => ({
+			hidden: (element as HTMLAudioElement).hidden,
+			inline: element.hasAttribute('playsinline')
+		}))
+	);
+
 test('two people talk through the voice service, keyed from their group', async ({ browser }) => {
 	const room = newRoom();
 	const a = await join(browser, room, 0, [0, 4]);
@@ -173,9 +183,15 @@ test('Playback plays each voice at its own volume and place, and lights its spea
 	browserName
 }) => {
 	const room = newRoom();
+	// Chromium's fake microphone on Linux sends short beeps with silence
+	// between, and a ring measured every 100 ms can miss a voice's beeps for
+	// the whole wait (CI run 46509515354 failed so, twice running; half of the
+	// runs in Docker did). A tone speaks all the time, as Chromium on macOS
+	// already sends here.
+	const steady = browserName === 'chromium' ? { source: 'tone' as const } : {};
 	const a = await join(browser, room, 0, [0, 1, 2], { playback: true });
-	const b = await join(browser, room, 1, [0, 1, 2]);
-	const c = await join(browser, room, 2, [0, 1, 2]);
+	const b = await join(browser, room, 1, [0, 1, 2], steady);
+	const c = await join(browser, room, 2, [0, 1, 2], steady);
 	await everyoneHearsEveryone([a, b, c]);
 	// The person's click, as on the room page.
 	await a.page.locator('body').click();
@@ -195,6 +211,11 @@ test('Playback plays each voice at its own volume and place, and lights its spea
 	const mode = (await report(a)).playback;
 	console.log(`[${browserName}] playback: ${mode}`);
 	expect(mine.heard.map(({ gain }) => gain)).toEqual([1, 1]);
+	// Each voice's element is in the page, hidden and inline, with the loopback's
+	// beside them: out of the document, an iPhone may not play one (RiverMind `bebbdeb`).
+	expect(await audioInPage(a)).toEqual(
+		Array.from({ length: mode === 'loopback' ? 3 : 2 }, () => ({ hidden: true, inline: true }))
+	);
 	// Both rings light: they are speaking all the time.
 	await expect
 		.poll(async () => (await report(a)).heard.map(({ speaking }) => speaking), { timeout: 10_000 })
@@ -237,6 +258,10 @@ test('with no Web Audio, each voice plays from its own element, its ring lit fro
 	expect((await report(a)).heard[0].gain).toBe(1);
 	await a.page.evaluate(() => window.room.setVolume(1, 0));
 	expect((await report(a)).heard[0].gain).toBe(0);
+	// The voice's element is in the page while it is heard, and gone when it leaves.
+	expect(await audioInPage(a)).toEqual([{ hidden: true, inline: true }]);
+	await b.page.evaluate(() => window.room.leave());
+	await expect.poll(() => audioInPage(a), { timeout: 10_000 }).toEqual([]);
 	await close([a, b]);
 });
 

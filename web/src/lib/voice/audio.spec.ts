@@ -1,13 +1,15 @@
 // The parts of the browser audio pipeline that need no browser (P1.5): the
 // noise gate's processor, run here under Node as an AudioWorklet would run it,
 // the speaking ring, spatial places, the loopback's SDP, the microphone's
-// constraints and refusals, and what a room tells a person when it ends.
+// constraints and refusals, what a room tells a person when it ends, and what
+// Playback does with its audio elements and with a context WebKit interrupts
+// (ported from RiverMind Poker `bebbdeb`, with fakes for the page).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GATE_HOLD_MS, GATE_RELEASE_MS, thresholdOf } from './gate.ts';
 import { constraintsFor, explainMic, problemOf } from './microphone.ts';
-import { SpeakingGate, forLoopback, panAt, rms } from './playback.ts';
+import { Playback, SpeakingGate, forLoopback, panAt, rms } from './playback.ts';
 import { explainClose } from './room.ts';
 import { DEFAULTS } from './settings.ts';
 import { CLOSE } from './signalling.ts';
@@ -160,6 +162,157 @@ describe('spatial audio', () => {
 		expect(out).not.toContain('a=ptime:20');
 		expect(out.match(/a=ptime:/g)).toHaveLength(1);
 		expect(forLoopback('v=0\r\n')).toBe('v=0\r\n');
+	});
+});
+
+describe('playback on an iPhone', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	// A page with no Web Audio, so each voice plays from its own element.
+	function page() {
+		const inPage: FakeAudio[] = [];
+		class FakeAudio {
+			autoplay = false;
+			hidden = false;
+			muted = false;
+			volume = 1;
+			paused = true;
+			plays = 0;
+			srcObject: unknown = null;
+			attributes = new Map<string, string>();
+			setAttribute(name: string, value: string) {
+				this.attributes.set(name, value);
+			}
+			play() {
+				this.plays += 1;
+				this.paused = false;
+				return Promise.resolve();
+			}
+			pause() {
+				this.paused = true;
+			}
+			remove() {
+				const at = inPage.indexOf(this);
+				if (at >= 0) inPage.splice(at, 1);
+			}
+		}
+		vi.stubGlobal('AudioContext', undefined);
+		vi.stubGlobal('Audio', FakeAudio);
+		vi.stubGlobal('MediaStream', class {});
+		vi.stubGlobal('navigator', {});
+		vi.stubGlobal('document', {
+			hidden: false,
+			body: { append: (element: FakeAudio) => inPage.push(element) }
+		});
+		return inPage;
+	}
+	const track = () => new EventTarget() as MediaStreamTrack;
+
+	it('keeps each voice’s element in the page, hidden and inline, and takes it out again', () => {
+		const inPage = page();
+		const playback = new Playback();
+		playback.add('a', track());
+		expect(playback.mode).toBe('elements');
+		expect(inPage).toHaveLength(1);
+		const [element] = inPage;
+		expect(element.autoplay && element.hidden).toBe(true);
+		expect(element.attributes.get('playsinline')).toBe('');
+		expect(element.plays).toBe(1);
+		// The same person again takes the place of their old element.
+		playback.add('a', track());
+		expect(inPage).toHaveLength(1);
+		expect(inPage[0]).not.toBe(element);
+		playback.add('b', track());
+		expect(inPage).toHaveLength(2);
+		playback.remove('a');
+		expect(inPage).toHaveLength(1);
+		playback.close();
+		expect(inPage).toHaveLength(0);
+	});
+
+	it('plays a voice again when its track comes back from a mute', () => {
+		const inPage = page();
+		const playback = new Playback();
+		const one = track();
+		playback.add('a', one);
+		const [element] = inPage;
+		one.dispatchEvent(new Event('unmute'));
+		expect(element.plays, 'an element that is playing is left alone').toBe(1);
+		// WebKit paused it while the track was muted.
+		element.paused = true;
+		one.dispatchEvent(new Event('unmute'));
+		expect(element.plays).toBe(2);
+		expect(element.paused).toBe(false);
+		playback.remove('a');
+		element.paused = true;
+		one.dispatchEvent(new Event('unmute'));
+		expect(element.plays, 'nothing listens once the voice is gone').toBe(2);
+		playback.close();
+	});
+
+	it('asks an interrupted context to run again, and gives the graph up if it stays away', () => {
+		vi.useFakeTimers();
+		page();
+		let resumes = 0;
+		const contexts: FakeContext[] = [];
+		class FakeContext {
+			state = 'suspended';
+			currentTime = 0;
+			destination = {};
+			onstatechange: (() => void) | null = null;
+			constructor() {
+				contexts.push(this);
+			}
+			resume() {
+				resumes += 1;
+				return Promise.resolve();
+			}
+			close() {
+				return Promise.resolve();
+			}
+		}
+		vi.stubGlobal('AudioContext', FakeContext);
+		vi.stubGlobal(
+			'GainNode',
+			class {
+				gain = { value: 1 };
+				connect() {
+					return this;
+				}
+			}
+		);
+		const shown = { hidden: false, body: { append: () => {} } };
+		vi.stubGlobal('document', shown);
+
+		const playback = new Playback({ loopback: false });
+		let changes = 0;
+		playback.onchange = () => (changes += 1);
+		playback.start();
+		expect(playback.mode).toBe('direct');
+		expect(resumes).toBe(1);
+		const [context] = contexts;
+		context.state = 'running';
+		context.onstatechange?.();
+		expect(playback.blocked).toBe(false);
+
+		// Behind another app, the page waits to be shown again.
+		shown.hidden = true;
+		context.state = 'interrupted';
+		context.onstatechange?.();
+		expect(playback.blocked).toBe(true);
+		expect(resumes).toBe(1);
+		shown.hidden = false;
+		context.onstatechange?.();
+		expect(resumes).toBe(2);
+		expect(changes).toBe(1);
+
+		// It never came back: each voice plays from its own element.
+		vi.advanceTimersByTime(3500);
+		expect(playback.mode).toBe('elements');
+		playback.close();
 	});
 });
 
