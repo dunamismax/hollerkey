@@ -46,6 +46,11 @@ export class Child {
 		throw new Error(`${this.name} did not start (${this.ready}):\n${this.#output}`);
 	}
 
+	/** What the process has printed, both streams, since it last started. */
+	get output(): string {
+		return this.#output;
+	}
+
 	/** Kill the process outright (no graceful shutdown), as a crash would. */
 	async stop(): Promise<void> {
 		const child = this.#process;

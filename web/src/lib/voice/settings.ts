@@ -28,6 +28,9 @@ export function bitrateOf(preset: Preset, use: VoiceUse = 'call'): number {
 	}
 }
 
+export const TALK_KEY_MODES = ['hold', 'toggle'] as const;
+export type TalkKeyMode = (typeof TALK_KEY_MODES)[number];
+
 export type VoiceSettings = {
 	// Join rooms listening only, with no microphone asked for.
 	listenOnly: boolean;
@@ -51,6 +54,9 @@ export type VoiceSettings = {
 	// Radio earcons (earcons.ts): whether they sound, and how loud, from 0 to 1.
 	earcons: boolean;
 	earconVolume: number;
+	// How the Walkie-Talkie key works: held down to talk (a slide up latches
+	// it), or tapped once to start and once to stop.
+	talkKey: TalkKeyMode;
 	// By public reference: a volume from 0 to 2, and a mute of this person's own.
 	volumes: Record<string, number>;
 	mutes: Record<string, boolean>;
@@ -70,6 +76,7 @@ export const DEFAULTS: VoiceSettings = {
 	spatial: true,
 	earcons: true,
 	earconVolume: 0.6,
+	talkKey: 'hold',
 	volumes: {},
 	mutes: {}
 };
@@ -124,6 +131,9 @@ export function parseSettings(text: string | null): VoiceSettings {
 		settings.earconVolume = clampSensitivity(stored.earconVolume);
 	}
 	if (PRESETS.includes(stored.preset as Preset)) settings.preset = stored.preset as Preset;
+	if (TALK_KEY_MODES.includes(stored.talkKey as TalkKeyMode)) {
+		settings.talkKey = stored.talkKey as TalkKeyMode;
+	}
 	if (isRecord(stored.volumes)) {
 		for (const [ref, volume] of Object.entries(stored.volumes)) {
 			if (isRef(ref) && typeof volume === 'number') settings.volumes[ref] = clampVolume(volume);

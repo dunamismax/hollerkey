@@ -8,8 +8,8 @@
 // from them, in any spelling: text, base64, base64url or hex, nor as bytes
 // inside a frame's base64 (the MLS messages). The PSK's id, which the group's
 // commits carry in the clear, is found there, so the search can see into the
-// MLS messages. The room page itself comes with Phase 3, which runs the same
-// search through it (P3.2).
+// MLS messages. e2e/voice.e2e.ts runs the same search through the room page
+// itself (P3.2).
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import {
 	fragmentOf,

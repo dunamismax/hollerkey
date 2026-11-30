@@ -59,5 +59,9 @@ export const createRoom = (request: p.CreateRoomRequest) =>
 /** Drop a Line: a 1-on-1 call with a one-time link for the other person. */
 export const dropALine = () => call<p.CreateRoomResponse>('POST', '/api/rooms/quick');
 
+/** A member's way into the room's voice: a token good once, within a minute. */
+export const voiceGrant = (room: string) =>
+	call<p.VoiceGrantResponse>('POST', `/api/rooms/${encodeURIComponent(room)}/voice`);
+
 /** `GET /api/config`: the callsign's length and the protocol. */
 export const config = () => call<p.ConfigResponse>('GET', '/api/config');

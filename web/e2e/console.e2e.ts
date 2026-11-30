@@ -40,7 +40,7 @@ test('enters a new Walkie-Talkie channel in one tap, as a guest made with no for
 	await expect(members.getByRole('listitem')).toContainText(callsign);
 	await expect(members.getByRole('listitem')).toContainText('You');
 	await expect(members.getByRole('listitem')).toContainText('Host');
-	await expect(page.getByTestId('floor')).toContainText('Channel clear');
+	await expect(page.getByTestId('callout')).toHaveText('Channel clear.');
 	await expect(page.getByText('Ephemeral', { exact: true })).toBeVisible();
 	await noOverflow(page);
 	expect(await axe(page)).toEqual([]);
@@ -61,7 +61,7 @@ test('makes each kind of room from the console', async ({ page }) => {
 	] as const) {
 		await page.getByRole('button', { name: button }).click();
 		await expect(page.getByText(tag, { exact: true })).toBeVisible();
-		await expect(page.getByTestId('floor')).toHaveCount(0);
+		await expect(page.getByTestId('callout')).toHaveText('Not in voice yet.');
 		await page.getByRole('button', { name: 'Leave' }).click();
 		await expect(page).toHaveURL(/\/$/);
 	}
@@ -90,7 +90,7 @@ test('keeps a Room Secret in the link’s fragment alone, with the options chose
 	await expect(page).toHaveURL(/\/r\/[A-Za-z0-9_-]{16}#k=[A-Za-z0-9_-]{22}$/);
 	await expect(page.getByText('Room Secret', { exact: true })).toBeVisible();
 	await expect(page.getByText('Persistent', { exact: true })).toBeVisible();
-	await expect(page.getByTestId('floor')).toContainText('Open PTT');
+	await expect(page.getByTestId('callout')).toContainText('Open PTT');
 	const link = page.url();
 	const secret = new URL(link).hash.slice('#k='.length);
 

@@ -235,11 +235,13 @@ test('serves the site association file for invite links only once the app has an
 	request
 }, testInfo) => {
 	expect((await request.get('/.well-known/apple-app-site-association')).status()).toBe(404);
-	// Every release has its list of file hashes since P1.4; `voice` stays empty
-	// until a page runs voice (the room screen, Phase 3).
+	// Every release has its list of file hashes since P1.4; since the room page
+	// runs voice (P3.2) its `voice` names the SFrame worker.
 	const files = await request.get('/voice-files.json');
 	expect(files.status()).toBe(200);
-	expect(await files.json()).toMatchObject({ format: 1, voice: {} });
+	const list = (await files.json()) as { format: number; voice: Record<string, string> };
+	expect(list.format).toBe(1);
+	expect(Object.keys(list.voice).some((file) => file.includes('sframe.worker'))).toBe(true);
 
 	const withApp = new SiteServer(sparePort(testInfo.parallelIndex), {
 		env: { HOLLERKEY_APPLE_APP_IDS: 'D9QMP3LP8H.com.hollerkey.app' }

@@ -142,4 +142,10 @@ describe('earcon choices (P2.3)', () => {
 			earconVolume: 1
 		});
 	});
+
+	it('keeps how the talk key works, hold by default', () => {
+		expect(parseSettings(null).talkKey).toBe('hold');
+		expect(parseSettings(JSON.stringify({ talkKey: 'toggle' })).talkKey).toBe('toggle');
+		expect(parseSettings(JSON.stringify({ talkKey: 'latch' })).talkKey).toBe('hold');
+	});
 });

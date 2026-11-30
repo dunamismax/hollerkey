@@ -1,12 +1,22 @@
 <script lang="ts">
-	// A room's link (P3.1): the page an invite opens, and where the console
-	// sends the room's maker. It makes the guest if this browser has none,
-	// joins the room through the invite on the room socket (or by the room's id
-	// after a reload, once the room admitted the guest) and shows who is in it.
-	// The room's voice and the Walkie-Talkie screen come with P3.2.
+	// A room's link (P3.1) and its Walkie-Talkie screen (P3.2): the page an
+	// invite opens, and where the console sends the room's maker. It makes the
+	// guest if this browser has none, joins the room through the invite on the
+	// room socket (or by the room's id after a reload, once the room admitted
+	// the guest), and puts its voice on the air: end-to-end encrypted (D-2),
+	// through RoomVoice (#lib/room/voice.svelte.ts).
 	//
-	// A Room Secret in the fragment (`#k=`) is read here alone and never sent
-	// anywhere (D-2): the server sees the code in the path, never the fragment.
+	// On a phone the screen fits 100svh with nothing to scroll, and the talk key
+	// and the controls under the thumb never move: the status line, the meter
+	// and the member strip keep their size whoever joins, talks or leaves (D-10).
+	// The key is held to talk, slid up to latch, or (a setting) tapped on and
+	// off; Space and V hold it from a keyboard. A Call or a Meeting made from
+	// the console opens here too, with a mute key in the talk key's place (their
+	// full screen is P3.3).
+	//
+	// A Room Secret in the fragment (`#k=`), or a passphrase typed here, is read
+	// in this page alone and never sent anywhere: the server sees the code in
+	// the path, never the fragment (D-2).
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -14,6 +24,7 @@
 	import type * as p from '#lib/protocol-v1.ts';
 	import { session } from '#lib/room/client.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
+	import { RoomVoice } from '#lib/room/voice.svelte.ts';
 	import { readFragment } from '#lib/voice/psk.ts';
 
 	const MODES: Record<p.RoomMode, string> = {
@@ -21,6 +32,10 @@
 		call: 'Group Call',
 		meeting: 'Group Meeting'
 	};
+	// How far up the key a finger slides to latch it, in CSS pixels.
+	const LATCH_PX = 56;
+	// The timer ring's circumference in its own units (r = 48).
+	const RING = 2 * Math.PI * 48;
 
 	let me = $state<p.SessionResponse | null>(null);
 	let room = $state<p.RoomState | null>(null);
@@ -28,28 +43,105 @@
 	let lost = $state(false);
 	let copied = $state(false);
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
+	let passphrase = $state('');
+	let codeOpen = $state(false);
+	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
+	let pointer: { id: number; y: number; unlatch: boolean } | null = null;
+	let tick: ReturnType<typeof setInterval> | null = null;
+
+	const voice = new RoomVoice();
 
 	const code = $derived(page.params.code ?? '');
 	const stored = () => `hollerkey.room.${code}`;
+	const walkie = $derived(room?.mode === 'walkie_talkie');
+	const floor = $derived(room?.floor ?? null);
 
 	const members = $derived(
-		(room?.members ?? []).map((member) => ({
-			...member,
-			you: member.ref === me?.ref,
-			host: member.member === room?.host,
-			talking: room?.floor?.holder === member.member
-		}))
+		(room?.members ?? []).map((member) => {
+			const you = member.ref === me?.ref;
+			return {
+				...member,
+				you,
+				host: member.member === room?.host,
+				holder: floor?.holder === member.member,
+				voice: voice.member(member, you)
+			};
+		})
 	);
-	const holder = $derived(members.find((member) => member.talking) ?? null);
+	const holder = $derived(members.find((member) => member.holder) ?? null);
+	const speaker = $derived(
+		holder ?? members.find((member) => !member.you && member.voice?.speaking) ?? null
+	);
+
+	// The lamps and the line above the key.
+	const transmitting = $derived(voice.live);
+	const receiving = $derived(
+		!transmitting && (voice.receiving || (holder !== null && !holder.you))
+	);
+	const busy = $derived(voice.talk === 'busy');
+	const standby = $derived(voice.inVoice && !transmitting && !receiving && !busy);
+	const callout = $derived.by(() => {
+		if (!room) return '';
+		if (transmitting) return 'You are on the air.';
+		if (busy) return holder ? `Busy: ${holder.callsign} has the floor.` : 'Busy.';
+		if (speaker) return `${speaker.callsign} is on the air.`;
+		if (voice.busy) return 'Tuning in to voice…';
+		if (walkie && floor?.control === 'open') return 'Open PTT: anyone keys up.';
+		if (walkie) return 'Channel clear.';
+		if (!voice.inVoice) return 'Not in voice yet.';
+		return voice.mode === 'listen' ? 'Listening only.' : 'In the call.';
+	});
+
+	// The key itself.
+	const keyState = $derived(transmitting ? 'tx' : busy ? 'busy' : receiving ? 'rx' : undefined);
+	const keyLabel = $derived.by(() => {
+		if (!voice.inVoice) return { top: 'Join', small: voice.busy ? 'Joining…' : 'Voice' };
+		if (!walkie) {
+			if (voice.mode === 'listen') return { top: 'Listen', small: 'Only' };
+			return voice.selfMuted
+				? { top: 'Muted', small: 'Tap to talk' }
+				: { top: 'Live', small: 'Tap to mute' };
+		}
+		if (voice.mode === 'listen') return { top: 'Listen', small: 'Only' };
+		if (voice.deafened) return { top: 'Deaf', small: 'Hear to talk' };
+		if (transmitting) return { top: 'TX', small: voice.latched ? 'Latched · tap' : 'On the air' };
+		if (busy) return { top: 'Busy', small: 'In use' };
+		if (voice.talk === 'waiting') return { top: 'Key', small: 'Asking…' };
+		return {
+			top: 'Key',
+			small: voice.settings.talkKey === 'toggle' ? 'Tap to talk' : 'Hold to talk'
+		};
+	});
+
+	// The floor timer's ring: what is left of the holder's turn.
+	const left = $derived(
+		voice.floorEnds === null ? null : Math.max(0, Math.ceil((voice.floorEnds - now) / 1000))
+	);
+	const ringOffset = $derived(
+		left === null || !floor || floor.control === 'open'
+			? RING
+			: RING * (1 - Math.min(1, left / floor.seconds))
+	);
+	const meter = $derived(Array.from({ length: 12 }, (_, i) => i < voice.level));
+	const codeWords = $derived(voice.code ?? []);
 
 	onMount(() => {
-		secret = readFragment(location.hash).kind;
+		const fragment = readFragment(location.hash);
+		secret = fragment.kind;
+		voice.setSecret(
+			fragment.kind === 'secret' ? { kind: 'link', secret: fragment.secret } : fragment
+		);
+		tick = setInterval(() => (now = Date.now()), 250);
 		void enter();
 	});
 
-	onDestroy(() => socket?.close());
+	onDestroy(() => {
+		if (tick) clearInterval(tick);
+		voice.destroy();
+		socket?.close();
+	});
 
 	function remembered(): string | null {
 		try {
@@ -65,6 +157,7 @@
 		try {
 			me = await session();
 			socket = await RoomSocket.open(socketUrl(location), { message: heard, closed });
+			voice.connect((message) => socket?.send(message));
 			join();
 		} catch (error) {
 			failure = error instanceof Error ? error.message : 'The server cannot be reached.';
@@ -82,10 +175,12 @@
 	}
 
 	function heard(message: p.ServerMessage): void {
+		voice.heard(message);
 		switch (message.type) {
 			case 'room':
 				room = message.room;
 				failure = null;
+				if (me) voice.setRoom(message.room, me.ref);
 				try {
 					sessionStorage.setItem(stored(), message.room.id);
 				} catch {
@@ -123,6 +218,7 @@
 
 	function closed(): void {
 		lost = true;
+		voice.socketLost();
 	}
 
 	async function copyLink(): Promise<void> {
@@ -136,6 +232,7 @@
 	}
 
 	async function leave(): Promise<void> {
+		voice.leave();
 		if (room) socket?.send({ type: 'leave', room: room.id });
 		try {
 			sessionStorage.removeItem(stored());
@@ -144,6 +241,65 @@
 		}
 		await goto(resolve('/'));
 	}
+
+	function joinVoice(withMic: boolean): void {
+		if (secret === 'none' && passphrase.trim() !== '') {
+			voice.setSecret({ kind: 'passphrase', phrase: passphrase });
+		}
+		void voice.join(withMic);
+	}
+
+	// The key: a press, a slide up to latch, a release; or a tap in toggle mode.
+	function keyDown(event: PointerEvent): void {
+		if (event.button !== 0) return;
+		if (!voice.inVoice) return;
+		if (!walkie) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+		if (voice.latched || voice.settings.talkKey === 'toggle') {
+			const on = voice.latched || voice.talk === 'transmitting' || voice.talk === 'waiting';
+			pointer = { id: event.pointerId, y: event.clientY, unlatch: on };
+			if (on) voice.lift();
+			else voice.latch();
+			return;
+		}
+		pointer = { id: event.pointerId, y: event.clientY, unlatch: false };
+		voice.press();
+	}
+
+	function keyMove(event: PointerEvent): void {
+		if (!pointer || pointer.id !== event.pointerId || pointer.unlatch) return;
+		if (!voice.latched && pointer.y - event.clientY > LATCH_PX) voice.latch();
+	}
+
+	function keyUp(event: PointerEvent): void {
+		if (!pointer || pointer.id !== event.pointerId) return;
+		pointer = null;
+		if (!voice.latched) voice.lift();
+	}
+
+	function keyClick(): void {
+		if (!voice.inVoice) {
+			joinVoice(true);
+			return;
+		}
+		if (!walkie && voice.mode === 'talk') voice.toggleSelfMute();
+	}
+
+	function badge(member: (typeof members)[number]): string | null {
+		switch (member.voice?.state) {
+			case 'deafened':
+				return 'Deafened';
+			case 'muted':
+				return 'Muted';
+			case 'listening':
+				return 'Listen only';
+			case 'out':
+				return 'Not in voice';
+			default:
+				return null;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -151,88 +307,327 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="mx-auto flex min-h-svh max-w-[720px] flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10">
-	<header class="flex flex-wrap items-center justify-between gap-3">
-		<a class="flex items-center gap-3 text-l font-semibold text-paper" href={resolve('/')}>
-			<span class="sprite mark" aria-hidden="true"></span>HollerKey
+<svelte:window onkeydown={voice.keydown} onkeyup={voice.keyup} />
+
+<main
+	class="mx-auto grid h-svh max-w-[720px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-3 overflow-hidden px-4 py-3 sm:px-6 sm:py-6"
+	data-phase={voice.phase}
+	data-talk={voice.talk}
+>
+	<header class="flex items-center justify-between gap-3">
+		<a class="flex items-center gap-2 text-m font-semibold text-paper" href={resolve('/')}>
+			<span class="sprite mark" aria-hidden="true"></span><span class="sr-only sm:not-sr-only">
+				HollerKey
+			</span>
 		</a>
+		{#if room}
+			<div class="flex min-w-0 items-center gap-2">
+				<h1 class="ui-lcd amber truncate text-m">{room.name}</h1>
+				{#if secret === 'secret' || voice.hasSecret}
+					<span class="ui-tag amber" title="Locked with a Room Secret">
+						<span class="sprite glyph small glyph-lock" aria-hidden="true"></span><span
+							class="sr-only"
+						>
+							Room Secret
+						</span>
+					</span>
+				{/if}
+			</div>
+		{/if}
 		<button class="ui-btn small" type="button" onclick={leave}>Leave</button>
 	</header>
 
-	{#if room}
-		<section class="ui-panel flex flex-col gap-3" aria-label="Room">
-			<div class="flex flex-wrap items-center gap-3">
-				<h1 class="ui-lcd amber text-l">{room.name}</h1>
-				<span class="ui-tag">{room.direct ? 'Drop a Line' : MODES[room.mode]}</span>
-				<span class="ui-tag">{room.persistent ? 'Persistent' : 'Ephemeral'}</span>
-				{#if secret === 'secret'}
-					<span class="ui-tag amber">
-						<span class="sprite glyph small glyph-lock" aria-hidden="true"></span>Room Secret
-					</span>
-				{/if}
-				{#if room.status === 'ringing'}
-					<span class="ui-tag rx">Ringing</span>
-				{/if}
-			</div>
-			{#if room.floor}
-				<p class="flex items-center gap-2 text-s text-mist" data-testid="floor">
-					<span class={holder ? 'ui-lamp tx lit' : 'ui-lamp rx'}></span>
-					{#if room.floor.control === 'open'}
-						Open PTT: anyone keys up.
-					{:else if holder}
-						{holder.you ? 'You are on the air.' : `${holder.callsign} is on the air.`}
-					{:else}
-						Channel clear. Floor control: one speaker at a time, up to {room.floor.seconds} seconds.
-					{/if}
-				</p>
+	<!-- The status line: lamps, and who is on the air. Fixed height: it never pushes the key. -->
+	<section class="ui-panel flex h-[88px] flex-col justify-center gap-2" aria-label="Status">
+		<div class="flex items-center gap-4 text-xs tracking-[0.15em] text-mist uppercase">
+			<span class="flex items-center gap-1.5" data-testid="lamp-tx">
+				<span class={transmitting ? 'ui-lamp tx lit' : 'ui-lamp'}></span>TX
+			</span>
+			<span class="flex items-center gap-1.5" data-testid="lamp-rx">
+				<span class={receiving ? 'ui-lamp rx lit' : 'ui-lamp'}></span>RX
+			</span>
+			<span class="flex items-center gap-1.5">
+				<span class={standby ? 'ui-lamp standby' : 'ui-lamp'}></span>Standby
+			</span>
+			<span class="flex items-center gap-1.5">
+				<span class={busy ? 'ui-lamp busy lit' : 'ui-lamp'}></span>Busy
+			</span>
+			{#if voice.quality}
+				<span class="ml-auto normal-case tracking-normal" data-testid="quality">
+					Signal {voice.quality}
+				</span>
 			{/if}
-			{#if secret === 'invalid'}
-				<p class="ui-alert text-s text-transmit">
-					This link’s Room Secret is damaged. Ask for the link again.
-				</p>
-			{/if}
-			<div class="flex flex-wrap gap-2">
-				<button class="ui-btn small" type="button" onclick={copyLink}>
-					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{copied
-						? 'Copied'
-						: 'Copy link'}
+		</div>
+		{#if failure}
+			<p class="truncate text-s text-transmit" role="alert">{failure}</p>
+		{:else if voice.strangers}
+			<p class="line-clamp-2 text-s text-transmit" role="alert" data-testid="strangers">
+				Someone in this room’s encryption is not in the room. Your microphone is held. Check the
+				safety code aloud.
+			</p>
+		{:else if voice.failure}
+			<p class="line-clamp-2 text-s text-transmit" role="alert" data-testid="voice-failure">
+				{voice.failure}
+			</p>
+		{:else if voice.notice || voice.micProblem || voice.denoiseProblem}
+			<p class="line-clamp-2 text-s text-amber" role="status" data-testid="voice-notice">
+				{voice.notice ?? voice.micProblem ?? voice.denoiseProblem}
+			</p>
+		{:else}
+			<p class="truncate text-m font-semibold text-paper" data-testid="callout">{callout}</p>
+		{/if}
+	</section>
+
+	<!-- The key. Its box keeps one size in every state. -->
+	<section class="flex min-h-0 flex-col items-center justify-center gap-3" aria-label="Talk">
+		{#if room}
+			<div class="relative grid size-[216px] flex-none place-items-center">
+				<svg
+					class="pointer-events-none absolute inset-0 size-full -rotate-90"
+					viewBox="0 0 100 100"
+					aria-hidden="true"
+				>
+					<circle class="fill-none stroke-bezel/30" cx="50" cy="50" r="48" stroke-width="2" />
+					<circle
+						class={left !== null && left <= 10
+							? 'fill-none stroke-transmit'
+							: 'fill-none stroke-amber'}
+						cx="50"
+						cy="50"
+						r="48"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-dasharray={RING}
+						stroke-dashoffset={ringOffset}
+						data-testid="floor-ring"
+					/>
+				</svg>
+				<button
+					class="ui-ptt"
+					type="button"
+					data-state={keyState}
+					data-testid="talk-key"
+					aria-describedby="talk-hint"
+					aria-pressed={voice.inVoice && walkie ? transmitting : undefined}
+					aria-disabled={voice.busy ||
+						(voice.inVoice && (voice.mode === 'listen' || (walkie && voice.deafened)))}
+					disabled={voice.busy}
+					onpointerdown={keyDown}
+					onpointermove={keyMove}
+					onpointerup={keyUp}
+					onpointercancel={keyUp}
+					onclick={keyClick}
+					oncontextmenu={(event) => event.preventDefault()}
+				>
+					{keyLabel.top}<small>{keyLabel.small}</small>
 				</button>
 			</div>
-		</section>
+			<p id="talk-hint" class="sr-only">
+				{voice.inVoice
+					? walkie
+						? 'Hold to talk, or slide up the key to latch it. Space or V held talks from a keyboard.'
+						: 'Mutes and unmutes your microphone.'
+					: 'Joins the room’s voice with your microphone.'}
+			</p>
+			<div class="flex h-6 items-center gap-3">
+				<span class="ui-meter h-4" role="img" aria-label="Microphone level {voice.level} of 12">
+					{#each meter as on, i (i)}
+						<i class:on></i>
+					{/each}
+				</span>
+				<span class="ui-lcd w-[64px] text-center text-s" data-testid="floor-timer">
+					{left === null ? '--' : `${left}s`}
+				</span>
+			</div>
+		{:else if failure}
+			<a class="ui-btn small" href={resolve('/')}>Back to the console</a>
+		{:else}
+			<p class="flex items-center gap-2 text-m text-mist" role="status">
+				<span class="ui-lamp standby"></span>Tuning in…
+			</p>
+		{/if}
+	</section>
 
-		<section class="flex flex-col gap-2" aria-label="Members">
-			<h2 class="text-s tracking-[0.15em] text-mist uppercase">
-				{members.length} of {room.capacity} here
+	<!-- The controls: fixed, below the key. -->
+	<section class="relative flex flex-col gap-2" aria-label="Voice controls">
+		{#if room && !voice.inVoice}
+			<div class="grid grid-cols-2 gap-2">
+				<button
+					class="ui-btn amber"
+					type="button"
+					disabled={voice.busy}
+					onclick={() => joinVoice(true)}
+					data-testid="join-voice"
+				>
+					<span class="sprite glyph small glyph-mic" aria-hidden="true"></span>Join voice
+				</button>
+				<button
+					class="ui-btn"
+					type="button"
+					disabled={voice.busy}
+					onclick={() => joinVoice(false)}
+					data-testid="listen-only"
+				>
+					<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>Listen only
+				</button>
+			</div>
+			{#if secret === 'none'}
+				<label class="flex items-center gap-2 text-s text-mist">
+					<span class="flex-none">Passphrase</span>
+					<input
+						class="ui-field min-w-0 flex-1"
+						type="password"
+						autocomplete="off"
+						spellcheck="false"
+						placeholder="Only if the room uses one"
+						bind:value={passphrase}
+						disabled={voice.busy}
+						data-testid="passphrase"
+					/>
+				</label>
+			{/if}
+		{:else if room}
+			<div class="grid grid-cols-5 gap-2">
+				<button
+					class="ui-btn small flex-col"
+					type="button"
+					aria-pressed={voice.deafened}
+					onclick={() => voice.toggleDeafen()}
+					data-testid="deafen"
+				>
+					<span class="sprite glyph small glyph-deafen" aria-hidden="true"></span>{voice.deafened
+						? 'Hear'
+						: 'Deafen'}
+				</button>
+				<button
+					class="ui-btn small flex-col"
+					type="button"
+					aria-pressed={voice.mode === 'listen'}
+					onclick={() => (voice.mode === 'listen' ? voice.speak() : voice.listenOnly())}
+					data-testid="listen-toggle"
+				>
+					<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>{voice.mode ===
+					'listen'
+						? 'Talk'
+						: 'Listen'}
+				</button>
+				<button
+					class="ui-btn small flex-col"
+					type="button"
+					aria-pressed={voice.settings.earcons}
+					onclick={() => voice.toggleEarcons()}
+					data-testid="earcons"
+				>
+					<span class="sprite glyph small glyph-signal" aria-hidden="true"></span>Beeps
+				</button>
+				<button
+					class="ui-btn small flex-col"
+					type="button"
+					aria-expanded={codeOpen}
+					aria-controls="safety-code"
+					onclick={() => (codeOpen = !codeOpen)}
+					data-testid="safety-toggle"
+				>
+					<span class="sprite glyph small glyph-shield" aria-hidden="true"></span>Code
+				</button>
+				<button class="ui-btn small flex-col" type="button" onclick={copyLink}>
+					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{copied
+						? 'Copied'
+						: 'Link'}
+				</button>
+			</div>
+			<div class="flex items-center justify-between gap-2 text-xs text-mist">
+				{#if walkie}
+					<button
+						class="ui-btn small"
+						type="button"
+						aria-pressed={voice.settings.talkKey === 'toggle'}
+						onclick={() =>
+							voice.setTalkKeyMode(voice.settings.talkKey === 'toggle' ? 'hold' : 'toggle')}
+						data-testid="talk-mode"
+					>
+						{voice.settings.talkKey === 'toggle' ? 'Tap mode' : 'Hold mode'}
+					</button>
+					<span class="hidden sm:inline">
+						Hold <kbd class="ui-kbd">Space</kbd> or <kbd class="ui-kbd">V</kbd> to talk
+					</span>
+				{/if}
+				{#if voice.needsGesture}
+					<button class="ui-btn small amber" type="button" onclick={() => voice.resumeSound()}>
+						Turn on sound
+					</button>
+				{/if}
+				<button
+					class="ui-btn small ml-auto"
+					type="button"
+					onclick={() => voice.leave()}
+					data-testid="leave-voice"
+				>
+					Leave voice
+				</button>
+			</div>
+		{/if}
+		{#if codeOpen && voice.inVoice}
+			<div
+				id="safety-code"
+				class="ui-panel absolute inset-x-0 bottom-full z-10 mb-2 flex flex-col gap-2"
+				role="region"
+				aria-label="Safety code"
+			>
+				<p class="text-xs tracking-[0.15em] text-mist uppercase">Safety code</p>
+				{#if codeWords.length > 0}
+					<p class="ui-lcd amber text-l" data-testid="safety-code">{codeWords.join(' ')}</p>
+				{:else}
+					<p class="text-s text-mist">Working it out…</p>
+				{/if}
+				<p class="text-s text-mist">
+					Read it aloud: everyone in this room sees the same four words. Different words mean
+					someone else holds the encryption.
+				</p>
+			</div>
+		{/if}
+	</section>
+
+	<!-- Who is here: one strip, its height fixed. -->
+	<section class="flex h-[76px] flex-col gap-1" aria-label="Members">
+		{#if room}
+			<h2 class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase">
+				<span>{members.length} of {room.capacity} here</span>
+				<span class="ui-tag">{room.direct ? 'Drop a Line' : MODES[room.mode]}</span>
+				<span class="ui-tag">{room.persistent ? 'Persistent' : 'Ephemeral'}</span>
+				{#if room.status === 'ringing'}<span class="ui-tag rx">Ringing</span>{/if}
 			</h2>
-			<ul class="flex flex-col gap-2">
+			<!-- A strip that scrolls sideways: reachable from the keyboard to scroll it. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<ul class="flex min-h-0 gap-2 overflow-x-auto pb-1" tabindex="0" aria-label="Members here">
 				{#each members as member (member.member)}
-					<li class="ui-raised flex flex-wrap items-center gap-2">
+					<li
+						class="ui-raised flex flex-none items-center gap-2"
+						data-testid="member"
+						data-member={member.member}
+						data-speaking={member.voice?.speaking ?? false}
+						data-voice={member.voice?.state ?? 'none'}
+					>
+						<span
+							class={member.voice?.speaking || (member.holder && voice.inVoice)
+								? 'sprite glyph small glyph-mic ui-speaking'
+								: 'sprite glyph small glyph-mic'}
+							aria-hidden="true"
+						></span>
 						<span class="font-semibold">{member.callsign}</span>
 						{#if member.you}<span class="ui-tag">You</span>{/if}
 						{#if member.host}<span class="ui-tag amber">Host</span>{/if}
-						{#if member.talking}<span class="ui-tag tx">TX</span>{/if}
+						{#if member.holder}<span class="ui-tag tx">TX</span>{/if}
+						{#if badge(member)}<span class="ui-tag listen">{badge(member)}</span>{/if}
 					</li>
 				{/each}
 			</ul>
-		</section>
+		{/if}
+	</section>
 
-		<p class="ui-well text-s text-mist">
-			Voice is not on the air in rooms yet. Who is here, and the floor, are live.
-		</p>
-	{:else if !failure}
-		<p class="flex items-center gap-2 text-m text-mist" role="status">
-			<span class="ui-lamp standby"></span>Tuning in…
-		</p>
-	{/if}
-
-	{#if failure}
-		<div class="ui-alert flex flex-col gap-3" role="alert">
-			<p class="text-s text-paper">{failure}</p>
-			<a class="ui-btn small self-start" href={resolve('/')}>Back to the console</a>
-		</div>
-	{/if}
+	<p class="sr-only" aria-live="polite">{voice.announcement}</p>
 	{#if lost}
-		<div class="ui-alert flex flex-col gap-3" role="alert">
+		<div class="ui-alert fixed inset-x-4 bottom-4 z-20 flex flex-col gap-3" role="alert">
 			<p class="text-s text-paper">The connection to the server was lost.</p>
 			<button class="ui-btn small self-start" type="button" onclick={enter}>Reconnect</button>
 		</div>

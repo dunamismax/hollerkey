@@ -76,6 +76,12 @@ Controls, lamps and focus (3:1): the bezel on well 4.1, chassis 3.9, panel 3.6 a
 | `.ui-kbd` | A keyboard key in a hint (`Space`, `V`, `M`). |
 | `.sprite` with `.glyph` (`.small`) or `.mark` | Sprites as background images ([`sprites.css`](../web/src/styles/sprites.css)): glyphs at 24px (16px small), the mark at 32px. Use `<span class="sprite glyph glyph-mic" aria-hidden="true">` beside a text label. |
 
+## The Walkie-Talkie screen (P3.2)
+
+`/r/[code]` is one screen that fits `100svh` on a phone with nothing to scroll, in five rows of fixed size: the header (the channel's name in an amber readout, a lock when a Room Secret is in use, Leave), the status panel (TX, RX, Standby and Busy lamps, the signal's quality, and one line: who is on the air, or a problem in words), the talk key with the floor timer's ring and the microphone's meter and seconds left, the controls (Deafen, Listen only, Beeps, the safety code, the link; Hold or Tap mode; Leave voice), and the member strip (each member's ring lights while they are heard, with You, Host, TX and Listen only badges). Nothing in any row changes size when people join, talk or leave, so the key never moves under a finger: `voice.e2e.ts` measures it before and after. The grid's one column is `minmax(0, 1fr)`, so a long strip of members scrolls inside itself instead of widening the page.
+
+The key is held to talk; slid up 56px it latches, and a tap lets it go. In Tap mode a tap starts and a tap stops. Space and V hold it from a keyboard, except while typing. Before joining, the same key joins voice with the microphone (Listen only and a passphrase field sit below it); in a Call or a Meeting it mutes. The floor timer is an SVG circle whose `stroke-dashoffset` attribute shows what is left of the turn, amber, crimson in the last ten seconds: an attribute, not a style, so the CSP holds. The safety code opens over the controls, never moving them.
+
 ## Radio earcons
 
 The sounds a walkie-talkie makes are synthesized on the device (`P2.3`, [`earcons.ts`](../web/src/lib/voice/earcons.ts)) and never loaded as files or sent over the network. Each cue is a recipe of short tones (a waveform or white noise from a fixed seed, a frequency or a sweep, a level, an attack, a release and an exponential decay), rendered to 48 kHz mono samples by plain arithmetic so a ported Swift renderer can match it sample for sample. No cue is louder than 0.8, every one starts and ends at silence, and none lasts half a second.

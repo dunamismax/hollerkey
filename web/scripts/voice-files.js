@@ -12,9 +12,8 @@
 // `/_app/immutable/` too. Compressed copies (.br, .gz) are left out: they are
 // the same bytes, compressed.
 //
-// Until a page runs voice (the room screen, P3), the build has no voice files,
-// and the list says so with an empty `voice`; once one does, a build without
-// the SFrame worker fails here.
+// The room page runs voice (P3.2), so a build whose list has no voice files,
+// or no SFrame worker among them, fails here.
 
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -52,7 +51,8 @@ const immutable = readdirSync(join(CLIENT, '_app', 'immutable'), {
 	.map((entry) => relative(CLIENT, join(entry.parentPath, entry.name)))
 	.sort();
 for (const file of immutable) if (file.split(sep).includes('workers')) voice.add(file);
-if (voice.size > 0 && ![...voice].some((file) => file.includes('sframe.worker'))) {
+if (voice.size === 0) throw new Error('voice-files: the build has no voice files');
+if (![...voice].some((file) => file.includes('sframe.worker'))) {
 	throw new Error('voice-files: the build has voice but no SFrame worker');
 }
 

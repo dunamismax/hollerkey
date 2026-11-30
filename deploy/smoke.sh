@@ -94,11 +94,9 @@ if ((voice)); then
     status=$(fetch /voice-files.json)
     [[ $status == 200 ]] || fail "/voice-files.json answered $status"
     grep -q '"format": 1' "$work/body" || fail "/voice-files.json is not a list of format 1"
-    # Until a page runs voice (the room screen, Phase 3), `voice` is empty; once
-    # one does, the list must name the SFrame worker.
-    if ! grep -q '"voice": {}' "$work/body"; then
-        grep -q 'sframe.worker' "$work/body" || fail "/voice-files.json does not list the voice worker"
-    fi
+    # The room page runs voice (P3.2): the list names the SFrame worker.
+    grep -q '"voice": {}' "$work/body" && fail "/voice-files.json lists no voice files"
+    grep -q 'sframe.worker' "$work/body" || fail "/voice-files.json does not list the voice worker"
 fi
 
 if ((!candidate)); then

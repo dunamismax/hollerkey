@@ -1,0 +1,290 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import {
+	fragmentOf,
+	fromBase64Url,
+	normalizePassphrase,
+	pskFromLink,
+	pskFromPassphrase,
+	pskIdOf,
+	toBase64Url
+} from '../src/lib/voice/psk.ts';
+import { expect, test } from '@playwright/test';
+import {
+	callsignOf,
+	joinVoice,
+	memberRow,
+	newChannel,
+	person,
+	sameCode,
+	violations,
+	type Record
+} from './voice-people.ts';
+import { VoiceSite } from './voice-site.ts';
+
+// The Walkie-Talkie screen's voice (P3.2), through the real room page: the
+// built Node server and voice service behind a proxy doing Caddy's part
+// (voice-site.ts). Two people in two browser contexts open a channel, join its
+// voice, read the same four-word safety code, and hear each other: a tone sent
+// on one page lights its speaker's ring on the other, from the audio the other
+// decrypted. The key, the floor and a hidden page are driven as a person
+// drives them. Then the Room Secret, in a `#k=` link and as a spoken
+// passphrase, is searched for in everything the pages send and receive, print,
+// and what both servers log (moved here from psk.check.ts, P1.6).
+//
+// Chromium only: its microphone is a Web Audio tone here (its fake device hangs
+// on macOS), and the same pipeline in Firefox and WebKit is `pnpm voice:check`'s.
+
+test.describe.configure({ mode: 'serial', timeout: 150_000 });
+test.skip(({ browserName }) => browserName !== 'chromium', 'voice through the room page: Chromium');
+test.use({
+	launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] }
+});
+
+let site: VoiceSite;
+// eslint-disable-next-line no-empty-pattern
+test.beforeAll(async ({}, testInfo) => {
+	test.setTimeout(120_000);
+	site = new VoiceSite(testInfo.parallelIndex);
+	await site.start();
+});
+test.afterAll(async () => {
+	await site?.stop();
+});
+
+test('two people talk on a channel through the room page: codes, floor, rings, keys and a hidden page', async ({
+	browser
+}) => {
+	const alice = await person(browser);
+	const bob = await person(browser);
+	try {
+		const link = await newChannel(alice.page, site.url);
+		await bob.page.goto(link);
+		await expect(bob.page.getByTestId('member')).toHaveCount(2);
+		await joinVoice(alice.page);
+		await joinVoice(bob.page);
+		const code = await sameCode(alice.page, bob.page);
+		expect(code.split(' ')).toHaveLength(4);
+		const aliceName = await callsignOf(alice.page);
+		const bobName = await callsignOf(bob.page);
+
+		// The screen in voice passes axe (WCAG 2.2 AA), the safety code open.
+		const found = await new AxeBuilder({ page: alice.page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+			.analyze();
+		expect(found.violations).toEqual([]);
+
+		// Nobody keyed: nothing is heard.
+		await expect(memberRow(bob.page, aliceName)).toHaveAttribute('data-speaking', 'false');
+
+		// Alice holds the key: the floor is hers, and Bob hears her tone.
+		const key = alice.page.getByTestId('talk-key');
+		const box = (await key.boundingBox())!;
+		const before = (await bob.page.getByTestId('talk-key').boundingBox())!;
+		await alice.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await alice.page.mouse.down();
+		await expect(alice.page.locator('main')).toHaveAttribute('data-talk', 'transmitting');
+		await expect(alice.page.getByTestId('callout')).toHaveText('You are on the air.');
+		await expect(alice.page.getByTestId('floor-timer')).toHaveText(/^\d+s$/);
+		await expect(memberRow(bob.page, aliceName)).toHaveAttribute('data-speaking', 'true', {
+			timeout: 15_000
+		});
+		await expect(bob.page.getByTestId('callout')).toHaveText(`${aliceName} is on the air.`);
+		await expect(bob.page.getByTestId('lamp-rx').locator('.ui-lamp')).toHaveClass(/lit/);
+
+		// Bob keys up meanwhile: busy, and nothing of his is sent.
+		await bob.page.keyboard.down('Space');
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'busy');
+		await bob.page.keyboard.up('Space');
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'receiving');
+		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-speaking', 'false');
+		// The key and the controls never moved under the finger.
+		expect(await bob.page.getByTestId('talk-key').boundingBox()).toEqual(before);
+
+		// Alice lets go: the channel clears, and her ring goes out on Bob's page.
+		await alice.page.mouse.up();
+		await expect(bob.page.getByTestId('callout')).toHaveText('Channel clear.');
+		await expect(memberRow(bob.page, aliceName)).toHaveAttribute('data-speaking', 'false', {
+			timeout: 10_000
+		});
+
+		// Bob holds V: Alice hears him.
+		await bob.page.keyboard.down('v');
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'transmitting');
+		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-speaking', 'true', {
+			timeout: 15_000
+		});
+		// His page is hidden while he talks: the key and the floor go at once.
+		await bob.page.evaluate(() => {
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'standby');
+		await expect(alice.page.getByTestId('callout')).toHaveText('Channel clear.');
+		await bob.page.keyboard.up('v');
+
+		// Latched by a slide up the key, then let go by a tap.
+		await bob.page.evaluate(() => {
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		const bobKey = (await bob.page.getByTestId('talk-key').boundingBox())!;
+		const x = bobKey.x + bobKey.width / 2;
+		const y = bobKey.y + bobKey.height / 2;
+		await bob.page.mouse.move(x, y);
+		await bob.page.mouse.down();
+		await bob.page.mouse.move(x, y - 80, { steps: 6 });
+		await bob.page.mouse.up();
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'transmitting');
+		await expect(bob.page.getByTestId('talk-key')).toContainText('Latched');
+		await bob.page.mouse.move(x, y);
+		await bob.page.mouse.down();
+		await bob.page.mouse.up();
+		await expect(bob.page.locator('main')).toHaveAttribute('data-talk', 'standby');
+
+		// Listening only, then leaving voice: the room stays.
+		await bob.page.getByTestId('listen-toggle').click();
+		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-voice', 'listening');
+		await bob.page.getByTestId('leave-voice').click();
+		await expect(bob.page.locator('main')).toHaveAttribute('data-phase', 'out');
+		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-voice', 'out');
+		await expect(alice.page.getByTestId('member')).toHaveCount(2);
+
+		// The phone's screen holds it all, with nothing to scroll.
+		const [height, view] = await alice.page.evaluate(() => [
+			document.documentElement.scrollHeight,
+			innerHeight
+		]);
+		expect(height).toBeLessThanOrEqual(view);
+		expect(await violations(alice.page)).toEqual([]);
+		expect(await violations(bob.page)).toEqual([]);
+	} finally {
+		await alice.context.close();
+		await bob.context.close();
+	}
+});
+
+// Every spelling of some bytes a search looks for.
+function spellings(bytes: Uint8Array): string[] {
+	const buffer = Buffer.from(bytes);
+	return [
+		buffer.toString('base64'),
+		buffer.toString('base64').replace(/=+$/u, ''),
+		toBase64Url(bytes),
+		buffer.toString('hex'),
+		buffer.toString('hex').toUpperCase()
+	];
+}
+
+const BASE64_RUN = /[A-Za-z0-9+/_-]{20,}={0,2}/gu;
+function decodedRuns(text: string): Buffer[] {
+	const found: Buffer[] = [];
+	for (const [run] of text.matchAll(BASE64_RUN)) {
+		found.push(Buffer.from(run.replace(/-/gu, '+').replace(/_/gu, '/'), 'base64'));
+	}
+	return found;
+}
+
+// Where in what was seen any of the forbidden texts or byte strings appear.
+function leaks(seen: Record[], texts: string[], bytes: Uint8Array[]): string[] {
+	const found: string[] = [];
+	for (const one of seen) {
+		const lower = one.text.toLowerCase();
+		if (texts.some((text) => text.length >= 8 && lower.includes(text.toLowerCase()))) {
+			found.push(one.where);
+			continue;
+		}
+		if (decodedRuns(one.text).some((run) => bytes.some((key) => run.includes(Buffer.from(key))))) {
+			found.push(one.where);
+		}
+	}
+	return found;
+}
+
+function serverLogs(): Record[] {
+	return [
+		{ where: 'the Node server', text: site.web.output },
+		{ where: 'the voice service', text: site.voice.output }
+	];
+}
+
+const roomIdOf = (page: Page) =>
+	page.evaluate(() => {
+		const code = location.pathname.split('/').pop();
+		return sessionStorage.getItem(`hollerkey.room.${code}`);
+	});
+
+test('a #k= Room Secret never leaves the room page, and locks its voice', async ({ browser }) => {
+	const seen: Record[] = [];
+	const alice = await person(browser, seen);
+	const bob = await person(browser, seen);
+	try {
+		const link = await newChannel(alice.page, site.url, true);
+		const fragment = new URL(link).hash;
+		expect(fragment).toMatch(/^#k=/);
+		await bob.page.goto(link);
+		await joinVoice(alice.page);
+		await joinVoice(bob.page);
+		await sameCode(alice.page, bob.page);
+		await expect(alice.page.getByTitle('Locked with a Room Secret')).toBeVisible();
+
+		const room = (await roomIdOf(alice.page))!;
+		const secret = fromBase64Url(fragment.slice(3))!;
+		expect(fragmentOf(secret)).toBe(fragment);
+		const psk = await pskFromLink(room, secret);
+		seen.push(...serverLogs());
+		expect(seen.length).toBeGreaterThan(20);
+		expect(
+			leaks(
+				seen,
+				[fragment.slice(3), ...spellings(secret), ...spellings(psk.secret)],
+				[secret, psk.secret]
+			)
+		).toEqual([]);
+		// The search sees into the MLS messages: the PSK's id, sent in the clear, is found.
+		expect(leaks(seen, [], [pskIdOf(room)]).length).toBeGreaterThan(0);
+	} finally {
+		await alice.context.close();
+		await bob.context.close();
+	}
+});
+
+test('a spoken passphrase never leaves the room page, and locks its voice', async ({ browser }) => {
+	const seen: Record[] = [];
+	const alice = await person(browser, seen);
+	const bob = await person(browser, seen);
+	const phrase = 'Velvet Harbor, quiet LANTERN orbit';
+	try {
+		const link = await newChannel(alice.page, site.url);
+		await bob.page.goto(link);
+		await joinVoice(alice.page, phrase);
+		await joinVoice(bob.page, phrase);
+		await sameCode(alice.page, bob.page);
+		await expect(alice.page.getByTitle('Locked with a Room Secret')).toBeVisible();
+
+		const room = (await roomIdOf(alice.page))!;
+		const psk = await pskFromPassphrase(room, phrase);
+		const normalized = normalizePassphrase(phrase);
+		const text = new TextEncoder();
+		seen.push(...serverLogs());
+		expect(
+			leaks(
+				seen,
+				[
+					phrase,
+					normalized,
+					encodeURIComponent(phrase),
+					encodeURIComponent(normalized),
+					...spellings(text.encode(phrase)),
+					...spellings(text.encode(normalized)),
+					...spellings(psk.secret)
+				],
+				[text.encode(phrase), text.encode(normalized), psk.secret]
+			)
+		).toEqual([]);
+		expect(leaks(seen, [], [pskIdOf(room)]).length).toBeGreaterThan(0);
+	} finally {
+		await alice.context.close();
+		await bob.context.close();
+	}
+});
