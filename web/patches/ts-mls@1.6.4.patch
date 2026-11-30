@@ -20,19 +20,44 @@ index 45af97faf0d8094090fe5fdca57ef40bb90480b2..a35b0bca8cebcd0eaab5cc746d2a2c21
          if (decoded === undefined)
              return new CodecError("Could not decode external_senders");
          const validCredential = await authService.validateCredential(decoded[0].credential, decoded[0].signaturePublicKey);
+diff --git a/dist/src/createCommit.d.ts b/dist/src/createCommit.d.ts
+index c0077454237f3502905cacbf7bf265173ce355f2..65f4216ecf06adce3860063baab185f6c7ccbd63 100644
+--- a/dist/src/createCommit.d.ts
++++ b/dist/src/createCommit.d.ts
+@@ -7,6 +7,7 @@ import { MLSMessage } from "./message.js";
+ import { PrivateKeyPath } from "./privateKeyPath.js";
+ import { Proposal } from "./proposal.js";
+ import { PskIndex } from "./pskIndex.js";
++import { PreSharedKeyIdExternal } from "./presharedkey.js";
+ import { RatchetTree } from "./ratchetTree.js";
+ import { LeafIndex, NodeIndex } from "./treemath.js";
+ import { UpdatePath } from "./updatePath.js";
+@@ -48,7 +49,10 @@ export declare function applyUpdatePathSecret(tree: RatchetTree, privatePath: Pr
+     pathSecret: Uint8Array;
+ }>;
+ /** @public */
+-export declare function joinGroupExternal(groupInfo: GroupInfo, keyPackage: KeyPackage, privateKeys: PrivateKeyPackage, resync: boolean, cs: CiphersuiteImpl, tree?: RatchetTree, clientConfig?: ClientConfig, authenticatedData?: Uint8Array): Promise<{
++export declare function joinGroupExternal(groupInfo: GroupInfo, keyPackage: KeyPackage, privateKeys: PrivateKeyPackage, resync: boolean, cs: CiphersuiteImpl, tree?: RatchetTree, clientConfig?: ClientConfig, authenticatedData?: Uint8Array, externalPsks?: {
++    id: PreSharedKeyIdExternal;
++    psk: Uint8Array;
++}[]): Promise<{
+     publicMessage: PublicMessage;
+     newState: ClientState;
+ }>;
 diff --git a/dist/src/createCommit.js b/dist/src/createCommit.js
-index 59ab06c6ed558a54f0c900e888d32de1e97d4519..d0cc07aaadf4445cc4cf2a36e3d676af0f9ec9de 100644
+index 59ab06c6ed558a54f0c900e888d32de1e97d4519..a7a40f66c62342840098df077bfe55da85714d12 100644
 --- a/dist/src/createCommit.js
 +++ b/dist/src/createCommit.js
-@@ -21,6 +21,7 @@ import { CryptoVerificationError, InternalError, UsageError, ValidationError } f
+@@ -21,6 +21,8 @@ import { CryptoVerificationError, InternalError, UsageError, ValidationError } f
  import { defaultClientConfig } from "./clientConfig.js";
  import { extensionsSupportedByCapabilities } from "./extension.js";
  import { encode } from "./codec/tlsEncoder.js";
 +import { decodeVarLenData, varLenDataEncoder } from "./codec/variableLength.js";
++import { accumulatePskSecret } from "./pskIndex.js";
  /** @public */
  export async function createCommit(context, options) {
      const { state, pskIndex = makePskIndex(state, {}), cipherSuite } = context;
-@@ -141,7 +142,7 @@ export async function createGroupInfoWithRatchetTree(groupContext, confirmationT
+@@ -141,7 +143,7 @@ export async function createGroupInfoWithRatchetTree(groupContext, confirmationT
  export async function createGroupInfoWithExternalPub(state, extensions, cs) {
      const externalKeyPair = await cs.hpke.deriveKeyPair(state.keySchedule.externalSecret);
      const externalPub = await cs.hpke.exportPublicKey(externalKeyPair.publicKey);
@@ -41,7 +66,7 @@ index 59ab06c6ed558a54f0c900e888d32de1e97d4519..d0cc07aaadf4445cc4cf2a36e3d676af
      return gi;
  }
  /** @public */
-@@ -151,7 +152,7 @@ export async function createGroupInfoWithExternalPubAndRatchetTree(state, extens
+@@ -151,7 +153,7 @@ export async function createGroupInfoWithExternalPubAndRatchetTree(state, extens
      const externalPub = await cs.hpke.exportPublicKey(externalKeyPair.publicKey);
      const gi = await createGroupInfo(state.groupContext, state.confirmationTag, state, [
          ...extensions,
@@ -50,7 +75,7 @@ index 59ab06c6ed558a54f0c900e888d32de1e97d4519..d0cc07aaadf4445cc4cf2a36e3d676af
          { extensionType: "ratchet_tree", extensionData: encodedTree },
      ], cs);
      return gi;
-@@ -188,6 +189,19 @@ export async function applyUpdatePathSecret(tree, privatePath, senderLeafIndex,
+@@ -188,15 +190,35 @@ export async function applyUpdatePathSecret(tree, privatePath, senderLeafIndex,
      }
      throw new InternalError("No overlap between provided private keys and update path");
  }
@@ -68,9 +93,18 @@ index 59ab06c6ed558a54f0c900e888d32de1e97d4519..d0cc07aaadf4445cc4cf2a36e3d676af
 +    return prefixed[0];
 +}
  /** @public */
- export async function joinGroupExternal(groupInfo, keyPackage, privateKeys, resync, cs, tree, clientConfig = defaultClientConfig, authenticatedData = new Uint8Array()) {
+-export async function joinGroupExternal(groupInfo, keyPackage, privateKeys, resync, cs, tree, clientConfig = defaultClientConfig, authenticatedData = new Uint8Array()) {
++/**
++ * `externalPsks` (HollerKey's patch): external pre-shared keys, `{ id, psk }`, to
++ * carry in the commit as PreSharedKey proposals by value, which RFC 9420
++ * section 12.4.3.2 allows in an external commit. Their secret goes into the new
++ * epoch's key schedule, so a member applies the commit only if it holds the
++ * same keys. ts-mls 1.6 always used a zero psk_secret here.
++ */
++export async function joinGroupExternal(groupInfo, keyPackage, privateKeys, resync, cs, tree, clientConfig = defaultClientConfig, authenticatedData = new Uint8Array(), externalPsks = []) {
      const externalPub = groupInfo.extensions.find((ex) => ex.extensionType === "external_pub");
-@@ -196,7 +210,7 @@ export async function joinGroupExternal(groupInfo, keyPackage, privateKeys, resy
+     if (externalPub === undefined)
+         throw new UsageError("Could not find external_pub extension");
      const allExtensionsSupported = extensionsSupportedByCapabilities(groupInfo.groupContext.extensions, keyPackage.leafNode.capabilities);
      if (!allExtensionsSupported)
          throw new UsageError("client does not support every extension in the GroupContext");
@@ -79,6 +113,24 @@ index 59ab06c6ed558a54f0c900e888d32de1e97d4519..d0cc07aaadf4445cc4cf2a36e3d676af
      const ratchetTree = ratchetTreeFromExtension(groupInfo) ?? tree;
      if (ratchetTree === undefined)
          throw new UsageError("No RatchetTree passed and no ratchet_tree extension");
+@@ -232,7 +254,16 @@ export async function joinGroupExternal(groupInfo, keyPackage, privateKeys, resy
+     const proposals = formerLeafIndex !== undefined
+         ? [{ proposalType: "remove", remove: { removed: formerLeafIndex } }, externalInitProposal]
+         : [externalInitProposal];
+-    const pskSecret = new Uint8Array(cs.kdf.size);
++    for (const { id } of externalPsks) {
++        if (id.psktype !== "external")
++            throw new UsageError("Only external PSKs can be carried in an external commit");
++        proposals.push({ proposalType: "psk", psk: { preSharedKeyId: id } });
++    }
++    const [pskSecret] = await accumulatePskSecret(externalPsks.map(({ id }) => id), {
++        findPsk(wanted) {
++            return externalPsks.find(({ id }) => id === wanted)?.psk;
++        },
++    }, cs, new Uint8Array(cs.kdf.size));
+     const { signature, framedContent } = await createContentCommitSignature(groupInfo.groupContext, "mls_public_message", { proposals: proposals.map((p) => ({ proposalOrRefType: "proposal", proposal: p })), path: updatePath }, {
+         senderType: "new_member_commit",
+     }, authenticatedData, privateKeys.signaturePrivateKey, cs.signature);
 diff --git a/dist/src/externalProposal.js b/dist/src/externalProposal.js
 index aebabab189ba3ed185af5f622a45ce2217fbf0e8..ce2e878edf8cabc9ee84902368d8b730faffaea5 100644
 --- a/dist/src/externalProposal.js

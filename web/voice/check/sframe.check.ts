@@ -8,6 +8,9 @@ import { canCapture, canTransform } from './browsers.ts';
 import type { CallOptions, CallReport, Heard } from './page.ts';
 
 const SENDER = 3;
+// The PSKs of a link secret of sixteen 7s and of "Velvet harbor, quiet lantern" for `check-room`.
+const LINK_PSK = 'e53b182a460eb98cbf0089a5917d4da2abb725a6f097fa99e64a6c1d18975817';
+const PASSPHRASE_PSK = '30a08bd0eef325bfdb60108fa38ac479ad84f089b85cc9d38bf35f2cfc880bd6';
 
 async function ready(page: Page): Promise<void> {
 	if (process.env.VOICE_DEBUG) {
@@ -226,6 +229,38 @@ test('the room safety code is the same words on this engine', async ({ page }) =
 	await ready(page);
 	// The answer group-keys.spec.ts pins under Node.
 	expect(await page.evaluate(() => window.check.code())).toBe('virus stomach entry slice');
+});
+
+test('a Room Secret makes the same PSK on this engine', async ({ page }) => {
+	await ready(page);
+	// The answers psk.spec.ts pins under Node.
+	expect(await page.evaluate(() => window.check.psk())).toEqual({
+		link: LINK_PSK,
+		passphrase: PASSPHRASE_PSK,
+		strangerRefused: null
+	});
+});
+
+test('a room locked with a Room Secret is heard, and refuses a stranger', async ({
+	page
+}, info) => {
+	await call(page, info.project.name, { from: 0 });
+	const first = await page.evaluate(() => window.check.groupStart(true));
+	expect(first).toMatchObject({ epoch: 1, speaker: { leaf: 0 }, listener: { leaf: 1 } });
+	expect(first.listener.code).toBe(first.speaker.code);
+	await expect(async () => {
+		const one = await report(page, 600);
+		expect(one.received!.frames).toBeGreaterThan(100);
+		expectHeard(one.heard);
+	}).toPass({ timeout: 45_000 });
+	const joined = await page.evaluate(() => window.check.groupJoin(0));
+	expect(joined.epoch).toBe(2);
+	expect(joined.listener.code).toBe(joined.speaker.code);
+	expect((await page.evaluate(() => window.check.psk())).strangerRefused).toBe(true);
+	await page.waitForTimeout(1500);
+	const after = await report(page, 600);
+	expect(refusals(after)).toEqual({});
+	expectHeard(after.heard);
 });
 
 // One 20 ms frame of decoded audio at 48 kHz.

@@ -251,6 +251,7 @@ From `web/`:
   - `/members` sync HMAC prefix: `voice-members:v1:<time>:<body>`.
   - MLS external sender credential: `"hollerkey-voice"`.
   - Room safety code PBKDF2 salt: `"HollerKey room safety code 1"`.
+  - Room Secret (`psk.ts`): PSK id `hollerkey-room-psk-v1:<room>`; HKDF salts `"HollerKey room secret link 1"` and `"HollerKey room secret passphrase 1"`; passphrase PBKDF2 salt `"HollerKey room passphrase 1:<room>"`.
   - iOS internal WebView scheme (Phase 4): `hollerkey-voice://app`; debug scheme: `hollerkey-test://`.
   - nftables table: `inet hollerkey_voice`.
 - **Preserve every upstream license notice** for code/vectors/wordlists carried over (`RFC9605.txt`, `ts-mls.txt`, `python-mnemonic.txt`, `web-noise-suppressor.txt`) in `licenses/` and `README.md`.
@@ -291,7 +292,7 @@ Every invariant below was earned the hard way in RiverMind Poker; do not regress
   - Never call `joinGroupExternal` with `resync: true` when the signing key may not exist in the tree (`ts-mls@1.6.4` hangs forever). Reloaded clients join as newcomers with a fresh key, and the delivery service closes the old socket (`4409`) and proposes removing the stale leaf.
   - A `ts-mls` state is immutable; never mutate in place. Member state advances only through `Member.receive` after the delivery service accepts a commit (`commit`/`join` return candidates; losing candidates on `epoch-taken` are discarded).
   - MLS proposals die when the epoch advances. After every accepted commit, the voice service re-proposes all still-pending `Remove` proposals (`Delivery.submit`) and sends pending proposals to every newcomer.
-  - Strict filtering in BOTH `group.ts` and `ios/mls/src/lib.rs`: accept only (1) `Remove` proposals signed by `External(0)` (the service key), (2) member commits carrying ≥1 such `Remove` and nothing else, (3) newcomer external commits carrying solely `ExternalInit` (plus the room's External PSK proposal when `#k=` is enabled). Enforce `external_senders` contains solely the service key.
+  - Strict filtering in BOTH `group.ts` and `ios/mls/src/lib.rs`: accept only (1) `Remove` proposals signed by `External(0)` (the service key), (2) member commits carrying ≥1 such `Remove` and nothing else, (3) newcomer external commits carrying solely `ExternalInit`. With a Room Secret, (2) and (3) also carry exactly one PreSharedKey proposal (external, the room's id, a 32-byte nonce); without one, no commit may carry a PSK. `ts-mls`'s `joinGroupExternal` takes the PSK through the patch's `externalPsks` argument. Enforce `external_senders` contains solely the service key.
   - `ios/mls/src/lib.rs` must stay rule-for-rule identical to `group.ts`. Any change lands in both in the same commit and passes `pnpm voice:mls`.
   - Keep MLS working group test vectors fetched at a pinned commit and verified by SHA-256 (`mls-vectors/source.json`), never committed directly (upstream states no license).
 - **Optional `#k=` Room Secret (External PSK).** The URL fragment `#k=<base64url>` is parsed exclusively in the browser/app and **never** transmitted in HTTP requests, query strings, WebSocket messages, logs, or analytics. Derive the RFC 9420 External PSK ID & secret locally (via HKDF over room ID + fragment secret or stretched spoken passphrase) so both `ts-mls` and `mls-rs` bind it into every epoch's key schedule.

@@ -11,6 +11,10 @@
 //     with the lowest leaf commits it; if they do not, the next one does.
 //   - A member applies only what this design sends: a removal the service
 //     signed, a commit of such removals, and a newcomer's external commit.
+//   - In a room with a Room Secret (psk.ts), every commit, a newcomer's or a
+//     member's, also carries the room's External PSK, and a member applies
+//     none that does not. Its secret goes into the new epoch's keys, so only
+//     people who hold it can start an epoch the members will join.
 //
 // ts-mls is imported by subpath: its package root loads a provider that needs
 // a package it does not declare. Nothing here imports `#lib`, so Node, the
@@ -39,9 +43,12 @@ import { mlsExporter } from 'ts-mls/keySchedule.js';
 import { defaultLifetime } from 'ts-mls/lifetime.js';
 import { decodeMlsMessage, encodeMlsMessage, type MLSMessage } from 'ts-mls/message.js';
 import { processPublicMessage } from 'ts-mls/processMessages.js';
-import { emptyPskIndex } from 'ts-mls/pskIndex.js';
+import type { PreSharedKeyIdExternal } from 'ts-mls/presharedkey.js';
+import type { Proposal } from 'ts-mls/proposal.js';
+import { emptyPskIndex, type PskIndex } from 'ts-mls/pskIndex.js';
 import type { PublicMessage } from 'ts-mls/publicMessage.js';
 import type { RatchetTree } from 'ts-mls/ratchetTree.js';
+import { PSK_BYTES, type RoomPsk } from './psk.ts';
 import { KEY_BYTES } from './sframe.ts';
 
 export const CIPHERSUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
@@ -191,6 +198,40 @@ async function keyPackage(identity: Identity, impl: CiphersuiteImpl) {
 	);
 }
 
+// The room's PSK as one commit names it, with a fresh nonce (RFC 9420 section 8.4).
+const pskIdFor = (psk: RoomPsk): PreSharedKeyIdExternal => ({
+	psktype: 'external',
+	pskId: psk.id,
+	pskNonce: crypto.getRandomValues(new Uint8Array(PSK_BYTES))
+});
+
+const pskProposal = (psk: RoomPsk): Proposal => ({
+	proposalType: 'psk',
+	psk: { preSharedKeyId: pskIdFor(psk) }
+});
+
+// Whether a commit's PreSharedKey proposals are the room's, as this member
+// expects them: exactly one, the room's, when it holds a Room Secret, and
+// none when it does not.
+function pskFits(proposals: Proposal[], psk: RoomPsk | null): boolean {
+	const psks = proposals.filter((one) => one.proposalType === 'psk');
+	if (psk === null) return psks.length === 0;
+	if (psks.length !== 1 || psks[0].proposalType !== 'psk') return false;
+	const id = psks[0].psk.preSharedKeyId;
+	return (
+		id.psktype === 'external' && sameBytes(id.pskId, psk.id) && id.pskNonce.length === PSK_BYTES
+	);
+}
+
+// Where ts-mls looks up the PSKs a commit names: the room's, and nothing else.
+function pskIndexOf(psk: RoomPsk | null): PskIndex {
+	if (psk === null) return emptyPskIndex;
+	return {
+		findPsk: (id) =>
+			id.psktype === 'external' && sameBytes(id.pskId, psk.id) ? psk.secret : undefined
+	};
+}
+
 // What this design lets a member apply. ts-mls has already checked signatures
 // and the membership tag by the time it asks.
 //
@@ -199,27 +240,34 @@ async function keyPackage(identity: Identity, impl: CiphersuiteImpl) {
 //     member has no business adding anyone, removing anyone the service did
 //     not name, or changing who the external sender is.
 //   - A newcomer's external commit: its external init and nothing else.
-const policy: IncomingMessageCallback = (incoming) => {
-	if (incoming.kind === 'proposal') {
-		const { proposal, senderLeafIndex } = incoming.proposal;
-		return proposal.proposalType === 'remove' && senderLeafIndex === undefined
+//
+// Either commit also carries the room's PSK when the room has a Room Secret,
+// and no PSK when it has none.
+const policyFor =
+	(psk: RoomPsk | null): IncomingMessageCallback =>
+	(incoming) => {
+		if (incoming.kind === 'proposal') {
+			const { proposal, senderLeafIndex } = incoming.proposal;
+			return proposal.proposalType === 'remove' && senderLeafIndex === undefined
+				? 'accept'
+				: 'reject';
+		}
+		const proposals = incoming.proposals.map(({ proposal }) => proposal);
+		if (!pskFits(proposals, psk)) return 'reject';
+		const rest = incoming.proposals.filter(({ proposal }) => proposal.proposalType !== 'psk');
+		if (incoming.senderLeafIndex === undefined) {
+			return rest.length === 1 && rest[0].proposal.proposalType === 'external_init'
+				? 'accept'
+				: 'reject';
+		}
+		return rest.length > 0 &&
+			rest.every(
+				({ proposal, senderLeafIndex }) =>
+					proposal.proposalType === 'remove' && senderLeafIndex === undefined
+			)
 			? 'accept'
 			: 'reject';
-	}
-	if (incoming.senderLeafIndex === undefined) {
-		return incoming.proposals.length === 1 &&
-			incoming.proposals[0].proposal.proposalType === 'external_init'
-			? 'accept'
-			: 'reject';
-	}
-	return incoming.proposals.length > 0 &&
-		incoming.proposals.every(
-			({ proposal, senderLeafIndex }) =>
-				proposal.proposalType === 'remove' && senderLeafIndex === undefined
-		)
-		? 'accept'
-		: 'reject';
-};
+	};
 
 export type Received =
 	// The service proposed removals; `removes` is every leaf now waiting to go.
@@ -241,18 +289,28 @@ export class Member {
 	#state: ClientState;
 	#impl: CiphersuiteImpl;
 	#servicePublicKey: Uint8Array;
+	#psk: RoomPsk | null;
 
-	private constructor(state: ClientState, impl: CiphersuiteImpl, servicePublicKey: Uint8Array) {
+	private constructor(
+		state: ClientState,
+		impl: CiphersuiteImpl,
+		servicePublicKey: Uint8Array,
+		psk: RoomPsk | null
+	) {
 		this.#state = state;
 		this.#impl = impl;
 		this.#servicePublicKey = servicePublicKey;
+		this.#psk = psk;
 	}
 
-	// The first person in voice makes the group and the GroupInfo the next will join from.
+	// The first person in voice makes the group and the GroupInfo the next will
+	// join from. With a Room Secret, it applies no commit that lacks the room's
+	// PSK from then on. Epoch 0 needs none: its keys are the creator's alone.
 	static async create(
 		identity: Identity,
 		groupId: Uint8Array,
-		servicePublicKey: Uint8Array
+		servicePublicKey: Uint8Array,
+		psk: RoomPsk | null = null
 	): Promise<{ member: Member; groupInfo: Uint8Array }> {
 		const impl = await suite();
 		const mine = await keyPackage(identity, impl);
@@ -264,18 +322,21 @@ export class Member {
 			impl
 		);
 		return {
-			member: new Member(state, impl, servicePublicKey),
+			member: new Member(state, impl, servicePublicKey, psk),
 			groupInfo: await groupInfoOf(state, impl)
 		};
 	}
 
 	// Join by external commit from the GroupInfo the service holds. The group must
 	// name the service this client is talking to as its only external sender,
-	// or someone else could remove its members.
+	// or someone else could remove its members. With a Room Secret, the commit
+	// carries the room's PSK, and the epoch it starts is one only holders of the
+	// secret can follow: whoever made the GroupInfo cannot, unless they hold it.
 	static async join(
 		identity: Identity,
 		groupInfo: Uint8Array,
-		servicePublicKey: Uint8Array
+		servicePublicKey: Uint8Array,
+		psk: RoomPsk | null = null
 	): Promise<Candidate> {
 		const impl = await suite();
 		const info = decodeGroupInfo(groupInfo);
@@ -291,12 +352,16 @@ export class Member {
 			mine.publicPackage,
 			mine.privatePackage,
 			false,
-			impl
+			impl,
+			undefined,
+			undefined,
+			undefined,
+			psk ? [{ id: pskIdFor(psk), psk: psk.secret }] : []
 		);
 		return {
 			commit: encodePublicMessage(joined.publicMessage),
 			groupInfo: await groupInfoOf(joined.newState, impl),
-			member: new Member(joined.newState, impl, servicePublicKey)
+			member: new Member(joined.newState, impl, servicePublicKey, psk)
 		};
 	}
 
@@ -311,6 +376,11 @@ export class Member {
 	// This member's leaf: the sender in its SFrame key ids.
 	get leaf(): number {
 		return this.#state.privatePath.leafIndex;
+	}
+
+	// Whether this member holds a Room Secret, and so asks every commit for it.
+	get locked(): boolean {
+		return this.#psk !== null;
 	}
 
 	get active(): boolean {
@@ -352,7 +422,13 @@ export class Member {
 		}
 		let result;
 		try {
-			result = await processPublicMessage(this.#state, incoming, emptyPskIndex, this.#impl, policy);
+			result = await processPublicMessage(
+				this.#state,
+				incoming,
+				pskIndexOf(this.#psk),
+				this.#impl,
+				policyFor(this.#psk)
+			);
 		} catch {
 			return { kind: 'rejected' };
 		}
@@ -375,14 +451,17 @@ export class Member {
 	async commit(): Promise<Candidate> {
 		if (this.commitRank() === null) throw new Error('nothing for this member to commit');
 		const made = await createCommit(
-			{ state: this.#state, cipherSuite: this.#impl },
-			{ wireAsPublicMessage: true }
+			{ state: this.#state, cipherSuite: this.#impl, pskIndex: pskIndexOf(this.#psk) },
+			{
+				wireAsPublicMessage: true,
+				extraProposals: this.#psk ? [pskProposal(this.#psk)] : []
+			}
 		);
 		if (made.commit.wireformat !== 'mls_public_message') throw new Error('not a public commit');
 		return {
 			commit: encodeMlsMessage(made.commit),
 			groupInfo: await groupInfoOf(made.newState, this.#impl),
-			member: new Member(made.newState, this.#impl, this.#servicePublicKey)
+			member: new Member(made.newState, this.#impl, this.#servicePublicKey, this.#psk)
 		};
 	}
 

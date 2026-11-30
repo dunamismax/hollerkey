@@ -16,6 +16,7 @@
 import { Delivery } from '../../src/lib/voice/delivery.ts';
 import { EpochKeys, type Epoch } from '../../src/lib/voice/group-keys.ts';
 import { Member, type Identity } from '../../src/lib/voice/group.ts';
+import { pskFromLink, pskFromPassphrase, type RoomPsk } from '../../src/lib/voice/psk.ts';
 import { FrameCrypto, canEncryptFrames } from '../../src/lib/voice/sframe-client.ts';
 import type { Tally } from '../../src/lib/voice/sframe-transform.ts';
 import { importBaseKey } from '../../src/lib/voice/sframe.ts';
@@ -77,12 +78,18 @@ export type Check = {
 	// The room safety code of thirty-two bytes of 7, on this engine's WebCrypto.
 	code(): Promise<string>;
 	// Key the call from an MLS group instead: the speaker makes it as member 0
-	// and the listener joins as member 1, with the service's delivery rules between them.
-	groupStart(): Promise<GroupReport>;
+	// and the listener joins as member 1, with the service's delivery rules
+	// between them. `locked`, the room has a Room Secret (P1.3), and every
+	// commit carries its PSK.
+	groupStart(locked?: boolean): Promise<GroupReport>;
 	// Someone joins the room as member 2, or leaves again. The speaker's
 	// page reaches the new epoch first; the listener's follows `skewMs` later.
 	groupJoin(skewMs: number): Promise<GroupReport>;
 	groupLeave(skewMs: number): Promise<GroupReport>;
+	// The Room Secret on this engine's WebCrypto: the PSKs a link secret of
+	// sixteen 7s and a passphrase make for `check-room`, and whether the
+	// listener's member, in a locked group, refuses a newcomer without the secret.
+	psk(): Promise<{ link: string; passphrase: string; strangerRefused: boolean | null }>;
 };
 
 declare global {
@@ -223,6 +230,7 @@ type Grouped = {
 	delivery: Delivery;
 	pages: Record<Who, { identity: Identity; member: Member; keys: EpochKeys; epoch: Epoch }>;
 	third: Member | null;
+	psk: RoomPsk | null;
 };
 let grouped: Grouped | null = null;
 const as = (n: number): Identity => ({ publicRef: `guest-${n}`, member: n });
@@ -238,13 +246,19 @@ function groupReport(): GroupReport {
 	return { epoch: Number(speaker.epoch.epoch), speaker: side(speaker), listener: side(listener) };
 }
 
-async function groupStart(): Promise<GroupReport> {
+const CHECK_ROOM = 'check-room';
+const checkPsk = () => pskFromLink(CHECK_ROOM, new Uint8Array(16).fill(7));
+const hex = (bytes: Uint8Array) =>
+	Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+async function groupStart(locked = false): Promise<GroupReport> {
 	const { crypto } = theCall();
-	const delivery = await Delivery.create(new TextEncoder().encode('check-room'));
+	const delivery = await Delivery.create(new TextEncoder().encode(CHECK_ROOM));
 	const key = delivery.servicePublicKey;
-	const made = await Member.create(as(0), delivery.groupId, key);
+	const psk = locked ? await checkPsk() : null;
+	const made = await Member.create(as(0), delivery.groupId, key, psk);
 	if (!(await delivery.open(made.groupInfo, as(0))).accepted) throw new Error('not opened');
-	const joined = await Member.join(as(1), delivery.groupInfo!, key);
+	const joined = await Member.join(as(1), delivery.groupInfo!, key, psk);
 	const outcome = await delivery.submit(joined.commit, joined.groupInfo, as(1));
 	if (!outcome.accepted) throw new Error(outcome.refusal);
 	await made.member.receive(joined.commit);
@@ -257,7 +271,7 @@ async function groupStart(): Promise<GroupReport> {
 	const listener = await page('listener', as(1), joined.member);
 	await crypto.listener.tallies();
 	const speaker = await page('speaker', as(0), made.member);
-	grouped = { delivery, pages: { speaker, listener }, third: null };
+	grouped = { delivery, pages: { speaker, listener }, third: null, psk };
 	return groupReport();
 }
 
@@ -280,8 +294,8 @@ async function moved(
 }
 
 async function groupJoin(skewMs: number): Promise<GroupReport> {
-	const { delivery } = grouped!;
-	const candidate = await Member.join(as(2), delivery.groupInfo!, delivery.servicePublicKey);
+	const { delivery, psk } = grouped!;
+	const candidate = await Member.join(as(2), delivery.groupInfo!, delivery.servicePublicKey, psk);
 	const outcome = await delivery.submit(candidate.commit, candidate.groupInfo, as(2));
 	if (!outcome.accepted) throw new Error(outcome.refusal);
 	grouped!.third = candidate.member;
@@ -308,8 +322,26 @@ async function groupLeave(skewMs: number): Promise<GroupReport> {
 	return groupReport();
 }
 
+async function pskCheck() {
+	const link = hex((await checkPsk()).secret);
+	const passphrase = hex(
+		(await pskFromPassphrase(CHECK_ROOM, 'Velvet harbor, quiet lantern')).secret
+	);
+	let strangerRefused: boolean | null = null;
+	if (grouped?.psk) {
+		const { delivery, pages } = grouped;
+		const stranger = await Member.join(as(9), delivery.groupInfo!, delivery.servicePublicKey);
+		const epoch = pages.listener.member.epoch;
+		strangerRefused =
+			(await pages.listener.member.receive(stranger.commit)).kind === 'rejected' &&
+			pages.listener.member.epoch === epoch;
+	}
+	return { link, passphrase, strangerRefused };
+}
+
 window.check = {
 	code: async () => (await voiceCode(new Uint8Array(32).fill(7))).join(' '),
+	psk: pskCheck,
 	groupStart,
 	groupJoin,
 	groupLeave,
