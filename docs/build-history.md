@@ -15,6 +15,10 @@ BUILD.md tracks whatever is still open. Commit hashes refer to `main`.
 
 <!-- newest entries go directly below this line -->
 
+### Handoff entry moved from BUILD.md on 2026-11-30
+
+**2026-11-30 · Initial clone and foundation docs (`README.md`, `AGENTS.md`, `BUILD.md`).** Cloned `https://github.com/dunamismax/hollerkey.git` (empty repo) into `/Users/sawyer/github/hollerkey` and audited `/Users/sawyer/github/rivermind-poker` (its `README.md`, `AGENTS.md`, `BUILD.md`, `docs/voice.md`, `docs/ios.md`, `docs/roadmap.md`, `web/` voice/signalling/API/DB stack, `ios/` SwiftUI/`Voice.bundle`/`mls-rs` Rust crate, and `deploy/` systemd/Caddy/nftables/PostgreSQL scripts). Authored HollerKey's complete `README.md`, `AGENTS.md`, and `BUILD.md` covering Phases 0–7 (plus Phase 8 post-1.0), preserving every hard-won RiverMind voice/crypto/testing/deploy invariant while generalizing to an anonymous, voice-only, self-hosted walkie-talkie, calling, and group meeting platform for `hollerkey.com` (and any self-hosted server). Highlighted key infrastructure items to confirm with the owner (`Q-1` port `3479` forwarding so `rivermind-poker-voice`'s `3478` stays untouched, `Q-2` loopback ports `4324`/`4325`, and `Q-3` App Store identity & standing deploy approvals). **Checks:** verified `/Users/sawyer/github/hollerkey` clone and cross-checked all versions, protocols, paths, decisions (`D-1`–`D-16`), open questions (`Q-1`–`Q-10`), and step dependencies (`P0.1`–`P8.9`) across all three docs. **Next:** owner review of `Q-1`–`Q-3` (optional — `P0.1`–`P0.3` and `P0.5` need none of them), commit the initial docs, and start **P0.1** (repository scaffold, licenses, and CI).
+
 ### 2026-11-30 · P0.3 finished: guest sessions, protocol v1 and the room server skeleton
 
 - [x] **P0.3 · Anonymous guest session, room protocol v1, and Node server skeleton** · Depends on: P0.2

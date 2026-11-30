@@ -19,7 +19,7 @@ HollerKey extracts and generalizes the battle-tested end-to-end encrypted voice 
 
 The entire cryptographic, media-relay, audio-processing, and deployment foundation is proven in production inside RiverMind Poker (`rivermind-poker`): RFC 9605 SFrame in a dedicated encoded-transform worker, RFC 9420 MLS group key agreement (`ts-mls` on the web and `mls-rs` in Rust for native iOS/iPadOS, verified byte-for-byte across 20,000 mixed-group steps), RNNoise WebAssembly noise suppression, Chromium echo-cancellation loopback, single-port UDP/TCP mediasoup forwarding, 4-word BIP-39 safety codes, anonymous signed guest sessions, and fix-forward zero-disruption deployment on `ubuntu-vm`.
 
-**Now:** The hardware-inspired visual kit (`P0.5`) and live `hollerkey.com` hosting (`P0.4`), then port and scale the E2EE voice stack in Phase 1.
+**Now:** Live `hollerkey.com` hosting (`P0.4`) and the hardware-inspired visual kit (`P0.5`), then port and scale the E2EE voice stack in Phase 1.
 
 **Next:** Build the room/invite/walkie-talkie control plane (Phase 2), the dedicated web radio and calling console (Phase 3), the native SwiftUI iPhone and iPad app with immediate cross-play (Phase 4), the true native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
 
