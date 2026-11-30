@@ -74,6 +74,39 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 			.analyze();
 		expect(found.violations).toEqual([]);
 
+		// The status panel keeps both its lines at every width: the signal's reading
+		// shortens itself and never wraps, and the line that says who is on the air
+		// is never cut. "Signal good" from 440px, "good" from 356px, below that read out.
+		// The widths are common phones and the three where the panel changes.
+		await expect(alice.page.getByTestId('quality')).toHaveText(/^\s*Signal\s+(good|fair|poor)\s*$/);
+		for (const width of [320, 356, 360, 375, 388, 390, 412, 430, 440, 768]) {
+			await alice.page.setViewportSize({ width, height: 844 });
+			const panel = await alice.page.evaluate(async () => {
+				// Two frames: the panel's container queries have settled.
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				const part = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
+				const whole = (el: Element) =>
+					el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
+				const shown = (el: Element) => el.getBoundingClientRect().width > 1;
+				const reading = part('quality');
+				return {
+					callout: whole(part('callout')),
+					lamps: whole(part('lamps')),
+					reading: !shown(reading) || whole(reading),
+					shown: shown(reading),
+					signal: shown(reading.querySelector('span')!)
+				};
+			});
+			expect(panel, `${width}px wide`).toEqual({
+				callout: true,
+				lamps: true,
+				reading: true,
+				shown: width >= 356,
+				signal: width >= 440
+			});
+		}
+		await alice.page.setViewportSize({ width: 390, height: 844 });
+
 		// Nobody keyed: nothing is heard.
 		await expect(memberRow(bob.page, aliceName)).toHaveAttribute('data-speaking', 'false');
 

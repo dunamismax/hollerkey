@@ -333,9 +333,19 @@
 		<button class="ui-btn small" type="button" onclick={leave}>Leave</button>
 	</header>
 
-	<!-- The status line: lamps, and who is on the air. Fixed height: it never pushes the key. -->
-	<section class="ui-panel flex h-[88px] flex-col justify-center gap-2" aria-label="Status">
-		<div class="flex items-center gap-4 text-xs tracking-[0.15em] text-mist uppercase">
+	<!-- The status line: lamps, and who is on the air. Fixed height: it never pushes the key.
+	     The signal's reading must never wrap, or it squeezes the line below out of the panel.
+	     By the panel's own width it is "Signal good" (a screen 440px wide or more), "good"
+	     (388px), "good" with the lamps closer together (356px), or only read out. Each step
+	     leaves a few pixels spare, and a reading that still does not fit is cut, not wrapped. -->
+	<section
+		class="ui-panel @container flex h-[88px] flex-col justify-center gap-2"
+		aria-label="Status"
+	>
+		<div
+			class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase @min-[20.25rem]:gap-4"
+			data-testid="lamps"
+		>
 			<span class="flex items-center gap-1.5" data-testid="lamp-tx">
 				<span class={transmitting ? 'ui-lamp tx lit' : 'ui-lamp'}></span>TX
 			</span>
@@ -349,8 +359,12 @@
 				<span class={busy ? 'ui-lamp busy lit' : 'ui-lamp'}></span>Busy
 			</span>
 			{#if voice.quality}
-				<span class="ml-auto normal-case tracking-normal" data-testid="quality">
-					Signal {voice.quality}
+				<span
+					class="ml-auto min-w-0 truncate normal-case tracking-normal @max-[18.25rem]:sr-only"
+					data-testid="quality"
+				>
+					<span class="@max-[23.5rem]:sr-only">Signal</span>
+					{voice.quality}
 				</span>
 			{/if}
 		</div>
