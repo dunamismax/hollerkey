@@ -54,8 +54,14 @@ Environment=VOICE_ORIGINS=https://hollerkey.com,hollerkey-voice://app
 Environment=VOICE_MEDIA_PORT=3479 VOICE_LISTEN_IPS=0.0.0.0
 # One mediasoup worker: a WebRtcServer belongs to one worker, so each worker
 # of a pool needs a port of its own (3479 + n), and only 3479 is forwarded
-# here (Q-14). P1.6 measures what one worker carries on this host.
+# here (Q-14).
 Environment=VOICE_WORKERS=1
+# What that one worker carries on this host (P1.6, docs/voice.md, Capacity):
+# sixteen rooms of 16 with two talking in each took 83% of its core and
+# 152 MB, and two rooms of 50 with four talking in each 64% and 129 MB. One
+# room of 50 with all sixteen speakers talking at once takes the whole core
+# by itself (Q-15). At either limit a hello is refused with `full` (4503).
+Environment=VOICE_MAX_ROOMS=16 VOICE_MAX_PEOPLE=128
 Environment=VOICE_ANNOUNCED_HOST=hollerkey.com
 # The voice key, derived from the site's secret by update.sh
 # (`voice.js derive-key`): tokens from the web service verify under it, and
@@ -105,9 +111,11 @@ SocketBindAllow=tcp:4325
 SocketBindAllow=udp:3479
 SocketBindAllow=tcp:3479
 SocketBindDeny=any
-# The platform's defaults until P1.6 and P6.4 measure the worker.
-MemoryHigh=256M
-MemoryMax=512M
+# The service idles at 40 MB; at its limits the worker alone took up to
+# 152 MB, and 423 MB while one core could not keep up (P1.6). P6.4 measures it
+# again under real calls.
+MemoryHigh=384M
+MemoryMax=768M
 TasksMax=64
 
 [Install]

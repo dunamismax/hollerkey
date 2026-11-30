@@ -10,7 +10,7 @@
 #   quick   install, check, lint, Vitest with the database, the build: the job a
 #           deploy relies on (deploy/ci-status.py)
 #   e2e     Playwright, one job per browser engine, desktop and phone
-#   voice   pnpm voice:check and pnpm voice:mls (their jobs arrive with P1.6)
+#   voice   pnpm voice:check (pnpm voice:mls joins it with P5.1)
 #   ios     ios/test.sh (its job arrives with P4.1)
 #
 # A change to the text alone (the manuals, docs/, licences) calls for nothing.

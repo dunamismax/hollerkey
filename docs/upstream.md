@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `6f96ec8` (2026-11-30, "Add P6A.18: the owner deletes tables, and unused tables close after six hours").
+**Last reviewed:** `88130db` (2026-11-30, "Let the owner close tables, and close tables unused for six hours (P6A.18)").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 6): `6f96ec8`..`88130db`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `88130db` | Let the owner close tables, and close tables unused for six hours (P6A.18) | **skipped**: closing a poker table and its idle sweep are poker only. Its owner's admin socket (a Unix socket in the unit's `RuntimeDirectory`, never a TCP port or a route, never opened by a candidate) is the pattern to follow if HollerKey ever gives the owner commands on the live server; none is planned. |
+| `1a3be57` | Fix the refill under Call and size the app's test waits for CI (P6A.13) | **deferred** to `P4.1`: the app's UI-test waits sized for CI (60 s a screen, 30 s a sheet, a tap that brings the app forward past a system banner, `eventually()` at 15 s with no force-unwrap after it) belong in HollerKey's `UITestSupport.swift` when the app's tests are written. The refill layout is poker only. |
 
 ### Reviewed 2026-11-30 (run 5): `b59167f`..`6f96ec8`
 

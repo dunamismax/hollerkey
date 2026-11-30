@@ -1,7 +1,8 @@
 // What the voice checks that put people in a room share (room.check.ts, P1.5,
 // ported from RiverMind Poker): their identities and tokens, a person's page,
 // joining, a page's report, the check that everyone hears everyone, and a
-// voice service of a check's own.
+// voice service of a check's own (room.check.ts, P1.5; the tap, recovery and
+// PSK checks, P1.6).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -27,7 +28,13 @@ export type Person = { page: Page; member: number };
 
 // A person's page. WebKit lets one page of a browser capture at a time, so a
 // WebKit person has a browser of their own (browsers.ts).
-export async function open(browser: Browser): Promise<Page> {
+// `address` may carry a fragment, and `watch` sees the page before it loads
+// (psk.check.ts).
+export async function open(
+	browser: Browser,
+	address = '/room.html',
+	watch?: (page: Page) => void
+): Promise<Page> {
 	const engine = browser.browserType().name();
 	const own = engine === 'webkit' ? await browser.browserType().launch(launch.webkit) : null;
 	const context = await (own ?? browser).newContext(
@@ -39,7 +46,8 @@ export async function open(browser: Browser): Promise<Page> {
 		page.on('console', (message) => console.log(`[room] ${message.text()}`));
 		page.on('pageerror', (error) => console.log(`[room] ${error}`));
 	}
-	await page.goto('/room.html');
+	watch?.(page);
+	await page.goto(address);
 	await expect(page.locator('body')).toHaveAttribute('data-room', 'ready');
 	return page;
 }
@@ -129,12 +137,21 @@ export async function everyoneHearsEveryone(people: Person[]): Promise<RoomRepor
 }
 
 // A voice service of a check's own on `port`, from the source as the config
-// starts the other.
-export async function startVoice(port: number): Promise<ChildProcess> {
+// starts the other, or a test build of it (`script`, such as tap-server.ts),
+// with more of its environment (`env`). What it prints is kept (`outputOf`),
+// for a check that reads its log (psk.check.ts).
+const printed = new WeakMap<ChildProcess, string[]>();
+export const outputOf = (child: ChildProcess): string => (printed.get(child) ?? []).join('');
+
+export async function startVoice(
+	port: number,
+	script = '../server.ts',
+	env: Record<string, string> = {}
+): Promise<ChildProcess> {
 	const lan = Object.values(networkInterfaces())
 		.flat()
 		.find((address) => address?.family === 'IPv4' && !address.internal)?.address;
-	const child = spawn(process.execPath, [path.resolve(import.meta.dirname, '../server.ts')], {
+	const child = spawn(process.execPath, [path.resolve(import.meta.dirname, script)], {
 		env: {
 			...process.env,
 			PORT: String(port),
@@ -142,10 +159,20 @@ export async function startVoice(port: number): Promise<ChildProcess> {
 			VOICE_ORIGINS: ORIGIN,
 			VOICE_MEDIA_PORT: '0',
 			VOICE_WORKERS: '1',
-			VOICE_LISTEN_IPS: ['127.0.0.1', ...(lan ? [lan] : [])].join(',')
+			VOICE_LISTEN_IPS: ['127.0.0.1', ...(lan ? [lan] : [])].join(','),
+			...env
 		},
-		stdio: process.env.VOICE_DEBUG ? 'inherit' : 'ignore'
+		stdio: ['ignore', 'pipe', 'pipe']
 	});
+	const lines: string[] = [];
+	printed.set(child, lines);
+	for (const stream of [child.stdout, child.stderr]) {
+		stream?.setEncoding('utf8');
+		stream?.on('data', (chunk: string) => {
+			lines.push(chunk);
+			if (process.env.VOICE_DEBUG) process.stdout.write(chunk);
+		});
+	}
 	const health = `http://127.0.0.1:${port}/healthz`;
 	await expect
 		.poll(

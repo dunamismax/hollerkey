@@ -139,8 +139,10 @@ jobs:
   # The voice stack (P1.1 on): RFC 9605's vectors on each engine's own
   # WebCrypto, and a WebRTC call whose frames are sealed and opened in the
   # encoded-transform worker, built as the client is and under the site's CSP.
-  # Linux WebKit has no RTCRtpScriptTransform, so its call checks skip by name.
-  # P1.2 adds pnpm voice:mls (ts-mls against mls-rs) here.
+  # Since P1.6 also a keyless listener at the SFU, recovery, RNNoise and the
+  # Room Secret's absence from the wire. Linux WebKit has no
+  # RTCRtpScriptTransform, so its call checks skip by name. P5.1 adds
+  # pnpm voice:mls (ts-mls against mls-rs) here.
   voice:
     needs: changes
     if: needs.changes.outputs.voice == 'true'

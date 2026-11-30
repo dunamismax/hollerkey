@@ -12,6 +12,17 @@ export const ORIGIN = `http://127.0.0.1:${PORT}`;
 export const VOICE_PORT = 4592;
 export const VOICE_URL = `ws://127.0.0.1:${VOICE_PORT}/voice`;
 export const RESTART_PORT = 4593;
+// The test build of the voice service with a keyless listener at its SFU
+// (tap-server.ts, P1.6), and the port it tells the check what it heard on.
+export const TAP_PORT = 4594;
+export const TAP_READ_PORT = 4595;
+// A voice service whose media reaches the pages only through a relay that
+// loses, delays and cuts packets (relay.ts, P1.6): its signalling port, and
+// the one media port it listens on behind the relay.
+export const RELAYED_PORT = 4596;
+export const RELAYED_MEDIA_PORT = 4597;
+// The voice service the PSK check reads the log of (psk.check.ts, P1.6).
+export const PSK_PORT = 4598;
 // The site secret they run with, from which the checks sign their voice tokens.
 export const VOICE_SECRET = 'the HollerKey voice checks’ own secret';
 
@@ -22,7 +33,7 @@ const csp = [
 	"img-src 'self' data:",
 	"style-src 'self'",
 	"script-src 'self' 'wasm-unsafe-eval'",
-	`connect-src 'self' ws://127.0.0.1:${VOICE_PORT} ws://127.0.0.1:${RESTART_PORT}`,
+	`connect-src 'self' ${[VOICE_PORT, RESTART_PORT, TAP_PORT, RELAYED_PORT, PSK_PORT].map((port) => `ws://127.0.0.1:${port}`).join(' ')}`,
 	"object-src 'none'",
 	"frame-ancestors 'none'",
 	"base-uri 'self'",
@@ -72,7 +83,9 @@ export default defineConfig({
 		rollupOptions: {
 			input: {
 				index: path.resolve(import.meta.dirname, 'index.html'),
-				room: path.resolve(import.meta.dirname, 'room.html')
+				room: path.resolve(import.meta.dirname, 'room.html'),
+				denoise: path.resolve(import.meta.dirname, 'denoise.html'),
+				delay: path.resolve(import.meta.dirname, 'delay.html')
 			}
 		},
 		minify: false,

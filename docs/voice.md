@@ -145,6 +145,141 @@ ts-mls has not had a formal audit, so the pinned package, as pnpm installs it wi
 - **What it logs:** counts, durations, worker numbers and error codes, never a room, an invite, a callsign, a reference, a token or an address (`log.ts` redacts them as a second line).
 - **Measured** (2026-11-30, this Mac): the bundle starts two workers on two ports, refuses a foreign or `null` origin (403) and an unsigned list (401), carries a group create and join end to end with tokens from the room server's `Voice`, takes a member the room server drops out within a fraction of a second (`4403`, then a 403 for their next token), and replaces a worker killed with SIGKILL in about a second while `/healthz` stays `ok`.
 
+## Verification and measurements (P1.6)
+
+Ported from RiverMind Poker's checks and tools, with tables and seats generalized to rooms and members, and one check of HollerKey's own (the Room Secret). Every check below runs in `pnpm voice:check` and in CI; the measurements are run by hand ([CONTRIBUTING.md](../CONTRIBUTING.md#voice-checks-and-measurements) has the commands). Figures are from 2026-11-30, on this Mac (Apple M5, macOS 27.2, Playwright 1.65.1's browsers, everything on one machine, load 6 to 17 from other work on it) unless they say ubuntu-vm.
+
+### What a copy of the audio is worth: the keyless listener
+
+[`tap-server.ts`](../web/voice/check/tap-server.ts) is a test build of the voice service: `voice/server.ts` as it is, with a listener at the SFU that holds no key, as the server's operator could attach one. Through mediasoup's observers it consumes every producer on a `DirectTransport` of its Router from the moment the producer exists, and keeps each packet's payload, sequence number and header extensions. Nothing bundles or deploys it; only [`tap.check.ts`](../web/voice/check/tap.check.ts) starts it.
+
+Three people in one engine talk through it: a alone (epoch 0), b arriving (1), c arriving (2), a leaving (3). Then:
+
+- **It got every frame**: each producer's packets from the start, no sequence number skipped, at least as many as anyone received.
+- **Every frame is sealed, and nothing else**: an SFrame frame naming its producer's own leaf, under one of the four epochs. Packets carry `mid`, never the audio level.
+- **Each person opens exactly their own epochs.** The check page keeps the non-extractable base keys its room was given (a wrapper round `FrameCrypto.addEpoch` in [`voice/check/room.ts`](../web/voice/check/room.ts); the site keeps nothing of the kind) and tries them on every frame kept. a opens epochs 0 to 2 and nothing said after it left; c opens 2 and 3 and nothing said before it arrived; b opens 1 to 3. No frame opens under no key of the group.
+- **The copy holds no sound.** Three seconds of each person's epoch-2 frames through WebCodecs' Opus decoder: opened by b, the tone each sent stands 61 to 74 dB above its surroundings in Chromium, 62 to 63 dB in Firefox and 28 to 66 dB with WebKit's mock microphone; as kept, the decoder refuses 0 to 5 of 150 frames and makes noise of the rest, where the tone's pitch stands at most 7.4 dB above its surroundings (the check allows 10, and wants 10 dB between the two).
+
+Each person sealed 48 to 175 frames under each epoch they were in, and none outside them.
+
+### The Room Secret on the wire
+
+[`psk.check.ts`](../web/voice/check/psk.check.ts) puts two people in a locked room on a voice service whose log it keeps: once with the secret in each page's own `#k=` fragment, read as the site reads it (`readFragment`), and once with a spoken passphrase, typed by each in a different case and punctuation. They hear each other under one epoch and one safety code. The check keeps every request each page makes (address, headers, body), every WebSocket frame both ways, every console line and the service's log, and finds none of the link secret, the passphrase (as said, as typed, normalized) or the PSK made from either: not as text, not in base64, base64url or hex, and not as bytes inside any base64 run of a frame, which is where the MLS messages are. The PSK's id, which every commit carries in the clear, is found there, so the search does see into the MLS messages. No request carries `#k=`. The service's log names neither the secret nor the room. Phase 3 runs the same search through the room page (`P3.2`).
+
+### Recovery
+
+[`recovery.check.ts`](../web/voice/check/recovery.check.ts), through [`relay.ts`](../web/voice/check/relay.ts) where the network must misbehave: a UDP relay between the pages and the media port, with a mapping for each page as a home router has. The service listens on loopback and announces the relay (`VOICE_ANNOUNCED_ADDRESS`), so all audio passes through it. The target for each is five seconds.
+
+| What happened | What comes back | Measured: Chromium, Firefox, WebKit |
+| --- | --- | --- |
+| The voice service restarted (`room.check.ts`, P1.5) | A new group, mutes kept | 0.71, 1.24 and 0.80 s from the SIGTERM to three people talking again |
+| The media worker died (`kill -9`) | A new group, on the worker started in its place; every mute, self-mute and deafen as it was | 0.65, 0.86 and 0.86 to 0.97 s from the kill to four people talking again |
+| The network went for 1.5 s and came back as another | The same group, epoch and streams: ICE again under new credentials (`transport.restart`) | 0.24, 0.21 and 0.47 s from the network's return to audio both ways |
+
+- **A join and a leave over a bad network** (audio up to 60 ms late each way, out of order, 5% lost; signalling on time) cost no frame its key in any engine: everything sealed under the epoch before arrived inside the grace.
+- **A network that carries signalling and no audio** ends the room with `unreachable` (4504) after two sessions whose media never connected.
+- **A full service** refuses a third person with `full` (4503); restarted with room for one, it takes one of two back and tells the other it is full; gone for good, the room ends once the person still trying gives up (1006).
+
+In the full run of `pnpm voice:check` (101 passed), WebKit's worker check once missed its ten seconds under the load of the run; alone it passed four times in four at 0.86 to 0.97 s.
+
+### Delay
+
+**How it is measured.** Each person's page plays marks into the call and times the marks it hears from the others ([`delay.ts`](../web/voice/check/delay.ts), [`marks.worklet.js`](../web/voice/check/marks.worklet.js)), both ends on the audio thread against the wall clock, so two pages on one machine agree within a block or two. A mark is a tone burst, or a voice-like one (`mark: 'voice'`) that RNNoise does not take for noise. `raw` hears each track as it leaves the peer connection; `site` sends as the site does (RNNoise when asked) and listens where the site's Playback mix leaves the graph. 20-second windows (`MEASURE_SECONDS=20`), load 9 to 17.
+
+Milliseconds, mouth to ear: median and 95th percentile, a range being the listeners of a pair or of a room.
+
+| What the audio passes | Listener | Median | 95th | Jitter buffer |
+| --- | --- | --- | --- | --- |
+| The call alone: Opus, SFrame, the service, the jitter buffer, the decoder | Chromium | 68 to 70 | 79 to 90 | 32 to 33 |
+| | Firefox | 75 to 79 | 81 | 41 to 46 |
+| | Chromium and Firefox, each hearing the other | 65 to 76 | 70 to 78 | 33 to 38 |
+| The call and Playback (gain, panner) | Chromium, through its loopback | 127 to 132 | 131 to 134 | 31 |
+| | Firefox, direct | 80 to 84 | 108 to 129 | 52 to 57 |
+| The call and Playback, voice marks | Chromium | 124 to 138 | 124 to 142 | 22 to 38 |
+| | Firefox | 59 to 84 | 61 to 90 | 33 to 52 |
+| RNNoise at the speaker, the call, Playback: the default | Chromium | 164 to 167 | 167 to 170 | 25 to 31 |
+| | Firefox | 80 to 91 | 85 to 98 | 35 to 38 |
+| Nine in a room, one playing marks, the call alone | Chromium, eight listeners | 63 to 78 | 65 to 81 | 30 to 34 |
+| | Firefox, eight listeners | 65 to 74 | 82 to 92 | 39 to 41 |
+
+- **The call itself** is 60 to 90 ms on a perfect network: a 20 ms frame fills before it is sent, Opus looks 6.5 ms ahead, and the jitter buffer holds 30 to 45 ms even with every packet on time. The service adds nothing that shows; nine in a room hear as two do.
+- **RNNoise** adds 30 to 40 ms as the page uses it (20.7 ms of its own, below, and the rest carrying the microphone through its AudioContext).
+- **Chromium's loopback** (the local pair of peer connections that lets Chromium cancel the echo of what Web Audio plays, P1.5) is a second encoder and jitter buffer: about 60 ms with its 10 ms frames.
+- **Against the target** (a 95th percentile under 150 ms): the call alone meets it in every engine, and so does the site's default in Firefox (85 to 98). The default in Chromium is 167 to 170 ms, as RiverMind Poker found (about 180 ms there, which its owner accepted); without RNNoise it is just inside (131 to 134). ITU-T G.114 puts most conversations untroubled under 150 ms one way and still workable beyond. Whether Chromium on real hardware needs the loopback to cancel echo is for a real device (`P6.3`); the mix could then play direct and read as Firefox does.
+- **WebKit** cannot be timed with marks here: Playwright's build stops rendering Web Audio once it captures. Its jitter buffer held 125 to 146 ms of its own mock microphone's bursts in a pair and in a room of nine, and in a room with Chromium and Firefox every listener's buffer of the WebKit speaker grew to 390 to 580 ms. That is the mock microphone, not WebKit's listening; Safari with a real microphone is `P6.3`'s.
+- **Found:** across engines, launched by the measure itself, Playback started in `elements` mode for both Chromium and Firefox (each voice on its own `<audio>`), so that row (161/245 and 95/151) is not comparable and is left out. In the pair runs it chose the loopback and direct graphs as the site does.
+
+### Packet loss and jitter
+
+**How it is measured.** One person plays recorded speech (the Mac's own voice reading a few radio calls, round and round) to another through the relay, which loses a share of the packets and holds the rest 30 ms, give or take 30, so they also arrive out of order. The listener's own WebRTC statistics say how much of what it played was made up to cover a gap (`concealedSamples` over `totalSamplesReceived`). Each condition runs 20 seconds after 10 to settle; `pnpm voice:measure loss` writes ten seconds of what the listener heard under each to `artifacts/voice-loss/`. A tone would measure the wrong thing: Opus codes a tone in its music mode, which has no in-band FEC (RiverMind Poker's finding).
+
+Concealed audio, as a share of what the listener played (the speaker in the same engine):
+
+| Network | Chromium | Firefox |
+| --- | --- | --- |
+| Clear | 0% | 0% |
+| 30 ms of jitter both ways, nothing lost | 0.15% | 0.20% |
+| 2% lost to the listener | 0.20% | 0% |
+| 5% lost to the listener | 0.72% | 0.69% |
+| 10% lost to the listener | 2.35% | 3.06% |
+| 2% lost from the speaker | 0.35% | 0.62% |
+| 5% lost from the speaker | 0.87% | 0.81% |
+| 10% lost from the speaker | 2.04% | 2.29% |
+| 5% lost both ways | 1.92% | 1.67% |
+
+Every row with loss also has the jitter. The target, under 5% concealed at 5% lost, is met six times over on one bad leg and two and a half times over on both.
+
+- **Opus repairs most of it.** mediasoup tells each speaker the worst loss among their listeners, and the encoder then puts a coarse copy of each frame in the packet after it: the listener counted 700 to 830 repaired packets in each lossy window (`fecPacketsReceived`), so a single lost packet costs nothing. Nothing is sent again: no browser lists NACK for audio.
+- **Jitter costs delay, not sound.** With 30 ms of jitter each way the jitter buffer grew from 30 to 40 ms to 70 to 120 ms (Firefox up to 190 with loss), on top of the network's own delay.
+- **`packetsLost` is no guide** with packets out of order: the browsers counted 11 to 25% lost under conditions that lost 2 to 10%. What was concealed is the measure.
+- **WebKit** (listening to a Firefox speaker, read by its statistics) was measured too, but halfway through its run another project's iOS Simulator work took this Mac's load from 13 to over 300, and its figures from then on (15% concealed at 5% lost, with a 951 ms jitter buffer) measure the machine, not the network. Its clear and jitter-only rows read 0.03% and 0.48%. A quiet rerun, and `scripts/voice-measure-linux.sh` (the same through `tc netem` in Linux browsers), are left for `P6.4`.
+
+### RNNoise
+
+[`denoise.check.ts`](../web/voice/check/denoise.check.ts) loads the worklet and the WebAssembly under the site's CSP in each engine (no violation) and runs RNNoise on an OfflineAudioContext over a seeded room (a fan, a keyboard, three muffled voices) with a voice-like signal over its middle half ([`denoise.ts`](../web/voice/check/denoise.ts)):
+
+| | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| The room's noise taken out where nobody speaks | 16.6 dB | 20.6 dB | 16.6 dB |
+| The speech kept | -4.5 dB | -4.5 dB | -4.5 dB |
+| Delay | 20.7 ms | 20.7 ms | 20.7 ms |
+| Of one core | 0.7 to 0.9% | 0.6% | 0.9% |
+
+The delay is the processor's 640-sample ring (13.3 ms) and RNNoise's 10 ms frames; the check fails above 22 ms. Every figure matches RiverMind Poker's for the same signal and the same module. The voice-like signal loses 4.5 dB because RNNoise takes part of it for noise; with real speech RiverMind measured the room 30 dB quieter and the speech at −0.1 dB. Against the browser's own noise suppression, through Chromium's file-fed microphone on Linux (`scripts/voice-measure-linux.sh denoise`, not rerun here), RiverMind found the room 16.8 dB quieter with the browser's alone, 32.8 dB with RNNoise alone and 25.6 dB with both, the voice within 0.3 dB each time.
+
+### Capacity
+
+`pnpm voice:load` ([`scripts/voice-load.ts`](../web/scripts/voice-load.ts)) fills one mediasoup worker, set up as the service sets its own, with rooms whose audio arrives encrypted (SRTP) and is forwarded, encrypted again, to everyone else in the room: the work of a call without the browsers, 50 packets a second of 181 bytes (a 64 kbps Opus frame under SFrame) from each person talking, and never a pause. A room lives on one worker (P1.4), so one worker's figures are one room's ceiling.
+
+On ubuntu-vm (AMD Ryzen 7 5800H, 8 vCPUs, Linux x64, Node 26.13.1, load 1.4 to 2.0 beside the live sites), run from the deploy's own build tree of `370390a` through a scratch directory, fifteen seconds each:
+
+| Rooms | People in each | Talking in each | Worker, of one core | Worker memory | Sent |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 4 | 4 | 3.0% | 15 MB | 1.1 Mbps |
+| 4 | 4 | 4 | 10.5% | 22 MB | 4.3 Mbps |
+| 16 | 4 | 4 | 34.8% | 51 MB | 17.3 Mbps |
+| 16 | 4 | 2 | 21.1% | 36 MB | 8.7 Mbps |
+| 1 | 16 | 16 | 37.3% | 55 MB | 21.7 Mbps |
+| 2 | 16 | 16 | 71.9% | 98 MB | 43.4 Mbps |
+| 3 | 16 | 16 | 97.9% | 147 MB | 65.4 Mbps |
+| 4 | 16 | 16 | 100% (behind) | 497 MB | 79.6 Mbps |
+| 1 | 16 | 2 | 5.7% | 22 MB | 2.7 Mbps |
+| 8 | 16 | 2 | 44.7% | 81 MB | 21.7 Mbps |
+| 16 | 16 | 2 | 82.6% | 152 MB | 43.5 Mbps |
+| 1 | 50 | 2 | 15.1% | 55 MB | 8.9 Mbps |
+| 1 | 50 | 4 | 27.7% | 71 MB | 17.7 Mbps |
+| 2 | 50 | 4 | 63.6% | 129 MB | 35.5 Mbps |
+| 4 | 50 | 2 | 66.4% | 183 MB | 35.4 Mbps |
+| 1 | 50 | 16 | 99.9% (behind) | 423 MB | 65.8 Mbps |
+| 4 | 50 | 4 | 100% (behind) | 537 MB | 69.5 Mbps |
+| 8 | 50 | 2 | 99.9% (behind) | 669 MB | 41.9 Mbps |
+
+- **The cost is the streams forwarded**: each talker's audio to each other person, `talking × (people − 1)` a room. Every row that keeps up costs 0.14 to 0.17% of a core a stream, so one worker on this host forwards about 600 streams. Once it falls behind, packets queue and its memory climbs (the rows marked “behind”), which is why the live unit needs a limit.
+- **A room of 50 with all sixteen speakers talking at once** is 784 streams: more than one core of this host, and more workers do not help, since a room is never split across them. With four talking at once it is 28%. Whether to keep 16 speakers in the largest rooms is `Q-15`; real speech with DTX sends far less than this tool while people pause, and `P6.4` measures real calls.
+- **The uplink is not the limit.** From ubuntu-vm the home line carried 385 to 484 Mbps up (RiverMind Poker measured it from the same host); a worker at its ceiling sends 65 to 80 Mbps, plus an eighth for UDP and IP headers.
+- **The live limits** (`deploy/hollerkey-voice.service`): **16 rooms and 128 people** (`VOICE_MAX_ROOMS`, `VOICE_MAX_PEOPLE`), with `MemoryHigh=384M` and `MemoryMax=768M` (the service idles at 40 MB). Sixteen rooms of 16 with two talking in each take 83% of the core and 152 MB, and two rooms of 50 with four talking 64% and 129 MB. At either limit a hello is refused with `full` (4503), as the recovery check shows. More workers (`Q-14`, more forwarded ports) would carry more rooms, never a bigger one.
+- **This Mac** was too busy with other projects' runs while the measure was due to be worth a row; ubuntu-vm is the machine being sized.
+
 ## Testing
 
 - **SFrame:** RFC 9605 appendix C vectors, byte for byte, plus the key id layout, tampering, replay, wrong-sender and wrong-epoch tests, in Vitest (`sframe.spec.ts`). `pnpm voice:check` runs the vectors again on each engine's WebCrypto and sends a real call through the worker, on a page built as the client is and served under the site's CSP (`web/voice/check/`); CI's `voice` job runs it.
@@ -157,6 +292,9 @@ ts-mls has not had a formal audit, so the pinned package, as pnpm installs it wi
 - **The voice service:** `service.spec.ts` drives the service with real mediasoup workers and real MLS members over signalling v1: tokens refused for each reason, one socket a member and 50 a room, the group made, joined, left and raced, reloads, audio carried and the audio-level extension refused, member lists, blocks and silences, sixteen speakers, rate limits, capacity caps, a new public address, a worker killed (alone and in a pool of two, where only its rooms end), the room server's `Voice` and the service together, and a log that names nobody. `members.spec.ts`, `tokens.spec.ts` and `api/voice.spec.ts` cover the lists, the tokens and their delivery with its retries.
 - **MLS:** the working group's vectors ([above](#the-working-groups-test-vectors-p12)), then joins, leaves, removals, simultaneous commits, reloads, the stranger hold and the safety code in Vitest with the service's delivery rules (`group.spec.ts`, `group-keys.spec.ts`, `mls-design.spec.ts`), and a join and a leave during a real call in `pnpm voice:check`.
 - **The audio pipeline:** the gate's processor run under Node as a worklet, the speaking ring, spatial places, the loopback's SDP, the microphone's constraints and refusals, and what a room tells a person when it ends, in Vitest (`audio.spec.ts`), with the settings and presets (`settings.spec.ts`); a refused join undone by the service in `service.spec.ts`; and people in a room on the real service through the whole pipeline in `pnpm voice:check` (`room.check.ts`, [above](#the-browser-audio-pipeline-as-built-p15)).
+- **What the server could keep** (P1.6): a keyless listener at the SFU that keeps every frame and hears nothing, and the Room Secret absent from everything a page sends, receives or prints and from the service's log (`tap.check.ts`, `psk.check.ts`, [below](#verification-and-measurements-p16)).
+- **Recovery** (P1.6): a media worker killed, a network that goes and comes back as another, a join and a leave over a lossy network, a network that carries no audio, and a full service (`recovery.check.ts`, through the UDP relay in `relay.ts`).
+- **Measurements** (P1.6): `pnpm voice:measure delay` and `loss`, `scripts/voice-measure-linux.sh` (loss under `tc netem`, and `denoise`), and `pnpm voice:load` ([below](#verification-and-measurements-p16); CONTRIBUTING.md has the commands). They are run by hand on a quiet machine, not in CI.
 - **By hand:** the check page runs in any browser (`/?run`, plus a button for a call through the microphone and one with a tone) and posts what it finds to the server that serves it.
 
 ## Sources

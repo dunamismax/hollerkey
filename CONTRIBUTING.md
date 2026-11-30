@@ -70,6 +70,21 @@ HOLLERKEY_SECRET_FILE=../artifacts/secret VOICE_ORIGINS=http://127.0.0.1:8000 \
 
 It listens on `127.0.0.1:4325` (`HOST`, `PORT`). `VOICE_MEDIA_PORT=0` lets each worker pick free media ports; with a number, worker n takes that port plus n, UDP and TCP. The header of `web/voice/server.ts` lists every setting, and [docs/voice.md](docs/voice.md#the-voice-service-as-built-p14) the design. Firefox needs a LAN address in `VOICE_LISTEN_IPS` as well as loopback (AGENTS.md section 9).
 
+### Voice checks and measurements
+
+`pnpm voice:check` (from `web/`) builds the check pages in `web/voice/check/` as the client is built, serves them under the site's CSP on 4591, starts a voice service from the source on 4592, and runs every `*.check.ts` in Chromium, Firefox and WebKit, one test at a time. Some checks start services of their own: the restart and worker checks on 4593, the keyless listener's test build on 4594 (it says what it kept on 4595), the relayed service on 4596 with its media on 4597, and the PSK check's on 4598. RiverMind Poker's checks use 4391 and up, so both can run on one Mac, though not at once ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)). [docs/voice.md](docs/voice.md#verification-and-measurements-p16) has what each one found.
+
+| Command (from `web/`) | What it does |
+| --- | --- |
+| `pnpm voice:check` | SFrame's vectors and a call through the worker (`sframe.check.ts`); people in rooms through the whole pipeline (`room.check.ts`); a keyless listener at the SFU that hears nothing (`tap.check.ts`); a dead media worker, a changed network, a lossy one, one that passes no audio, and a full service (`recovery.check.ts`); RNNoise under the CSP (`denoise.check.ts`); and the Room Secret absent from every request, frame and log (`psk.check.ts`). CI runs it. |
+| `scripts/voice-check-linux.sh` | The same in Playwright's Linux browsers in Docker, as CI runs them; arguments go to `playwright test`. It copies the working tree into Playwright's image for the pinned version. |
+| `pnpm voice:measure delay` | Mouth-to-ear delay with a marked tone, for pairs in each engine, across engines and nine in a room, raw and as the site sends and plays. Prints `[delay]` lines; `MEASURE_SECONDS` sets each window (40). |
+| `pnpm voice:measure loss` | Speech through a network that loses and delays packets (the relay, `relay.ts`), in each engine. Prints `[loss]` lines and writes what the listener heard to `artifacts/voice-loss/`. On macOS the speech is the system's voice (`say`); elsewhere `MEASURE_SPEECH` names a WAVE file. |
+| `scripts/voice-measure-linux.sh` | The loss measure in Linux browsers in Docker, the network impaired by `tc netem` (`IMPAIR=netem`). With `denoise`, RNNoise against the browser's own noise suppression through Chromium's file-fed microphone (`denoise.measure.ts`). |
+| `pnpm voice:load` | Fills one mediasoup worker with synthetic rooms and prints its share of a core, its memory and what it sent: `--rooms 1,2,4,8 --people 4,16,50 --talking 16,2 --seconds 15`, and `--worker-bin` for a worker elsewhere. Run it on the machine being sized. |
+
+`pnpm voice:measure` is not in CI and asserts almost nothing: run it on a quiet machine and record its figures with the machine and its load. `VOICE_DEBUG=1` prints the pages' consoles and the services' output.
+
 For work on the pages alone, `pnpm dev` serves them with hot reload and forwards `/api` and `/ws` to a built server on port 8000 (`HOLLERKEY_BACKEND`) and `/voice` to a voice service on 4325 (`HOLLERKEY_VOICE_BACKEND`).
 
 ### The content security policy
@@ -163,7 +178,7 @@ Each run migrates one template database and clones a database from it for each V
 | `changes` | always | `scripts/ci-changes.sh` reads the diff from the commit `main` was at before the push (a pull request's base) and decides the rest. With no usable base (a new branch, a force push) everything runs. |
 | `quick` | anything but text or the app changed | `pnpm install`, `shellcheck`, `scripts/ci-changes.test.sh`, `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`. The job a deploy relies on. |
 | `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `web/` changed | Beside `quick`: each installs its own browser, builds, and runs `pnpm e2e` at desktop and phone sizes with a `postgres:18` service. |
-| `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, `ios/mls/`, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1); `pnpm voice:mls` joins it at P1.2. |
+| `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, `ios/mls/`, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1 on; the tap, recovery, RNNoise and PSK checks from P1.6); `pnpm voice:mls` joins it with P5.1. |
 | `ios` (from P4.1) | the app, or what it talks to | `ios/test.sh`. |
 
 A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
