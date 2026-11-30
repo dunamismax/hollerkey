@@ -29,7 +29,8 @@
 		"visual:compare": "node scripts/visual-compare.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node scripts/db-migrate.ts",
-		"art": "node scripts/generate-art.js"
+		"art": "node scripts/generate-art.js",
+		"voice:check": "playwright test --config playwright.voice-check.config.ts"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",

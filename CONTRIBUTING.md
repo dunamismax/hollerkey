@@ -152,7 +152,8 @@ Each run migrates one template database and clones a database from it for each V
 | `changes` | always | `scripts/ci-changes.sh` reads the diff from the commit `main` was at before the push (a pull request's base) and decides the rest. With no usable base (a new branch, a force push) everything runs. |
 | `quick` | anything but text or the app changed | `pnpm install`, `shellcheck`, `scripts/ci-changes.test.sh`, `pnpm check`, `pnpm lint`, `pnpm test` with a `postgres:18` service, `pnpm build`. The job a deploy relies on. |
 | `e2e (chromium)`, `e2e (firefox)`, `e2e (webkit)` | `web/` changed | Beside `quick`: each installs its own browser, builds, and runs `pnpm e2e` at desktop and phone sizes with a `postgres:18` service. |
-| `voice` (from P1.6), `ios` (from P4.1) | the voice stack, or the app and what it talks to | `pnpm voice:check` and `pnpm voice:mls`; `ios/test.sh`. |
+| `voice` | the voice stack (`web/src/lib/voice/`, `web/voice/`, the voice service, `ios/mls/`, dependencies) | `pnpm voice:check` in Chromium, Firefox and WebKit (P1.1); `pnpm voice:mls` joins it at P1.2. |
+| `ios` (from P4.1) | the app, or what it talks to | `ios/test.sh`. |
 
 A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
 

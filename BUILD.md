@@ -120,13 +120,13 @@ Build on these; change one only with the owner’s explicit approval.
 
 - [ ] **P1.1 · SFrame (RFC 9605 `0x0004`) engine and worker** · Depends on: P0.1
   - [ ] Port `sframe.ts`, `sframe-transform.ts`, `sframe-client.ts`, `sframe.worker.ts`, and `scripts/sframe-vectors.ts` (`sframe-vectors.json`) from `rivermind-poker`.
-  - [ ] Upgrade KID layout to `LAYOUT = { epochBits: 4, senderBits: 8 }` (256 leaf indices, 16 epoch slots, 2-byte minimal big-endian KID, per `Q-5`) while preserving 100% RFC 9605 §4.3 minimal header checks, non-extractable single-usage WebCrypto keys, 128-counter anti-replay window, sender-leaf binding (`wrong-sender`), 250 ms key-wait queue, 2,000 ms epoch grace, and zero unencrypted fallback.
+  - [ ] Upgrade KID layout to `LAYOUT = { epochBits: 4, senderBits: 8 }` (256 leaf indices, 16 epoch slots, 2-byte minimal big-endian KID, per `Q-5`) while preserving 100% RFC 9605 §4.3 minimal header checks, non-extractable single-usage WebCrypto keys, 128-counter anti-replay window, sender-leaf binding (`wrong-sender`), 250 ms key-wait queue, retiring an epoch (the hook `EpochKeys` uses for its 2,000 ms grace, which lands with it in P1.2), and zero unencrypted fallback.
   - [ ] Verify all 289 RFC 9605 Appendix C.1 header vectors + C.3 `0x0004` frame vector in Node and in Chromium, Firefox, and WebKit workers. Start `docs/voice.md`.
 
 - [ ] **P1.2 · MLS (RFC 9420 `0x0001`) group manager, Delivery Service, and 4-word Safety Code** · Depends on: P1.1
   - [ ] Port `group.ts`, `delivery.ts`, `group-keys.ts`, `mls-vectors/` (pinned SHA-256 `source.json` loader), `voice-code.ts`, and `voice-words.json` (BIP-39 2,048-word list).
   - [ ] Generalize credentials from `<seat>:<player>` to `<member>:<publicRef>`, set external sender to `"hollerkey-voice"`, and set safety code salt to `"HollerKey room safety code 1"` (keeping 60 × 10,000 chained PBKDF2-SHA256 rounds so Firefox's WebCrypto queue never glitches live audio).
-  - [ ] Preserve strict member commit/proposal filtering, `EpochKeys` stranger-hold guard (`DEPARTURE_GRACE_MS = 3000 ms`, `0 ms` for uninvited leaves), `commitRank` backoff (`1000 ms`), and never calling `resync: true` on external joins.
+  - [ ] Preserve strict member commit/proposal filtering, `EpochKeys` stranger-hold guard (`DEPARTURE_GRACE_MS = 3000 ms`, `0 ms` for uninvited leaves), the 2,000 ms grace (`GRACE_MS`) for frames under the epoch before (moved here from P1.1, where `KeyStore.retire` is its hook), `commitRank` backoff (`1000 ms`), and never calling `resync: true` on external joins.
   - [ ] Verify all 395+ MLS working group test vectors pass under `ts-mls@1.6.4` + patch, plus Vitest tests for churn, races, stranger hold, and safety code stability.
 
 - [ ] **P1.3 · Zero-knowledge `#k=` Room Secret (RFC 9420 External PSK)** · Depends on: P1.2

@@ -6,8 +6,8 @@ permissions:
 # diff; `quick` is what a deploy relies on (deploy/ci-status.py names
 # `changes` and `quick`, and counts a job `changes` skipped as passed when the
 # code it would test passed earlier); the browsers run beside it, one job per
-# engine. P1.6 adds `voice` (pnpm voice:check, pnpm voice:mls) and P4.1 adds
-# `ios`, each gated on its own output below.
+# engine; `voice` runs the voice checks when the voice stack changed. P4.1
+# adds `ios`, gated on its own output below.
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -134,4 +134,37 @@ jobs:
           path: |
             web/playwright-report/
             web/test-results/
+          retention-days: 7
+
+  # The voice stack (P1.1 on): RFC 9605's vectors on each engine's own
+  # WebCrypto, and a WebRTC call whose frames are sealed and opened in the
+  # encoded-transform worker, built as the client is and under the site's CSP.
+  # Linux WebKit has no RTCRtpScriptTransform, so its call checks skip by name.
+  # P1.2 adds pnpm voice:mls (ts-mls against mls-rs) here.
+  voice:
+    needs: changes
+    if: needs.changes.outputs.voice == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm voice:check
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: voice-check
+          path: web/test-results-voice-check/
           retention-days: 7
