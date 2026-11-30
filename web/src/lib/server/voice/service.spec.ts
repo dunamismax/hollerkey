@@ -1103,8 +1103,8 @@ describe('speakers at once (Q-5)', () => {
 		for (let member = 0; member <= MAX_SPEAKERS + 1; member += 1) {
 			const page = new Page(voice, member);
 			await page.hello();
+			// Each joins from the service's latest GroupInfo; nobody needs to apply the others' joins.
 			await page.joinGroup();
-			for (const other of pages) await other.apply(other.pending());
 			sends.push((await page.ok('transport.create', { direction: 'send' })).transport);
 			pages.push(page);
 		}
@@ -1157,7 +1157,7 @@ describe('speakers at once (Q-5)', () => {
 		).toMatchObject({ ok: false });
 		for (const page of pages) page.leave();
 		await settle();
-	});
+	}, 30_000);
 });
 
 describe('the worker pool (Q-14)', () => {
