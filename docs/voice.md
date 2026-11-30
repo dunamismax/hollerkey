@@ -50,14 +50,14 @@ This is the design Discord adopted for its own end-to-end encrypted voice ([DAVE
 
 A frame that does not open is dropped before the decoder, which conceals it as it would a lost packet. Each is counted under its reason in the transform's tally.
 
-| Reason | What arrived |
-| --- | --- |
-| `malformed` | No SFrame header, a header written longer than it needs, or too few bytes for a tag |
-| `unknown-key` | A key id this page has no key for: an epoch it was never given, or a context |
-| `stale-epoch` | An epoch this page has retired |
+| Reason         | What arrived                                                                         |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `malformed`    | No SFrame header, a header written longer than it needs, or too few bytes for a tag  |
+| `unknown-key`  | A key id this page has no key for: an epoch it was never given, or a context         |
+| `stale-epoch`  | An epoch this page has retired                                                       |
 | `wrong-sender` | A frame sealed as someone other than the stream's person, or as this page's own leaf |
-| `tampered` | The key, the header, the frame or the tag is not what a member sealed |
-| `replayed` | A counter already opened under this key, or too far behind to tell |
+| `tampered`     | The key, the header, the frame or the tag is not what a member sealed                |
+| `replayed`     | A counter already opened under this key, or too far behind to tell                   |
 
 Frames with no bytes at all (Firefox's padding probes as a direct call starts) are dropped unread and counted as `empty`, apart from `malformed`. On the way out, a frame with no key to seal it under, or sent while the page is held, is dropped and counted `unsent`: no frame leaves a page as plain Opus. A listener handed plain Opus, from a sender with no worker at all, refuses every frame of it.
 
@@ -69,11 +69,11 @@ Alone in a worker, one frame at a time, 3,000 frames of 161 bytes (a 20 ms Opus 
 
 On this Mac (Apple M5, macOS 27.2, load average about 8 from other work), 2026-11-30:
 
-| Engine | Seal | Open | A full room, of one core |
-| --- | --- | --- | --- |
-| Chromium | 2.2 µs | 2.9 µs | 0.23% |
-| Firefox | 11.0 µs | 11.2 µs | 0.90% |
-| WebKit | 9.3 µs | 10.3 µs | 0.82% |
+| Engine   | Seal    | Open    | A full room, of one core |
+| -------- | ------- | ------- | ------------------------ |
+| Chromium | 2.2 µs  | 2.9 µs  | 0.23%                    |
+| Firefox  | 11.0 µs | 11.2 µs | 0.90%                    |
+| WebKit   | 9.3 µs  | 10.3 µs | 0.82%                    |
 
 Every frame is sealed or opened long before the next is due (20 ms). Phones are measured from the live site's own tallies at P6.3.
 
@@ -106,11 +106,24 @@ A room can be locked with a secret that people share outside HollerKey, so that 
 
 **What it stops.** The service, or anyone else with the GroupInfo, can make an external commit, but without the secret, or with a guess, every member refuses it, so it never holds an epoch's keys: a frame sealed by a member does not open under the key its own epoch would give it (`tampered`), and its safety code does not match. A guest who opens an invite without its `#k=` cannot join a locked room's voice at all.
 
-**What it does not stop yet.** The service cannot tell a commit with the right secret from one with a wrong one: it accepts the first commit of an epoch, and the members then refuse it. So a newcomer with a wrong or missing secret leaves the members at the epoch before while the service holds the next. Recovering from that, and telling the newcomer the secret does not match, belongs to the room's voice logic (`P1.5`); the service could already do the same harm on purpose, which only denies voice and reveals nothing.
+**A newcomer with the wrong secret** (P1.5). The service cannot tell a commit with the right secret from one with a wrong one: it accepts the first commit of an epoch, and the members then refuse it. Each member that cannot apply a commit made in its own epoch tells the service so (`group.refuse`), and once more than half of the members of that epoch have, the service goes back to it, dropping the newcomer's commit and any made on top of it; the newcomer's room ends with `4412`, and the page says the Room Secret does not match (`explainClose`). The members never left their epoch, so nobody else notices more than a moment's wait for the next join. Only newcomers' external commits can be undone, and only for 60 seconds. A member could refuse an honest newcomer falsely; it takes more than half of the room to keep one out, and the room's moderation (P2.4) removes whoever does it. The service could already deny voice on purpose; none of this reveals anything.
 
 **Where the secret goes.** Only `psk.ts` reads the fragment. The secret, the PSK and the passphrase never go into a commit, a GroupInfo or anything else sent to the service (`psk.spec.ts` searches every byte the service was given in a locked room for each of them). The pages that send nothing over HTTP or the sockets without the fragment are P2.2's invite pages and P3's room screen; `P1.6`'s `psk.check.ts` checks the wire through the real page.
 
 **Measured** (2026-11-30, this Mac, `pnpm voice:check`): each engine's WebCrypto makes the same PSK bytes as Node from a link secret of sixteen 7s and from the passphrase `Velvet harbor, quiet lantern`, and a call between two pages of a locked room is heard through a join with every frame opened, while a newcomer without the secret is refused.
+
+## The browser audio pipeline as built (P1.5)
+
+Ported from RiverMind Poker's table voice, with seats generalized to members. [`room.ts`](../web/src/lib/voice/room.ts) is a page's voice: `VoiceRoom` holds the person's choices (microphone, mutes, sending, deafened, bitrate) across `VoiceSession`s, one a connection, each with its own worker and keys.
+
+- **The microphone** ([`microphone.ts`](../web/src/lib/voice/microphone.ts)) is asked for only once the person chooses to talk, mono, with the device and the browser's echo cancellation, noise suppression and gain control as chosen. A refusal is explained in plain words and leaves the person listening.
+- **Its processing** ([`processing.ts`](../web/src/lib/voice/processing.ts)) runs on an AudioContext of its own at 48 kHz: RNNoise ([`denoise.ts`](../web/src/lib/voice/denoise.ts), WebAssembly in an AudioWorklet, one channel set explicitly so a stereo microphone is not halved, loaded only when asked for), then the noise gate. When that context stops (its clock still for 1.5 s while it says it runs), the raw microphone takes its place and the page says why.
+- **The noise gate (VAD)** ([`gate.worklet.js`](../web/src/lib/voice/gate.worklet.js), [`gate.ts`](../web/src/lib/voice/gate.ts)), off by default, for clean open-microphone calls. Each 128-sample block's level against a threshold from -30 dBFS (sensitivity 0) to -70 dBFS (sensitivity 1), -50 at the middle: it opens within a block, stays open 250 ms after the level last passed the threshold (and while it stays above half of it), and fades out over 80 ms. Closed, it passes silence, which DTX sends as almost nothing.
+- **Opus presets** ([`settings.ts`](../web/src/lib/voice/settings.ts)): Low-Bandwidth 24 kbps, Standard 64 kbps in a call and 48 kbps on a walkie-talkie channel, Studio 96 kbps; all mono, 20 ms frames, in-band FEC, DTX, and `zeroRtpOnPause`. The bitrate is the encoder's average and the sender's maximum, and changes during a call.
+- **Sending.** A producer is made paused at the service while the person is not sending (a walkie-talkie's key up, a mute), so it never holds one of the room's 16 speakers' places. A pause stops at the page and then at the service; a resume asks the service first and stays silent if refused (`too-many`).
+- **Playback** ([`playback.ts`](../web/src/lib/voice/playback.ts)): each voice through a gain (0 to 200%), a stereo panner (`panAt` spreads voices from -0.7 to 0.7; spatial playback off puts them all in the middle) and an analyser whose level lights the speaking ring after decryption. Chromium cancels echo only on what a peer connection plays, so there the mix goes through a pair of local peer connections (stereo Opus at 256 kbps in 10 ms frames, jitter buffer target 0) into an audio element, found by `navigator.userAgentData`; Firefox and Safari play the graph directly. The chosen speakers go to the element or the context (`setSinkId`). With no Web Audio, or a graph that stops rendering, each voice plays from its own element (up to 100%) and its ring is lit from WebRTC's statistics.
+- **Recovery.** A transport that loses its path starts ICE again under new credentials; one not back within 3 s (or not connected within 10 s at first) ends the session, and the room comes back with a new token and a new group, waiting 0.25 s to 8 s between tries for up to two minutes. Two sessions running whose audio never reached the media server end the room with `4504`. A browser back online restarts ICE at once.
+- **Measured** (2026-11-30, this Mac, `pnpm voice:check`'s `room.check.ts` on the real voice service, in Chromium, Firefox and WebKit): two and three people hear each other keyed from their group through joins and leaves; a newcomer with a wrong secret and one with none are each closed with `4412` within a few seconds while the two members stay at their epoch and safety code, and someone with the secret then joins; mutes stop audio at the service; a walkie-talkie producer made paused sends nothing until keyed; Playback runs through the loopback in Chromium and directly in Firefox and WebKit, lights both rings, and takes volumes of 0 and 200% and places of ±0.7, and with no Web Audio plays from elements with rings from statistics; the gate at sensitivity 0 keeps a -43 dBFS tone out and lets it through at 1, at the low preset's 24 kbps; RNNoise and the gate load under the site's CSP and carry a voice (Chromium and Firefox; Playwright's WebKit stops rendering Web Audio once it captures); and after the service restarts everyone is back in a new group in under a second, mutes kept.
 
 ## The working group's test vectors (P1.2)
 
@@ -143,6 +156,7 @@ ts-mls has not had a formal audit, so the pinned package, as pnpm installs it wi
 - **Room Secret:** link and passphrase parsing and derivation, a locked room's joins and leaves, intruders without the secret or with a guess, and a search of everything sent to the service, in Vitest (`psk.spec.ts`); the same PSK bytes and a locked call in each engine in `pnpm voice:check`.
 - **The voice service:** `service.spec.ts` drives the service with real mediasoup workers and real MLS members over signalling v1: tokens refused for each reason, one socket a member and 50 a room, the group made, joined, left and raced, reloads, audio carried and the audio-level extension refused, member lists, blocks and silences, sixteen speakers, rate limits, capacity caps, a new public address, a worker killed (alone and in a pool of two, where only its rooms end), the room server's `Voice` and the service together, and a log that names nobody. `members.spec.ts`, `tokens.spec.ts` and `api/voice.spec.ts` cover the lists, the tokens and their delivery with its retries.
 - **MLS:** the working group's vectors ([above](#the-working-groups-test-vectors-p12)), then joins, leaves, removals, simultaneous commits, reloads, the stranger hold and the safety code in Vitest with the service's delivery rules (`group.spec.ts`, `group-keys.spec.ts`, `mls-design.spec.ts`), and a join and a leave during a real call in `pnpm voice:check`.
+- **The audio pipeline:** the gate's processor run under Node as a worklet, the speaking ring, spatial places, the loopback's SDP, the microphone's constraints and refusals, and what a room tells a person when it ends, in Vitest (`audio.spec.ts`), with the settings and presets (`settings.spec.ts`); a refused join undone by the service in `service.spec.ts`; and people in a room on the real service through the whole pipeline in `pnpm voice:check` (`room.check.ts`, [above](#the-browser-audio-pipeline-as-built-p15)).
 - **By hand:** the check page runs in any browser (`/?run`, plus a button for a call through the microphone and one with a tone) and posts what it finds to the server that serves it.
 
 ## Sources

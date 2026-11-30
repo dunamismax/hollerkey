@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publicRef } from '../api/auth.ts';
 import { Voice } from '../api/voice.ts';
-import { Member, type Identity } from '../../voice/group.ts';
+import { Member, commitEpoch, type Identity } from '../../voice/group.ts';
+import { pskFromLink, type RoomPsk } from '../../voice/psk.ts';
 import {
 	CLOSE,
 	MAX_MESSAGE_BYTES,
@@ -79,6 +80,8 @@ class Page {
 	member: Member | null = null;
 	welcome: Requests['hello']['response'] | null = null;
 	identity: Identity;
+	// The Room Secret's PSK this client holds (psk.ts), or none.
+	psk: RoomPsk | null = null;
 	#nextId = 1;
 	#waiting = new Map<number, (answer: Answer) => void>();
 	#notices: Notice[] = [];
@@ -159,7 +162,12 @@ class Page {
 		let groupInfo = this.welcome!.groupInfo;
 		for (let tries = 0; tries < 5; tries += 1) {
 			if (groupInfo === null) {
-				const made = await Member.create(this.identity, fromBase64(this.welcome!.group)!, service);
+				const made = await Member.create(
+					this.identity,
+					fromBase64(this.welcome!.group)!,
+					service,
+					this.psk
+				);
 				const answer = await this.ask('group.create', { groupInfo: toBase64(made.groupInfo) });
 				if (answer.ok) {
 					this.member = made.member;
@@ -168,7 +176,7 @@ class Page {
 				groupInfo = answer.groupInfo ?? null;
 				continue;
 			}
-			const candidate = await Member.join(this.identity, fromBase64(groupInfo)!, service);
+			const candidate = await Member.join(this.identity, fromBase64(groupInfo)!, service, this.psk);
 			const answer = await this.ask('group.commit', {
 				commit: toBase64(candidate.commit),
 				groupInfo: toBase64(candidate.groupInfo)
@@ -188,6 +196,24 @@ class Page {
 		for (const notice of notices) {
 			if (notice.notice === 'mls') await this.member!.receive(fromBase64(notice.message)!);
 			else rest.push(notice);
+		}
+		return rest;
+	}
+
+	// Apply every MLS notice so far, as room.ts does: a commit made in this
+	// member's epoch that it cannot apply is refused to the service.
+	async applyRefusing(notices: Notice[]): Promise<Notice[]> {
+		const rest: Notice[] = [];
+		for (const notice of notices) {
+			if (notice.notice !== 'mls') {
+				rest.push(notice);
+				continue;
+			}
+			const bytes = fromBase64(notice.message)!;
+			const result = await this.member!.receive(bytes);
+			if (result.kind === 'rejected' && commitEpoch(bytes) === this.member!.epoch) {
+				await this.ok('group.refuse', { epoch: Number(this.member!.epoch + 1n) });
+			}
 		}
 		return rest;
 	}
@@ -551,6 +577,92 @@ describe('the group, over the wire', () => {
 		expect(await b.joinGroup()).toBe(0);
 		expect(b.member!.roster().map(({ identity }) => identity)).toEqual([who(1)]);
 		b.leave();
+	});
+});
+
+describe('a locked room (P1.5)', () => {
+	const room = 'Rm1x-2_lock1';
+	const secret = (fill: number) => pskFromLink(room, new Uint8Array(16).fill(fill));
+
+	it('goes back an epoch when its members refuse a newcomer with the wrong Room Secret', async () => {
+		const voice = service();
+		const [a, b, wrong, none, c] = [0, 1, 2, 3, 4].map((member) => new Page(voice, member));
+		for (const page of [a, b, c]) page.psk = await secret(7);
+		wrong.psk = await secret(8);
+		await a.hello(a.token(room), room);
+		await a.joinGroup();
+		await b.hello(b.token(room), room);
+		await b.joinGroup();
+		await a.applyRefusing(await a.notices());
+		await agree([a, b]);
+		for (const stranger of [wrong, none]) {
+			await stranger.hello(stranger.token(room), room);
+			// The service cannot tell: it accepts the join at epoch 2.
+			expect(await stranger.joinGroup()).toBe(2);
+			// a refuses it first: one of two is not enough.
+			await a.applyRefusing(await a.notices());
+			await settle();
+			expect(stranger.closed).toBeNull();
+			// b refuses it too: the room goes back to epoch 1, and the newcomer is told.
+			await b.applyRefusing(await b.notices());
+			await settle();
+			expect(stranger.closed?.code).toBe(CLOSE.mismatch);
+			for (const page of [a, b]) {
+				expect(await page.applyRefusing(await page.notices())).toEqual([
+					{ notice: 'left', peer: stranger.welcome!.peer }
+				]);
+				expect(page.member!.epoch).toBe(1n);
+				expect(page.member!.pendingRemovals()).toEqual([]);
+			}
+		}
+		// Someone with the room's secret joins from epoch 1, and everyone agrees.
+		await c.hello(c.token(room), room);
+		expect(c.welcome!.groupInfo).not.toBeNull();
+		expect(await c.joinGroup()).toBe(2);
+		for (const page of [a, b]) await page.applyRefusing(await page.notices());
+		await agree([a, b, c]);
+		expect(a.member!.epoch).toBe(2n);
+		for (const page of [a, b, c]) page.leave();
+	});
+
+	it('drops whoever joined on top of the refused epoch, and has them back', async () => {
+		const voice = service();
+		const [a, wrong, late] = [0, 1, 2].map((member) => new Page(voice, member));
+		a.psk = await secret(7);
+		wrong.psk = await secret(8);
+		late.psk = await secret(8);
+		await a.hello(a.token(room), room);
+		await a.joinGroup();
+		await wrong.hello(wrong.token(room), room);
+		expect(await wrong.joinGroup()).toBe(1);
+		// Someone holding the newcomer's secret joins at epoch 2, on top of it.
+		await late.hello(late.token(room), room);
+		expect(await late.joinGroup()).toBe(2);
+		await wrong.apply(await wrong.notices());
+		// A refusal from the newcomer itself, or from one member of two (a and
+		// the newcomer it refused, for late's join), changes nothing.
+		expect(await a.ask('group.refuse', { epoch: 2 })).toMatchObject({ ok: true });
+		expect(await wrong.ask('group.refuse', { epoch: 1 })).toMatchObject({ ok: true });
+		expect(await a.ask('group.refuse', { epoch: 0 })).toMatchObject({
+			ok: false,
+			error: 'bad-request'
+		});
+		await settle();
+		expect(wrong.closed).toBeNull();
+		// a, alone in epoch 0, refuses the join: back to epoch 0.
+		await a.applyRefusing(await a.notices());
+		await settle();
+		expect(wrong.closed?.code).toBe(CLOSE.mismatch);
+		expect(late.closed?.code).toBe(CLOSE.restarting);
+		expect(a.member!.epoch).toBe(0n);
+		const back = new Page(voice, 3);
+		back.psk = await secret(7);
+		await back.hello(back.token(room), room);
+		expect(await back.joinGroup()).toBe(1);
+		await a.apply(await a.notices());
+		await agree([a, back]);
+		a.leave();
+		back.leave();
 	});
 });
 

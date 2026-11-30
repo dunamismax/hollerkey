@@ -20,6 +20,14 @@
 // keyed with a group secret. It checks what is public, and a member who lies
 // to it in a GroupInfo can break the room for newcomers but learn nothing;
 // the room then starts a new group.
+//
+// Nor can it check a Room Secret (psk.ts), which it never holds. A newcomer
+// with a wrong or missing one makes an external commit the service accepts
+// and every member refuses, so the members would stay an epoch behind it.
+// The service keeps what the group was before each recent newcomer's commit,
+// and when the members refuse one (`group.refuse`, service.ts) it goes back
+// to the epoch before it (`rollBack`), dropping that commit and every one
+// made after it.
 import { proposeExternal } from 'ts-mls/externalProposal.js';
 import type { CiphersuiteImpl } from 'ts-mls/crypto/ciphersuite.js';
 import {
@@ -71,6 +79,14 @@ export type Outcome =
 
 type Held = { bytes: Uint8Array; info: GroupInfo; roster: Leaf[] };
 
+// What the group was before a newcomer's commit, kept so the room can go back
+// to it if its members refuse that commit.
+export type Join = { epoch: bigint; joined: Leaf; before: Held; leaving: number[]; at: number };
+
+// How many newcomers' commits, and for how long, the service can still undo.
+export const JOINS_KEPT = 16;
+export const JOIN_KEPT_MS = 60_000;
+
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
 	a.length === b.length && a.every((byte, at) => byte === b[at]);
 
@@ -80,22 +96,28 @@ export class Delivery {
 	#held: Held | null = null;
 	// Leaves the service wants gone that no commit has removed yet.
 	#leaving = new Set<number>();
+	// The latest newcomers' commits, by the epoch each started, oldest first.
+	#joins: Join[] = [];
+	#now: () => number;
 	readonly groupId: Uint8Array;
 
 	private constructor(
 		impl: CiphersuiteImpl,
 		signer: { publicKey: Uint8Array; signKey: Uint8Array },
-		groupId: Uint8Array
+		groupId: Uint8Array,
+		now: () => number
 	) {
 		this.#impl = impl;
 		this.#signer = signer;
 		this.groupId = groupId;
+		this.#now = now;
 	}
 
-	// A room's delivery service, with a signature key made for it now.
-	static async create(groupId: Uint8Array): Promise<Delivery> {
+	// A room's delivery service, with a signature key made for it now. `now` is
+	// in milliseconds.
+	static async create(groupId: Uint8Array, now: () => number = Date.now): Promise<Delivery> {
 		const impl = await suite();
-		return new Delivery(impl, await impl.signature.keygen(), groupId);
+		return new Delivery(impl, await impl.signature.keygen(), groupId, now);
 	}
 
 	// What a client needs before it creates or joins the group.
@@ -128,6 +150,7 @@ export class Delivery {
 	close(): void {
 		this.#held = null;
 		this.#leaving.clear();
+		this.#joins = [];
 	}
 
 	// A GroupInfo for the epoch expected, signed by a member in its own tree,
@@ -226,6 +249,17 @@ export class Delivery {
 		}
 		if (!allowed) return { accepted: false, refusal: 'not-allowed' };
 
+		if (added.length === 1) {
+			const at = this.#now();
+			this.#joins = this.#joins.filter((one) => at - one.at < JOIN_KEPT_MS).slice(1 - JOINS_KEPT);
+			this.#joins.push({
+				epoch: epoch + 1n,
+				joined: added[0],
+				before: now,
+				leaving: [...this.#leaving],
+				at
+			});
+		}
 		this.#held = next;
 		for (const leaf of removed) this.#leaving.delete(leaf);
 		// A leaf that was to go may have gone already; what is left is asked for again.
@@ -265,6 +299,26 @@ export class Delivery {
 		}
 		this.#leaving.add(leaf);
 		return this.#propose(held, leaf);
+	}
+
+	// The newcomer's commit that started `epoch`, if the service can still undo it.
+	joinAt(epoch: bigint): Join | null {
+		const at = this.#now();
+		return this.#joins.find((one) => one.epoch === epoch && at - one.at < JOIN_KEPT_MS) ?? null;
+	}
+
+	// Go back to the epoch before the newcomer's commit that started `epoch`:
+	// the members refused it. That commit and every one after it are dropped,
+	// and the removals wanted then are wanted again (the members still hold
+	// those proposals). Returns the leaves of the group as it was, or null when
+	// that commit can no longer be undone.
+	rollBack(epoch: bigint): Leaf[] | null {
+		const join = this.joinAt(epoch);
+		if (!join || !this.#held) return null;
+		this.#held = join.before;
+		this.#leaving = new Set(join.leaving);
+		this.#joins = this.#joins.filter((one) => one.epoch < epoch);
+		return join.before.roster;
 	}
 
 	// The leaves waiting to be removed.

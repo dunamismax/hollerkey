@@ -48,3 +48,9 @@ export const canCapture = (engine: string): boolean =>
 // Whether an engine can run a worker on encoded frames on this machine.
 export const canTransform = (engine: string): boolean =>
 	engine !== 'webkit' || process.platform !== 'linux';
+
+// Whether an engine renders Web Audio on this machine: Firefox on a machine
+// with no sound device (a Linux CI runner, or the Linux checks in Docker)
+// never starts an AudioContext.
+export const canRenderAudio = (engine: string): boolean =>
+	engine !== 'firefox' || process.platform !== 'linux';

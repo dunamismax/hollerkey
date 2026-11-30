@@ -131,6 +131,8 @@ class Room {
 	readonly delivery: Delivery;
 	peers = new Map<string, Peer>();
 	most = 0;
+	// The members who refused each recent newcomer's commit, by the epoch it started.
+	refusals = new Map<bigint, Set<number>>();
 	#queue: Promise<void> = Promise.resolve();
 
 	constructor(
@@ -420,7 +422,7 @@ export class VoiceService {
 				const placed = await this.#media.createRouter();
 				let delivery: Delivery;
 				try {
-					delivery = await Delivery.create(randomBytes(16));
+					delivery = await Delivery.create(randomBytes(16), () => this.#now() * 1000);
 				} catch (error) {
 					placed.router.close();
 					throw error;
@@ -600,6 +602,14 @@ export class VoiceService {
 				const outcome = await room.delivery.submit(commit, groupInfo, peer.identity, peer.leaf);
 				if (!outcome.accepted) fail(outcome.refusal, room.groupInfo());
 				await this.#accepted(room, peer, commit, outcome as Accepted, reply);
+				return;
+			}
+			case 'group.refuse': {
+				const epoch = message.epoch;
+				if (!Number.isSafeInteger(epoch) || epoch < 1) fail('bad-request');
+				if (peer.leaf === null) fail('not-allowed');
+				reply({});
+				await this.#refused(room, peer, BigInt(epoch));
 				return;
 			}
 			case 'transport.create': {
@@ -787,6 +797,51 @@ export class VoiceService {
 					await this.#depart(room, one);
 				}
 			}
+		}
+	}
+
+	// A member refused the newcomer's commit that started `epoch`. Only the
+	// members of the epoch before it count, the newcomer and anyone who joined
+	// after left out. Once more than half of those still here refuse it, the
+	// group goes back to that epoch: the members never left it, and nobody who
+	// shares their Room Secret would have made that commit. The newcomer is told
+	// their secret does not match; anyone who joined on top of it comes back.
+	async #refused(room: Room, peer: Peer, epoch: bigint): Promise<void> {
+		const join = room.delivery.joinAt(epoch);
+		if (!join || peer.leaf === join.joined.leaf) return;
+		const before = new Set(join.before.roster.map(({ leaf }) => leaf));
+		if (!before.has(peer.leaf!)) return;
+		for (const key of room.refusals.keys()) {
+			if (!room.delivery.joinAt(key)) room.refusals.delete(key);
+		}
+		const votes = room.refusals.get(epoch) ?? new Set<number>();
+		room.refusals.set(epoch, votes.add(peer.leaf!));
+		const voters = [...room.peers.values()].filter(
+			(one) => one.leaf !== null && before.has(one.leaf) && one.leaf !== join.joined.leaf
+		);
+		const refusing = voters.filter((one) => votes.has(one.leaf!)).length;
+		if (refusing * 2 <= voters.length) return;
+		const roster = room.delivery.rollBack(epoch);
+		if (!roster) return;
+		for (const key of room.refusals.keys()) if (key >= epoch) room.refusals.delete(key);
+		this.#log(`room ${room.number}: a join was refused by its members; back to the epoch before`);
+		const kept = new Set(roster.map(({ leaf }) => leaf));
+		for (const one of [...room.peers.values()]) {
+			if (one.leaf === null || kept.has(one.leaf)) continue;
+			const refused = one.leaf === join.joined.leaf;
+			one.leaf = null;
+			if (refused) one.transport.close(CLOSE.mismatch, 'the Room Secret does not match');
+			else one.transport.close(CLOSE.restarting, 'the group went back an epoch');
+			await this.#depart(room, one);
+		}
+		// Whoever held a leaf of the epoch gone back to and is no longer here is
+		// to be removed again: their removal may have been carried out by a
+		// commit now dropped.
+		const held = new Set([...room.peers.values()].map((one) => one.leaf));
+		for (const { leaf } of roster) {
+			if (held.has(leaf)) continue;
+			const proposal = await room.delivery.remove(leaf);
+			if (proposal) room.tellAll({ notice: 'mls', message: toBase64(proposal) });
 		}
 	}
 

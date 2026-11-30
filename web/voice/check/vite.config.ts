@@ -7,15 +7,22 @@ import { defineConfig, type Plugin } from 'vite';
 // Ports 4591 and up: RiverMind Poker's checks use 4391 and up on the same Mac.
 export const PORT = 4591;
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
+// The voice service the room page talks to (playwright.voice-check.config.ts
+// starts it), and one the room checks start and restart themselves (P1.5).
+export const VOICE_PORT = 4592;
+export const VOICE_URL = `ws://127.0.0.1:${VOICE_PORT}/voice`;
+export const RESTART_PORT = 4593;
+// The site secret they run with, from which the checks sign their voice tokens.
+export const VOICE_SECRET = 'the HollerKey voice checks’ own secret';
 
-// The site's policy (vite.config.ts and src/hooks.server.ts). P1.4 adds the
-// voice service's origin to connect-src.
+// The site's policy (vite.config.ts and src/hooks.server.ts), with the check
+// voice services' origins in connect-src as the site has its own host's.
 const csp = [
 	"default-src 'self'",
 	"img-src 'self' data:",
 	"style-src 'self'",
 	"script-src 'self' 'wasm-unsafe-eval'",
-	"connect-src 'self'",
+	`connect-src 'self' ws://127.0.0.1:${VOICE_PORT} ws://127.0.0.1:${RESTART_PORT}`,
 	"object-src 'none'",
 	"frame-ancestors 'none'",
 	"base-uri 'self'",
@@ -63,7 +70,10 @@ export default defineConfig({
 		outDir: path.resolve(import.meta.dirname, '../../node_modules/.cache/voice-check'),
 		emptyOutDir: true,
 		rollupOptions: {
-			input: { index: path.resolve(import.meta.dirname, 'index.html') }
+			input: {
+				index: path.resolve(import.meta.dirname, 'index.html'),
+				room: path.resolve(import.meta.dirname, 'room.html')
+			}
 		},
 		minify: false,
 		// A worklet module is a file of its own: the CSP blocks a `data:` one.

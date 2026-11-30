@@ -15,6 +15,9 @@
 //   2. group.create     the first person makes the group (docs/voice.md)
 //      group.commit     everyone after joins by external commit, and members
 //                       commit the removals the service proposes
+//      group.refuse     a member could not apply a newcomer's commit made in
+//                       its epoch (a Room Secret that does not match), and the
+//                       service may go back to that epoch
 //   3. transport.*      a send and a receive WebRTC transport, and a new start
 //                       for one's ICE when its path was lost
 //      produce          the client's one audio track, once it is in the group
@@ -113,6 +116,15 @@ export type Requests = {
 		// `leaf` is the newcomer's own leaf after an external commit, else null.
 		response: { epoch: number; leaf: number | null };
 	};
+	// This member refused the newcomer's commit that started `epoch`, made in
+	// the epoch it holds: its Room Secret, or lack of one, is not the room's
+	// (psk.ts). When more than half of the members it was made over refuse it,
+	// the service goes back to the epoch before, and the newcomer's socket
+	// closes with CLOSE.mismatch. Answered whatever the service makes of it.
+	'group.refuse': {
+		request: { epoch: number };
+		response: Record<string, never>;
+	};
 	'transport.create': {
 		request: { direction: 'send' | 'recv' };
 		response: TransportInfo;
@@ -151,6 +163,7 @@ export const REQUEST_TYPES: readonly RequestType[] = [
 	'hello',
 	'group.create',
 	'group.commit',
+	'group.refuse',
 	'transport.create',
 	'transport.connect',
 	'transport.restart',
@@ -236,6 +249,9 @@ export const CLOSE = {
 	replaced: 4409,
 	// The group removed this client's leaf.
 	removed: 4410,
+	// The room's members refused this client's join: its Room Secret, or its
+	// lack of one, does not match theirs. It comes back only with another.
+	mismatch: 4412,
 	// Too many messages, or hellos from one guest.
 	rate: 4429,
 	// The service is full: the hello was refused for that alone.

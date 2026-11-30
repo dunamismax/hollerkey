@@ -174,6 +174,19 @@ export function decodePublicMessage(bytes: Uint8Array): PublicMessage {
 	return message.publicMessage;
 }
 
+// The epoch a commit was made in, or null for anything that is not a commit.
+// A member that refuses a commit made in its own epoch is one the room cannot
+// follow there, such as a newcomer's with the wrong Room Secret, and says so
+// to the service (`group.refuse`, room.ts).
+export function commitEpoch(bytes: Uint8Array): bigint | null {
+	try {
+		const { content } = decodePublicMessage(bytes);
+		return content.contentType === 'commit' ? content.epoch : null;
+	} catch {
+		return null;
+	}
+}
+
 export function decodeGroupInfo(bytes: Uint8Array): GroupInfo {
 	const message = decodeMessage(bytes);
 	if (message.wireformat !== 'mls_group_info') throw new Error('not an MLS GroupInfo');
