@@ -86,6 +86,25 @@ export default defineConfig({
 					include: ['src/**/*.{test,spec}.{js,ts}', 'server/**/*.{test,spec}.ts'],
 					exclude: ['src/**/*.db.spec.ts']
 				}
+			},
+			{
+				// Tests against HOLLERKEY_TEST_DATABASE_URL (src/lib/server/db/testing.ts).
+				// Each file resets its database, so each worker has a database of its own,
+				// cloned from one migrated template per run. A few workers: a file's
+				// pools hold several connections each, and PostgreSQL allows 100.
+				extends: './vite.config.ts',
+				test: {
+					name: 'db',
+					environment: 'node',
+					include: ['src/**/*.db.spec.ts'],
+					globalSetup: ['src/lib/server/db/vitest-global.ts'],
+					setupFiles: ['src/lib/server/db/vitest-worker.ts'],
+					maxWorkers: 4,
+					// After the unit files.
+					sequence: { groupOrder: 1 },
+					// Real databases made and dropped: a few seconds each on a busy machine.
+					testTimeout: 30_000
+				}
 			}
 		]
 	}

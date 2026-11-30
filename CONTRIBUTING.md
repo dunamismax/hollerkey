@@ -5,7 +5,7 @@ How to set up, test and change this repository. [AGENTS.md](AGENTS.md) holds the
 ## Requirements
 
 - **Node `26.13.1`** (`web/.node-version`) and **pnpm `12.18.0`** (`packageManager` in `web/package.json`). Both are enforced: `engineStrict` refuses another Node, and pnpm refuses another pnpm. A version manager that reads `.node-version` (mise, fnm) picks Node up by itself.
-- **PostgreSQL 18** for the database tests, from P0.2. CI uses the `postgres:18` image.
+- **PostgreSQL 18** for the database tests ([PostgreSQL](#postgresql) below). CI uses the `postgres:18` image.
 - **Playwright's browsers**, once: `pnpm exec playwright install chromium firefox webkit` from `web/`.
 
 Every dependency is pinned to an exact version (`saveExact`). Install only from the lockfile:
@@ -25,7 +25,7 @@ Run every command from `web/`.
 pnpm check       # svelte-check, strict TypeScript, warnings fail
 pnpm lint        # Prettier and ESLint
 pnpm format      # write Prettier's formatting
-pnpm test        # Vitest
+pnpm test        # Vitest; with HOLLERKEY_TEST_DATABASE_URL set, the database tests too
 pnpm build       # the production build, then the inline-code check
 pnpm e2e         # Playwright against the built server, in three engines, desktop and phone
 ```
@@ -57,7 +57,41 @@ While working on a step, run what the change touches, in Chromium:
 pnpm e2e --project chromium --project chromium-phone e2e/site.e2e.ts
 ```
 
-Before the last push of a session, run the whole local gate: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone`. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
+Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone`. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
+
+## PostgreSQL
+
+Persistent channels, their invites, guests and safety records live in PostgreSQL 18, through Drizzle ORM on node-postgres. An ephemeral room, the default, writes no row at all (D-6). With Homebrew, install and start a server, then create a development database and a disposable test database:
+
+```sh
+brew install postgresql@18 && brew services start postgresql@18
+createdb hollerkey
+createdb hollerkey_test
+(cd web && DATABASE_URL=postgresql://localhost/hollerkey pnpm db:migrate)
+```
+
+[`web/src/lib/server/db/schema.ts`](web/src/lib/server/db/schema.ts) declares every table, constraint and index, and [`web/drizzle/`](web/drizzle/) holds the SQL migrations. They are the only source of the schema.
+
+```sh
+pnpm db:generate --name <what_changed>    # write a migration from a change to schema.ts
+pnpm db:migrate                           # apply pending migrations to DATABASE_URL
+```
+
+- **After `pnpm db:generate`, strip `"public".` from the new file.** drizzle-kit writes it on foreign keys, and the tables must stay unqualified: on ubuntu-vm they live in the `app` schema through `search_path`. A test fails while a migration names a schema.
+- **Never edit a migration that has been applied anywhere.** Add a new one.
+- **Every migration must work with the release that is serving** (expand and contract): add tables, nullable or defaulted columns and indexes first, and drop or rename only in a later release.
+- `pnpm db:migrate` takes an advisory lock, so two deploys cannot migrate at once, and switches to `DB_OWNER_ROLE` with `SET ROLE` first when that is set, as the deploy does. `pnpm build` bundles the same program as `build/migrate.js`, which a release runs with plain Node beside its `drizzle/`.
+- Open every pool with `createPool` (`db/pool.ts`): it logs a lost connection by its error code alone and keeps the server alive through a database restart. Read stored times with `epochOf` (`db/time.ts`), which keeps PostgreSQL's microseconds.
+
+### Database tests
+
+Files named `*.db.spec.ts` run against `HOLLERKEY_TEST_DATABASE_URL`, whose database name must contain `test`:
+
+```sh
+HOLLERKEY_TEST_DATABASE_URL=postgresql://localhost/hollerkey_test pnpm test
+```
+
+Each run migrates one template database and clones a database from it for each Vitest worker (`<name>_r<pid>_w<n>`), so the files run in parallel and each may reset its own. The role must be allowed to create databases. The run drops its databases when it ends, with any left by a run whose process has gone. Without the variable these tests are skipped locally; in CI they fail instead.
 
 ## Continuous integration
 
