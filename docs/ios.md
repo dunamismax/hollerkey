@@ -1,6 +1,6 @@
 # The iPhone and iPad app
 
-HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and later, sharing every room and invite with people in browsers. Its foundation (`P4.1`) and its MLS member (`P5.1`) are built; its connection to a server (`P4.2`), its screens (`P4.3a`) and its native voice engine (`P5.2`, `P5.3`) follow, in [BUILD.md](../BUILD.md)'s order. Ported from RiverMind Poker's app, whose hard-won lessons are in [AGENTS.md](../AGENTS.md#the-native-iphone-and-ipad-app).
+HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and later, sharing every room and invite with people in browsers. Its foundation (`P4.1`), its MLS member (`P5.1`) and its frame encryption (`P5.2`) are built; its connection to a server (`P4.2`), its screens (`P4.3a`) and its native voice engine (`P5.3`) follow, in [BUILD.md](../BUILD.md)'s order. Ported from RiverMind Poker's app, whose hard-won lessons are in [AGENTS.md](../AGENTS.md#the-native-iphone-and-ipad-app).
 
 ## Layout
 
@@ -8,7 +8,7 @@ HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and l
 | --- | --- |
 | `ios/HollerKey.xcodeproj` | Two targets, `HollerKey` (the app, `com.hollerkey.app`) and `HollerKeyUITests`, with folder-synchronized groups: a file added to `ios/HollerKey/` or `ios/HollerKeyUITests/` is in its target with no edit to `project.pbxproj`. iOS 26.0, iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`), Swift 6 with the main actor as default isolation, warnings as errors, no development team (signing is `ios/release.sh`'s, `P5.6a`). |
 | `ios/HollerKey/` | The screens and the platform's wiring alone: `HollerKeyApp.swift`, `ConsoleView.swift`, and `Assets.xcassets` (generated). |
-| `ios/HollerKeyKit/` | Everything that is not a screen, as a Swift package (`swift-tools-version: 6.2`, iOS 26 and macOS 26, no third-party dependency), so `swift test` runs it on a Mac with no simulator: `Protocol/` (generated types and their envelopes), `Look/` (generated tokens and art, and the types that draw them), `Display/` (the words both clients say), `AppBuild.swift`. |
+| `ios/HollerKeyKit/` | Everything that is not a screen, as a Swift package (`swift-tools-version: 6.2`, iOS 26 and macOS 26, no third-party dependency), so `swift test` runs it on a Mac with no simulator: `Protocol/` (generated types and their envelopes), `Look/` (generated tokens and art, and the types that draw them), `Display/` (the words both clients say), `Voice/` (SFrame, its key store, streams and epochs: [docs/voice.md](voice.md#the-apps-frame-encryption-as-built-p52)), `AppBuild.swift`. |
 | `ios/HollerKeyKit/Fixtures/` | What the TypeScript writes for the kit's tests to match (`pnpm ios:fixtures`). |
 | `ios/HollerKeyUITests/` | XCUITest suites, and `UITestSupport.swift`'s waits. |
 | `ios/Config/` | `Info.plist` (release) and `Debug-Info.plist` (debug only: plain HTTP to this Mac and the `hollerkey-test://` scheme). |
@@ -23,7 +23,7 @@ Nothing the app shares with the site is written twice by hand. Three generators 
 | --- | --- | --- | --- |
 | `pnpm protocol:swift` | `Protocol/ProtocolV1.swift`, `Protocol/VoiceSignalling.swift` | `src/lib/protocol-v1.ts`, `src/lib/voice/signalling.ts` | `src/lib/protocol-swift.spec.ts` |
 | `pnpm art` | `Look/Tokens.swift`, `Look/ArtLibrary.swift`, `ios/HollerKey/Assets.xcassets` | `src/styles/theme.css`, `kit.css`, `contrast.ts`, `scripts/art/ui.js`, `icons.js` | `src/lib/art/art.spec.ts` |
-| `pnpm ios:fixtures` | `Fixtures/protocol.json`, `session.json`, `display.json`, `art.json`, `art@2x.png`, `art@3x.png` | a scripted session on the real room server, `src/lib/room/words.ts`, Chromium's drawing of every sprite | the same spec files, without `IOS_FIXTURES=write` |
+| `pnpm ios:fixtures` | `Fixtures/protocol.json`, `session.json`, `display.json`, `art.json`, `art@2x.png`, `art@3x.png`, `sframe.json` | a scripted session on the real room server, `src/lib/room/words.ts`, Chromium's drawing of every sprite, `src/lib/voice/sframe.ts` | the same spec files, without `IOS_FIXTURES=write` |
 
 **The protocol's rules** (`scripts/protocol-swift.ts`, RiverMind's generator ported). An interface becomes a struct with explicit coding, so a required `x: T | null` is written as null and an optional `x?: T` is left out when nil, as the server writes them. A union of string literals becomes an open type: a value this build does not know decodes as itself and `isKnown` says so. A union of messages tagged by `type` becomes an enum, and one the app reads (`ServerMessage`, `VoiceNotice`) has an `unknown` case that keeps the message whole, so a newer server never breaks an older build. A required literal (`type: 'hello'`, `protocol: 1`) is a constant, written and not stored. A number is an `Int` unless the generator lists it as fractional (`RoomState.expires_at`). mediasoup's types stay `JSONValue`. `VoiceSignalling+Messages.swift` and `ProtocolV1+App.swift` are written by hand: the envelopes whose shape depends on the request, and conveniences.
 
@@ -38,6 +38,7 @@ Nothing the app shares with the site is written twice by hand. Three generators 
 - `ProtocolFixtureTests`: every body and message of `protocol.json` decodes as its type and encodes back to the same JSON; every server message decodes as a known case of `ServerMessage` and every client message of `ClientMessage`, sixteen kinds in all; each socket of `session.json` opens with its hello and welcome and sees the room grow and shrink; an unknown message and an unknown mode are kept whole; `AppBuild` against the configuration.
 - `DisplayParityTests`: `RoomWords` says what `words.ts` says, and every console glyph is in the art library.
 - `ContrastTests`: every text colour on every surface (and the system's dark list and sheet rows) at 4.5:1, labels at 4.5:1, controls at 3:1, and Increase Contrast's raised colours at 7:1.
+- `SFrameTests`, `SFrameInteropTests`, `SFrameKeyStoreTests`, `SFrameEpochsTests`: RFC 9605's vectors, the page's frames and listener script (`sframe.json`), and the key store's and epochs' promises ([docs/voice.md](voice.md#the-apps-frame-encryption-as-built-p52)).
 - `ArtParityTests` (serialized, on the main actor): every sprite as `ArtView` draws it against Chromium's drawing of the site's SVG at @2x and @3x, within a mean channel difference of 4 and 3% of pixels far apart (the two renderers smooth edges differently), and each glyph drawn in place of the next fails those limits.
 
 ## Running the checks
