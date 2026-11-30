@@ -328,6 +328,59 @@ describe('/ws on the server', () => {
 	});
 });
 
+describe('a Walkie-Talkie channel’s floor on the server (P2.3)', () => {
+	it('frees the floor when its holder’s socket stops answering pings', async () => {
+		const { host } = await serving({ pingMs: 300 });
+		const holder = await sessionOf(host);
+		const listener = await sessionOf(host);
+		const made = (await (
+			await fetch(`http://${host}/api/rooms`, {
+				method: 'POST',
+				headers: { cookie: holder.cookie },
+				body: JSON.stringify({ mode: 'walkie_talkie' })
+			})
+		).json()) as p.CreateRoomResponse;
+		const room = made.room.id;
+
+		/** A socket in the room, which has said hello and joined. */
+		const inRoom = async (cookie: string, join: p.JoinMessage, autoPong: boolean) => {
+			const ws = new WebSocket(`ws://${host}/ws`, { headers: { cookie }, autoPong });
+			const messages = inbox(ws);
+			await opened(ws);
+			ws.send(JSON.stringify({ type: 'hello', protocol: 1 }));
+			expect(await messages.next()).toMatchObject({ type: 'welcome' });
+			ws.send(JSON.stringify(join));
+			expect(await messages.next()).toMatchObject({ type: 'room' });
+			return { ws, messages };
+		};
+		const silent = await inRoom(holder.cookie, { type: 'join', room, invite: null }, false);
+		const gone = closed(silent.ws);
+		const answering = await inRoom(
+			listener.cookie,
+			{ type: 'join', room: null, invite: made.invite.code },
+			true
+		);
+		silent.ws.send(JSON.stringify({ type: 'floor.claim', room }));
+		const heard: p.ServerMessage[] = [];
+		for (;;) {
+			const message = await answering.messages.next();
+			heard.push(message);
+			if (message.type === 'floor.state' && message.floor.holder === 0) break;
+		}
+		// The holder's socket misses a pong and is ended: the floor is free at once.
+		expect(await gone).toBe(1006);
+		for (;;) {
+			const message = await answering.messages.next();
+			if (message.type === 'room') {
+				expect(message.room.floor).toMatchObject({ holder: null });
+				expect(message.room.members.map((one) => one.ref)).toEqual([listener.guest.ref]);
+				break;
+			}
+		}
+		answering.ws.close();
+	});
+});
+
 describe('the files the server publishes', () => {
 	it('serves /voice-files.json when the release has one', async () => {
 		const list = JSON.stringify({ format: 1, voice: {}, page: {} });

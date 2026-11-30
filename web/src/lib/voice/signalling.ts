@@ -44,10 +44,22 @@ export const MAX_MESSAGE_BYTES = 32 * 1024;
 
 // The most people in one room's voice at once (Q-5), one socket each.
 export const MAX_PEOPLE = 50;
-// The most people a room carries sending audio at once (Q-5): a producer that
-// is not paused. Everyone else listens, with a paused producer or none, and
-// takes a turn when someone stops.
+// The most people a room carries sending audio at once (Q-5, Q-15): a
+// producer that is not paused. Everyone else listens, with a paused producer
+// or none, and takes a turn when someone stops. A room of more than
+// LARGE_ROOM people carries LARGE_ROOM_SPEAKERS, so that one media worker core
+// is never saturated (P1.6 measured about 600 forwarded streams a core): a
+// full room of fifty with sixteen talking forwards 784.
 export const MAX_SPEAKERS = 16;
+export const LARGE_ROOM = 25;
+export const LARGE_ROOM_SPEAKERS = 8;
+
+// How many people a room of `people` carries sending at once (Q-15). Someone
+// already sending when the room grows past LARGE_ROOM keeps sending; nobody
+// else starts until fewer than the cap are.
+export function speakerCap(people: number): number {
+	return people > LARGE_ROOM ? LARGE_ROOM_SPEAKERS : MAX_SPEAKERS;
+}
 
 // An MLS message or GroupInfo, as base64 (RFC 4648 section 4, with padding).
 export type Base64 = string;
@@ -192,7 +204,7 @@ export type VoiceError =
 	// Something the request names that this socket does not have.
 	| 'unknown'
 	// More of something than a person or a room may have: people, transports,
-	// producers, consumers, or speakers at once (MAX_SPEAKERS).
+	// producers, consumers, or speakers at once (speakerCap).
 	| 'too-many'
 	// Sending audio before joining the group, with the audio-level extension or
 	// while silenced, or hearing someone either of you blocked.

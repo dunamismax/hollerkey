@@ -11,6 +11,9 @@ import {
 	CLOSE,
 	MAX_MESSAGE_BYTES,
 	MAX_PEOPLE,
+	LARGE_ROOM,
+	LARGE_ROOM_SPEAKERS,
+	speakerCap,
 	MAX_SPEAKERS,
 	VOICE_PROTOCOL,
 	fromBase64,
@@ -1268,6 +1271,72 @@ describe('speakers at once (Q-5)', () => {
 			})
 		).toMatchObject({ ok: false });
 		for (const page of pages) page.leave();
+		await settle();
+	}, 30_000);
+});
+
+describe('speakers at once in a large room (Q-15)', () => {
+	it('caps sixteen up to twenty-five people and eight beyond, keeping whoever already sends', async () => {
+		expect([1, 2, LARGE_ROOM].map(speakerCap)).toEqual([MAX_SPEAKERS, MAX_SPEAKERS, MAX_SPEAKERS]);
+		expect([LARGE_ROOM + 1, MAX_PEOPLE].map(speakerCap)).toEqual([
+			LARGE_ROOM_SPEAKERS,
+			LARGE_ROOM_SPEAKERS
+		]);
+		const voice = service();
+		// Ten talkers, in the group with a send transport; the rest of the room only listens.
+		const talkers: Page[] = [];
+		const sends: string[] = [];
+		for (let member = 0; member < 10; member += 1) {
+			const page = new Page(voice, member);
+			await page.hello();
+			await page.joinGroup();
+			sends.push((await page.ok('transport.create', { direction: 'send' })).transport);
+			talkers.push(page);
+		}
+		// Nine talk while the room holds 25 people or fewer.
+		const listeners: Page[] = [];
+		for (let member = 10; member < LARGE_ROOM; member += 1) {
+			const page = new Page(voice, member);
+			expect((await page.hello()).ok).toBe(true);
+			listeners.push(page);
+		}
+		for (let at = 0; at < 9; at += 1) {
+			await talkers[at].ok('produce', {
+				transport: sends[at],
+				rtpParameters: OPUS(8000 + at) as never
+			});
+		}
+		await talkers[9].ok('produce', {
+			transport: sends[9],
+			rtpParameters: OPUS(8009) as never,
+			paused: true
+		});
+		// The twenty-sixth person: the cap is eight now. The nine sending keep sending,
+		// and nobody starts until fewer than eight do.
+		const crowd = new Page(voice, LARGE_ROOM);
+		expect((await crowd.hello()).ok).toBe(true);
+		listeners.push(crowd);
+		expect(await talkers[9].ask('producer.resume', {})).toMatchObject({
+			ok: false,
+			error: 'too-many'
+		});
+		await talkers[0].ok('producer.pause', {});
+		expect(await talkers[9].ask('producer.resume', {})).toMatchObject({
+			ok: false,
+			error: 'too-many'
+		});
+		await talkers[1].ok('producer.pause', {});
+		await talkers[9].ok('producer.resume', {});
+		expect(await talkers[0].ask('producer.resume', {})).toMatchObject({
+			ok: false,
+			error: 'too-many'
+		});
+		// The crowd thins to twenty-five: sixteen may send again.
+		crowd.leave();
+		await settle();
+		await talkers[0].ok('producer.resume', {});
+		await talkers[1].ok('producer.resume', {});
+		for (const page of [...talkers, ...listeners]) page.leave();
 		await settle();
 	}, 30_000);
 });

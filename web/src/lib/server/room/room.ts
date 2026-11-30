@@ -13,11 +13,17 @@
  * `admitted` holds the guests the room let in: its maker, and whoever joined
  * through an invite. They may join again by the room's id while it runs, as
  * after a reload; anyone else needs an invite.
+ *
+ * The room's **host** is its maker while they are in it, and otherwise
+ * whoever has been in it longest (Q-17): a channel never stalls without one.
+ * A Walkie-Talkie channel has a {@link Floor} (P2.3); a member who leaves
+ * lets go of it.
  */
 import type * as p from '../../protocol-v1.ts';
 import { MAX_PEOPLE } from '../../voice/signalling.ts';
 import { publicRef } from '../api/auth.ts';
 import { RADIO } from '../api/callsigns.ts';
+import { Floor } from './floor.ts';
 import type { RoomMode } from '../db/schema.ts';
 import type { Attached } from '../api/site.ts';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -53,6 +59,8 @@ export interface RoomSettings {
 	readonly direct: boolean;
 	/** When an unused Persistent Channel is removed (seconds since the epoch); null for an ephemeral room. */
 	expiresAt: number | null;
+	/** How a Walkie-Talkie channel shares the air (P2.3); kept for every room, used in that mode alone. */
+	floor: p.FloorPolicy;
 }
 
 /** A refused change: the room is as it was. */
@@ -86,10 +94,28 @@ export class Room {
 	version = 0;
 	/** Grows when the people in the room's voice change. */
 	peopleVersion = 0;
+	/** The guest who made the room while it runs; null for a channel loaded after a restart. */
+	maker: string | null = null;
+	readonly floor: Floor;
 	#nextMember = 0;
 
 	constructor(settings: RoomSettings) {
 		this.settings = settings;
+		this.floor = new Floor(settings.floor);
+	}
+
+	/** Whether the room's members share a floor: a Walkie-Talkie channel. */
+	get walkie(): boolean {
+		return this.settings.mode === 'walkie_talkie';
+	}
+
+	/** The host: the maker while they are here, else whoever has been here longest (Q-17). */
+	get host(): Member | null {
+		if (this.maker !== null) {
+			const maker = this.members.get(this.maker);
+			if (maker) return maker;
+		}
+		return this.members.values().next().value ?? null;
 	}
 
 	get id(): string {
@@ -137,6 +163,7 @@ export class Room {
 	leave(guestId: string): Set<Attached> {
 		const gone = this.members.get(guestId);
 		if (!gone) return new Set();
+		this.floor.release(guestId);
 		this.members.delete(guestId);
 		this.version += 1;
 		this.peopleVersion += 1;
@@ -150,6 +177,8 @@ export class Room {
 	drop(guestId: string, socket: Attached): boolean {
 		const member = this.members.get(guestId);
 		if (!member || !member.sockets.delete(socket)) return false;
+		// The socket that holds the floor lets go of it as it goes.
+		this.floor.dropSocket(socket);
 		if (member.sockets.size) return false;
 		this.leave(guestId);
 		return true;
@@ -179,7 +208,8 @@ export class Room {
 		return [...this.members.values()].map(({ member, guestId }) => ({ member, guestId }));
 	}
 
-	view(): p.RoomState {
+	/** The room as its members see it, at `now` (milliseconds since the epoch). */
+	view(now: number): p.RoomState {
 		const { id, name, mode, persistent, direct, expiresAt } = this.settings;
 		return {
 			id,
@@ -190,6 +220,8 @@ export class Room {
 			status: direct && !this.answered ? 'ringing' : 'open',
 			capacity: this.capacity,
 			expires_at: expiresAt,
+			host: this.host?.member ?? null,
+			floor: this.walkie ? this.floor.view(now) : null,
 			members: [...this.members.values()].map(({ member, guestId, callsign }) => ({
 				member,
 				ref: publicRef(guestId),

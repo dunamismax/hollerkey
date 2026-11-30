@@ -22,6 +22,7 @@ import type { Tally } from '../../src/lib/voice/sframe-transform.ts';
 import { importBaseKey } from '../../src/lib/voice/sframe.ts';
 import { checkVectors, type VectorCheck } from '../../src/lib/voice/sframe-vectors.ts';
 import { voiceCode } from '../../src/lib/voice/voice-code.ts';
+import { CUES, Earcons, render, type Cue } from '../../src/lib/voice/earcons.ts';
 import type { BenchRequest, BenchResult } from './bench.worker.ts';
 
 export type Who = 'speaker' | 'listener';
@@ -90,7 +91,13 @@ export type Check = {
 	// sixteen 7s and a passphrase make for `check-room`, and whether the
 	// listener's member, in a locked group, refuses a newcomer without the secret.
 	psk(): Promise<{ link: string; passphrase: string; strangerRefused: boolean | null }>;
+	// Each radio earcon (P2.3) played through Web Audio as a room plays it, into
+	// an OfflineAudioContext at 48 kHz: how long it rendered, its peak, and how
+	// far it strays from what earcons.ts renders on its own at that volume.
+	earcons(volume: number): Promise<EarconReport[]>;
 };
+
+export type EarconReport = { cue: Cue; samples: number; peak: number; difference: number };
 
 declare global {
 	interface Window {
@@ -339,7 +346,27 @@ async function pskCheck() {
 	return { link, passphrase, strangerRefused };
 }
 
+async function earconCheck(volume: number): Promise<EarconReport[]> {
+	const reports: EarconReport[] = [];
+	for (const cue of CUES) {
+		const expected = render(cue, 48_000);
+		const context = new OfflineAudioContext(1, expected.length + 4800, 48_000);
+		const earcons = new Earcons(context, { enabled: true, volume });
+		earcons.play(cue);
+		const played = (await context.startRendering()).getChannelData(0);
+		let [peak, difference] = [0, 0];
+		for (let at = 0; at < played.length; at += 1) {
+			peak = Math.max(peak, Math.abs(played[at]));
+			const wanted = at < expected.length ? expected[at] * volume : 0;
+			difference = Math.max(difference, Math.abs(played[at] - wanted));
+		}
+		reports.push({ cue, samples: expected.length, peak, difference });
+	}
+	return reports;
+}
+
 window.check = {
+	earcons: earconCheck,
 	code: async () => (await voiceCode(new Uint8Array(32).fill(7))).join(' '),
 	psk: pskCheck,
 	groupStart,

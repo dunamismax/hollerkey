@@ -19,6 +19,8 @@ export interface RoomChanges {
 	state: boolean;
 	/** The people in its voice. */
 	people: boolean;
+	/** A Walkie-Talkie channel's floor (P2.3). */
+	floor: boolean;
 }
 
 /** The room closed before a change reached it. */
@@ -56,12 +58,14 @@ export class RoomRunner {
 		const run = this.#queue.then(async () => {
 			if (this.#closed) throw new RoomClosed('the room has closed');
 			const { version, peopleVersion } = this.room;
+			const floorVersion = this.room.floor.version;
 			const result = await work(this.room);
 			const changes = {
 				state: this.room.version !== version,
-				people: this.room.peopleVersion !== peopleVersion
+				people: this.room.peopleVersion !== peopleVersion,
+				floor: this.room.floor.version !== floorVersion
 			};
-			if (changes.state || changes.people) {
+			if (changes.state || changes.people || changes.floor) {
 				for (const listener of this.#listeners) await listener(this, changes);
 			}
 			return result;

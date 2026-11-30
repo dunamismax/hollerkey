@@ -48,6 +48,9 @@ export type VoiceSettings = {
 	preset: Preset;
 	// Each voice from its own place, left to right.
 	spatial: boolean;
+	// Radio earcons (earcons.ts): whether they sound, and how loud, from 0 to 1.
+	earcons: boolean;
+	earconVolume: number;
 	// By public reference: a volume from 0 to 2, and a mute of this person's own.
 	volumes: Record<string, number>;
 	mutes: Record<string, boolean>;
@@ -65,6 +68,8 @@ export const DEFAULTS: VoiceSettings = {
 	sensitivity: 0.5,
 	preset: 'standard',
 	spatial: true,
+	earcons: true,
+	earconVolume: 0.6,
 	volumes: {},
 	mutes: {}
 };
@@ -80,7 +85,8 @@ const FLAGS = [
 	'autoGainControl',
 	'denoise',
 	'gate',
-	'spatial'
+	'spatial',
+	'earcons'
 ] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -113,6 +119,9 @@ export function parseSettings(text: string | null): VoiceSettings {
 	settings.output = device(stored.output);
 	if (typeof stored.sensitivity === 'number') {
 		settings.sensitivity = clampSensitivity(stored.sensitivity);
+	}
+	if (typeof stored.earconVolume === 'number') {
+		settings.earconVolume = clampSensitivity(stored.earconVolume);
 	}
 	if (PRESETS.includes(stored.preset as Preset)) settings.preset = stored.preset as Preset;
 	if (isRecord(stored.volumes)) {

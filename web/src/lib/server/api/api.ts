@@ -38,6 +38,7 @@ import {
 	PROTOCOL_VERSION,
 	RenameGuestRequest
 } from './protocol.ts';
+import { FLOOR_SECONDS_RULE, isFloorSeconds } from '../room/floor.ts';
 import type { Rooms } from '../room/rooms.ts';
 import type { Site } from './site.ts';
 import { describe, Invalid, parseJson, type Schema } from './validate.ts';
@@ -242,10 +243,13 @@ export function createApi(site: Site, options: ApiOptions = {}): ApiHandler {
 	/** Make a room in a mode, ephemeral unless asked to be persistent, with a permanent invite. */
 	const createRoom: Route = async (request) => {
 		const asked = await body(request, CreateRoomRequest);
+		if (asked.floor && !isFloorSeconds(asked.floor.seconds)) {
+			throw new HttpError(400, `Invalid request: floor.seconds: ${FLOOR_SECONDS_RULE}`);
+		}
 		const guest = await guestOf(request);
 		const server = roomServer();
 		mayMakeRoom(guest);
-		const made = await server.create(guest, asked.mode, asked.persistent);
+		const made = await server.create(guest, asked.mode, asked.persistent, asked.floor);
 		return json(made, 201);
 	};
 

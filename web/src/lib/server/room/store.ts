@@ -19,6 +19,8 @@ import { ROOM_MODES, roomInvites, rooms, type RoomMode } from '../db/schema.ts';
 import { epochOf } from '../db/time.ts';
 import { sameText } from '../api/auth.ts';
 import { usable, type InviteRecord } from '../api/invites.ts';
+import type * as p from '../../protocol-v1.ts';
+import { floorPolicyOf } from './floor.ts';
 import { isRoomId, type RoomSettings } from './room.ts';
 
 /** How long an unused Persistent Channel is kept (Q-9). */
@@ -45,6 +47,8 @@ export interface RoomStore {
 	use(invite: StoredInvite): Promise<boolean>;
 	/** Someone joined: the channel is kept until `expiresAt`. */
 	touch(roomId: string, expiresAt: number): Promise<void>;
+	/** The host changed the channel's floor (P2.3). */
+	setFloor(roomId: string, floor: p.FloorPolicy): Promise<void>;
 	/** Remove the channels unused past their time, with their invites; says how many. */
 	expire(now: number): Promise<number>;
 	/**
@@ -63,7 +67,7 @@ export class MemoryRoomStore implements RoomStore {
 	#nextId = 1;
 
 	async create(room: RoomSettings, invite: InviteRecord): Promise<void> {
-		this.#rooms.set(room.id, { ...room });
+		this.#rooms.set(room.id, { ...room, floor: { ...room.floor } });
 		this.#invites.set(invite.codeHash, { ...invite, id: this.#nextId++ });
 	}
 
@@ -72,7 +76,7 @@ export class MemoryRoomStore implements RoomStore {
 		if (!invite || !sameText(invite.codeHash, codeHash) || !usable(invite)) return null;
 		const room = this.#rooms.get(invite.roomId);
 		if (!room || (room.expiresAt !== null && room.expiresAt <= now)) return null;
-		return { room: { ...room }, invite: { ...invite } };
+		return { room: { ...room, floor: { ...room.floor } }, invite: { ...invite } };
 	}
 
 	async use(invite: StoredInvite): Promise<boolean> {
@@ -85,6 +89,11 @@ export class MemoryRoomStore implements RoomStore {
 	async touch(roomId: string, expiresAt: number): Promise<void> {
 		const room = this.#rooms.get(roomId);
 		if (room) room.expiresAt = expiresAt;
+	}
+
+	async setFloor(roomId: string, floor: p.FloorPolicy): Promise<void> {
+		const room = this.#rooms.get(roomId);
+		if (room) room.floor = { ...floor };
 	}
 
 	async expire(now: number): Promise<number> {
@@ -128,7 +137,9 @@ function restore(row: {
 		mode: row.mode,
 		persistent: true,
 		direct: false,
-		expiresAt: row.expiresAt
+		expiresAt: row.expiresAt,
+		// A row from before P2.3, or one this release cannot read, gets the default floor.
+		floor: floorPolicyOf((row.options as Record<string, unknown>).floor)
 	};
 }
 
@@ -147,6 +158,7 @@ export class DatabaseRoomStore implements RoomStore {
 				id: room.id,
 				name: room.name,
 				mode: room.mode,
+				options: { floor: { ...room.floor } },
 				expiresAt: room.expiresAt === null ? null : new Date(room.expiresAt * 1000)
 			});
 			await tx.insert(roomInvites).values({
@@ -217,6 +229,16 @@ export class DatabaseRoomStore implements RoomStore {
 		await this.db
 			.update(rooms)
 			.set({ lastActiveAt: sql`now()`, expiresAt: sql`to_timestamp(${expiresAt})` })
+			.where(eq(rooms.id, roomId));
+	}
+
+	async setFloor(roomId: string, floor: p.FloorPolicy): Promise<void> {
+		// The other options P2.4 adds stay as they are.
+		await this.db
+			.update(rooms)
+			.set({
+				options: sql`${rooms.options} || jsonb_build_object('floor', ${JSON.stringify(floor)}::jsonb)`
+			})
 			.where(eq(rooms.id, roomId));
 	}
 

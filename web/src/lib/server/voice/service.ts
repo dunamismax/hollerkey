@@ -19,8 +19,8 @@ import {
 	CLOSE,
 	MAX_MESSAGE_BYTES,
 	MAX_PEOPLE,
-	MAX_SPEAKERS,
 	REQUEST_TYPES,
+	speakerCap,
 	VOICE_PROTOCOL,
 	fromBase64,
 	toBase64,
@@ -661,8 +661,8 @@ export class VoiceService {
 				if (this.#silencedUntil(room, peer) !== null) fail('not-allowed');
 				const paused = message.paused ?? false;
 				if (typeof paused !== 'boolean') fail('bad-request');
-				// At most MAX_SPEAKERS send at once (Q-5); the rest listen until one stops.
-				if (!paused && room.speakers >= MAX_SPEAKERS) fail('too-many');
+				// At most speakerCap send at once (Q-5, Q-15); the rest listen until one stops.
+				if (!paused && room.speakers >= speakerCap(room.peers.size)) fail('too-many');
 				const parameters = message.rtpParameters as unknown;
 				if (!isObject(parameters)) fail('bad-request');
 				const rtpParameters = parameters as unknown as ms.RtpParameters;
@@ -683,7 +683,7 @@ export class VoiceService {
 			case 'producer.resume': {
 				const producer = peer.producer ?? fail('unknown');
 				if (message.type === 'producer.resume' && producer.paused) {
-					if (room.speakers >= MAX_SPEAKERS) fail('too-many');
+					if (room.speakers >= speakerCap(room.peers.size)) fail('too-many');
 				}
 				await (message.type === 'producer.pause' ? producer.pause() : producer.resume());
 				reply({});

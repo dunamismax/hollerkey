@@ -11,6 +11,7 @@ import type * as p from '../../protocol-v1.ts';
 import { CALLSIGN_MAX } from './callsigns.ts';
 import {
 	bool,
+	int,
 	literal,
 	nullable,
 	object,
@@ -21,6 +22,7 @@ import {
 	type Infer
 } from './validate.ts';
 import { ROOM_MODES } from '../db/schema.ts';
+import { FLOOR_CONTROLS } from '../room/floor.ts';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -38,9 +40,16 @@ export const RenameGuestRequest = object({
 	callsign: nullable(str({ maxLength: CALLSIGN_MAX * 4 }))
 });
 
+/** A floor's timer is checked against the timers a channel may choose by the room server. */
+export const FloorPolicy = object({
+	control: oneOf(FLOOR_CONTROLS),
+	seconds: int({ ge: 1, le: 3600 })
+});
+
 export const CreateRoomRequest = object({
 	mode: oneOf(ROOM_MODES),
-	persistent: optional(bool(), false)
+	persistent: optional(bool(), false),
+	floor: optional(nullable(FloorPolicy), null)
 });
 
 // WebSocket, client to server
@@ -52,10 +61,32 @@ const handle = optional(nullable(str({ maxLength: 64 })), null);
 
 export const JoinMessage = object({ type: literal('join'), room: handle, invite: handle });
 
-export const LeaveMessage = object({ type: literal('leave'), room: str({ maxLength: 64 }) });
+const roomId = str({ maxLength: 64 });
+
+export const LeaveMessage = object({ type: literal('leave'), room: roomId });
+
+export const FloorClaimMessage = object({ type: literal('floor.claim'), room: roomId });
+
+export const FloorReleaseMessage = object({ type: literal('floor.release'), room: roomId });
+
+export const FloorBreakInMessage = object({ type: literal('floor.break_in'), room: roomId });
+
+export const FloorPolicyMessage = object({
+	type: literal('floor.policy'),
+	room: roomId,
+	control: oneOf(FLOOR_CONTROLS),
+	seconds: int({ ge: 1, le: 3600 })
+});
 
 /** Every message after the hello. */
-export const RoomRequest = tagged({ join: JoinMessage, leave: LeaveMessage });
+export const RoomRequest = tagged({
+	join: JoinMessage,
+	leave: LeaveMessage,
+	'floor.claim': FloorClaimMessage,
+	'floor.release': FloorReleaseMessage,
+	'floor.break_in': FloorBreakInMessage,
+	'floor.policy': FloorPolicyMessage
+});
 
 // Each schema produces exactly its type.
 
@@ -69,5 +100,11 @@ export type Checks = [
 	Check<Same<Infer<typeof HelloMessage>, p.HelloMessage>>,
 	Check<Same<Infer<typeof JoinMessage>, p.JoinMessage>>,
 	Check<Same<Infer<typeof LeaveMessage>, p.LeaveMessage>>,
+	Check<Same<Infer<typeof FloorPolicy>, p.FloorPolicy>>,
+	Check<Same<Infer<typeof FloorClaimMessage>, p.FloorClaimMessage>>,
+	Check<Same<Infer<typeof FloorReleaseMessage>, p.FloorReleaseMessage>>,
+	Check<Same<Infer<typeof FloorBreakInMessage>, p.FloorBreakInMessage>>,
+	Check<Same<Infer<typeof FloorPolicyMessage>, p.FloorPolicyMessage>>,
+	Check<Same<(typeof FLOOR_CONTROLS)[number], p.FloorControl>>,
 	Check<Same<(typeof ROOM_MODES)[number], p.RoomMode>>
 ];

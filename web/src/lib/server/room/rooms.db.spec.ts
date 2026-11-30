@@ -55,7 +55,11 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		return { guest, cookie, client: await new Client(made.sockets, cookie).open() };
 	}
 
-	async function make(made: Runtime, cookie: string, body: p.CreateRoomRequest | 'quick') {
+	async function make(
+		made: Runtime,
+		cookie: string,
+		body: (Omit<p.CreateRoomRequest, 'floor'> & Partial<p.CreateRoomRequest>) | 'quick'
+	) {
 		const response =
 			body === 'quick'
 				? await send(made.api, 'POST', '/api/rooms/quick', cookie)
@@ -105,7 +109,13 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		const maker = await person(first);
 		const made = await make(first, maker.cookie, { mode: 'meeting', persistent: true });
 		expect(await rows('SELECT id, name, mode, options, status FROM rooms')).toEqual([
-			{ id: made.room.id, name: made.room.name, mode: 'meeting', options: {}, status: 'open' }
+			{
+				id: made.room.id,
+				name: made.room.name,
+				mode: 'meeting',
+				options: { floor: { control: 'single', seconds: 60 } },
+				status: 'open'
+			}
 		]);
 		const invites = await rows('SELECT room_id, code_hash, kind, uses FROM room_invites');
 		expect(invites).toEqual([
@@ -161,6 +171,51 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		expect(await rows('SELECT room_id FROM room_invites')).toEqual([{ room_id: kept.room.id }]);
 	});
 
+	it('keeps a channel’s floor across a restart, and reads a row from before P2.3 as the default', async () => {
+		const first = runtime();
+		await first.start();
+		const maker = await person(first);
+		const made = await make(first, maker.cookie, {
+			mode: 'walkie_talkie',
+			persistent: true,
+			floor: { control: 'single', seconds: 30 }
+		});
+		await maker.client.join({ room: made.room.id });
+		await maker.client.say({
+			type: 'floor.policy',
+			room: made.room.id,
+			control: 'open',
+			seconds: 120
+		});
+		expect(maker.client.last).toMatchObject({
+			type: 'floor.state',
+			floor: { control: 'open', seconds: 120, holder: null }
+		});
+		expect(await rows('SELECT options FROM rooms')).toEqual([
+			{ options: { floor: { control: 'open', seconds: 120 } } }
+		]);
+		await first.close();
+
+		const next = runtime();
+		await next.start();
+		const back = await person(next);
+		await back.client.join({ invite: made.invite.code });
+		expect(back.client.state(made.room.id)?.floor).toEqual({
+			control: 'open',
+			seconds: 120,
+			holder: null,
+			left_ms: null
+		});
+		await back.client.leave(made.room.id);
+		// A channel stored before floors were kept has none in its options.
+		await execute(database, `UPDATE rooms SET options = '{}'::jsonb`);
+		await back.client.join({ invite: made.invite.code });
+		expect(back.client.state(made.room.id)?.floor).toMatchObject({
+			control: 'single',
+			seconds: 60
+		});
+	});
+
 	it('checks as a release candidate that every open channel restores, changing nothing', async () => {
 		const live = runtime();
 		const maker = await person(live);
@@ -175,7 +230,10 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		// A row this release cannot read fails it.
 		await execute(database, `UPDATE rooms SET options = '[]'::jsonb`);
 		expect(await candidate.candidateChecks.rooms()).toBe(false);
-		await execute(database, `UPDATE rooms SET options = '{}'::jsonb`);
+		await execute(
+			database,
+			`UPDATE rooms SET options = '{"floor": {"control": "single", "seconds": 60}}'::jsonb`
+		);
 		expect(JSON.stringify(await rows('SELECT * FROM rooms, room_invites'))).toBe(before);
 	});
 

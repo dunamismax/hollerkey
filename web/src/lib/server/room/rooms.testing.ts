@@ -185,7 +185,10 @@ export function send(
 export async function makeRoom(
 	api: ApiHandler,
 	cookie: string,
-	body: p.CreateRoomRequest | 'quick' = { mode: 'walkie_talkie', persistent: false }
+	body: (Omit<p.CreateRoomRequest, 'floor'> & Partial<p.CreateRoomRequest>) | 'quick' = {
+		mode: 'walkie_talkie',
+		persistent: false
+	}
 ): Promise<p.CreateRoomResponse> {
 	const response =
 		body === 'quick'

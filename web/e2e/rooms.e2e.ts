@@ -86,7 +86,7 @@ test('two guests meet in a room: one makes it, the other comes in through its in
 	for (const one of [page, guestPage]) {
 		await expect
 			.poll(() => last(one))
-			.toEqual({ type: 'room', room: { ...made.room, members: both } });
+			.toEqual({ type: 'room', room: { ...made.room, host: 0, members: both } });
 	}
 
 	// A member's voice token; this server runs no voice service.

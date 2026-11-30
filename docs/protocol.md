@@ -122,10 +122,10 @@ The room **admits** its maker, and everyone who joins through an invite. While t
 Make a room. The maker is admitted and joins it on the socket by its id.
 
 ```json
-{ "mode": "walkie_talkie", "persistent": false }
+{ "mode": "walkie_talkie", "persistent": false, "floor": { "control": "single", "seconds": 60 } }
 ```
 
-`persistent` may be left out (`false`). The answer is `201`:
+`persistent` may be left out (`false`). `floor` sets how a Walkie-Talkie channel shares the air ([The floor](#the-floor-of-a-walkie-talkie-channel)); left out or `null`, a channel gets Single-Speaker Floor Control with a 60-second timer (`Q-18`). Other modes keep it for later and ignore it. A timer other than 15, 30, 60 or 120 seconds is a `400`. The answer is `201`:
 
 ```json
 {
@@ -138,6 +138,8 @@ Make a room. The maker is admitted and joins it on the socket by its id.
     "status": "open",
     "capacity": 50,
     "expires_at": null,
+    "host": null,
+    "floor": { "control": "single", "seconds": 60, "holder": null, "left_ms": null },
     "members": []
   },
   "invite": { "code": "pQ7xT2mN9aBcDeF0", "path": "/r/pQ7xT2mN9aBcDeF0", "kind": "permanent" }
@@ -181,6 +183,10 @@ The server pings every socket every 15 seconds and ends one that has not answere
 | `hello` | `protocol: 1` | The first message on every socket. |
 | `join` | `room` or `invite`, the other `null` or left out | Join a room through an invite's code, or by its id if the room admitted the guest before. |
 | `leave` | `room` | Leave the room. Every socket of the guest leaves it with this one. |
+| `floor.claim` | `room` | The key went down: ask to transmit on a Walkie-Talkie channel. |
+| `floor.release` | `room` | The key came up. Ignored unless the guest holds the floor. |
+| `floor.break_in` | `room` | The host takes the floor from whoever holds it. |
+| `floor.policy` | `room`, `control`, `seconds` | The host changes the channel's floor: `single` or `open`, and the timer. |
 
 Any other message is answered with `error`, code `bad_request`.
 
@@ -194,6 +200,10 @@ A guest is a **member** of a room while at least one of their sockets is in it: 
 | `guest` | `ref`, `callsign` | The guest's own callsign changed, perhaps in another tab. |
 | `room` | `room`: the room's whole state | Sent to every socket in the room after each change: someone joined or left, took a new callsign, or answered a Drop a Line call. Also the answer to a `join`. |
 | `left` | `room`, `reason` | This socket is no longer in the room: `left` when the guest left it, `closed` when it closed. |
+| `floor.granted` | `room`, `left_ms` | The answer to a claim or a break-in that succeeded, on that socket alone: it may transmit now, for `left_ms` more milliseconds (`null` with Open PTT). |
+| `floor.busy` | `room`, `holder` | The answer to a claim while someone else holds the floor, on that socket alone: it may not transmit. |
+| `floor.state` | `room`, `floor` | The floor changed and nothing else did; sent to every socket in the room. A `room` message carries the floor too. |
+| `floor.revoked` | `room`, `reason` | The server took the floor back from this guest, sent to each of their sockets in the room: `timeout` when the timer ran out, `break_in` when the host took it. Stop transmitting. |
 | `error` | `code`, `message` | A message was refused. `message` is a sentence for the person. |
 
 A room's state:
@@ -208,7 +218,26 @@ A room's state:
 | `status` | `ringing` for a Drop a Line call nobody has answered yet, else `open`. |
 | `capacity` | 50, or 2 for a Drop a Line call. |
 | `expires_at` | For a Persistent Channel, when it is removed if nobody joins, in seconds since the epoch; else `null`. |
+| `host` | The member number of the room's host: its maker while they are in it, else whoever has been in it longest (`Q-17`). `null` while nobody is. |
+| `floor` | A Walkie-Talkie channel's floor: `{ "control", "seconds", "holder", "left_ms" }`. `null` in the other modes. |
 | `members` | `{ "member", "ref", "callsign" }` for each person, in the order they joined. |
+
+### The floor of a Walkie-Talkie channel
+
+A Walkie-Talkie channel shares the air in one of two ways (`D-4`, `Q-18`), which its host chooses and may change at any time:
+
+- **Single-Speaker Floor Control** (`single`, the default): one member at a time holds the floor. A claim is granted when nobody holds it and answered `floor.busy` when someone else does. A holder who claims again keeps their turn and the time it has left.
+- **Open PTT** (`open`): nobody holds the floor. Every claim is granted at once, and anyone keys up, up to the voice service's speaker cap (16, or 8 in a room of more than 25 people: `Q-15`, [voice.md](voice.md)).
+
+The holder keeps the floor until they send `floor.release`, leave the room, burn their identity, or **the socket that claimed it closes** (a reload, a lost network, or a ping it did not answer within 15 seconds). A turn never lasts longer than the channel's **transmission timer**: 15, 30, 60 or 120 seconds, 60 by default. When it runs out, the server takes the floor back (`floor.revoked`, `timeout`), so a stuck key or a dropped connection never locks a channel. The host may **break in**: they take the floor at once, with a fresh turn, and the holder hears `floor.revoked` with `break_in`. Switching to Open PTT frees the floor; a new timer applies from the next turn. A Persistent Channel keeps its floor policy across restarts (`rooms.options`).
+
+A client never sends audio for a claim before `floor.granted` arrives, and stops the moment it hears `floor.revoked`, or a `floor.state` that names someone else as holder (`web/src/lib/room/talk-key.ts`). Floor messages in a room of another mode are `bad_request`; from a socket not in the room, `not_found`.
+
+```json
+{ "type": "floor.claim", "room": "r_Xq3k9TzA1bC7dE2f" }
+{ "type": "floor.granted", "room": "r_Xq3k9TzA1bC7dE2f", "left_ms": 60000 }
+{ "type": "floor.state", "room": "r_Xq3k9TzA1bC7dE2f", "floor": { "control": "single", "seconds": 60, "holder": 0, "left_ms": 60000 } }
+```
 
 ### Error codes
 
@@ -219,6 +248,7 @@ A room's state:
 | `rate_limited` | Too many messages, too many sockets for one guest, or too many rooms at once. |
 | `not_found` | No open room by that id admits the guest, or the invite opens no room. The two are not told apart. |
 | `room_full` | The room holds as many people as it can. |
+| `not_allowed` | Only the room's host may do that (break in, change the floor). |
 
 ### Close codes
 

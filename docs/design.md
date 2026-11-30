@@ -76,6 +76,21 @@ Controls, lamps and focus (3:1): the bezel on well 4.1, chassis 3.9, panel 3.6 a
 | `.ui-kbd` | A keyboard key in a hint (`Space`, `V`, `M`). |
 | `.sprite` with `.glyph` (`.small`) or `.mark` | Sprites as background images ([`sprites.css`](../web/src/styles/sprites.css)): glyphs at 24px (16px small), the mark at 32px. Use `<span class="sprite glyph glyph-mic" aria-hidden="true">` beside a text label. |
 
+## Radio earcons
+
+The sounds a walkie-talkie makes are synthesized on the device (`P2.3`, [`earcons.ts`](../web/src/lib/voice/earcons.ts)) and never loaded as files or sent over the network. Each cue is a recipe of short tones (a waveform or white noise from a fixed seed, a frequency or a sweep, a level, an attack, a release and an exponential decay), rendered to 48 kHz mono samples by plain arithmetic so a ported Swift renderer can match it sample for sample. No cue is louder than 0.8, every one starts and ends at silence, and none lasts half a second.
+
+| Cue | When | Sound |
+| --- | --- | --- |
+| `key` | The microphone keys up (the floor was granted) | A 6 ms click of noise, then a chirp sweeping 2.4 to 1.6 kHz |
+| `roger` | The key comes up after a transmission | The Roger Beep: 1,250 Hz for 70 ms, 1,750 Hz for 90 ms, a soft squelch tail |
+| `busy` | A claim on a busy channel, or the floor taken back | Two 480 Hz triangle beeps, 90 ms each, 70 ms apart |
+| `join` / `leave` | Someone comes or goes | 660 then 880 Hz, or 880 then 660 Hz |
+| `hand` | A raised hand (`P2.4`) | A C6–E6 chime |
+| `knock` | Someone waits in the lobby (`P2.4`) | Two low knocks sweeping 190 to 150 Hz |
+
+`Earcons` plays them through the page's own `AudioContext` (a room's playback context, so cues reach the chosen speakers), from buffers made the first time each cue sounds. The person turns them off or sets their volume in their voice settings (`earcons`, `earconVolume`, 60% by default). `earcons.spec.ts` checks each recipe's length, peak, edges and tones; `voice/check/earcons.check.ts` plays every cue through Web Audio in Chromium, Firefox and WebKit and finds the same samples, with no request made.
+
 ## How the art is made
 
 The sprites and icons are drawn by code in [`web/scripts/art/`](../web/scripts/art/), from the palette in `theme.css` ([`palette.js`](../web/scripts/art/palette.js)), and `pnpm art` writes them: the sprites into [`web/src/lib/art/ui/`](../web/src/lib/art/ui/), the icons into `web/static/` and `web/static/icons/`. Vite gives each sprite a content-hashed URL. From `web/`:

@@ -6,9 +6,9 @@
 //
 // It holds what the server serves so far: the configuration, guest sessions,
 // the socket's opening, rooms (P2.1: making one, Drop a Line, joining and
-// leaving, voice tokens). Each later step of Phase 2 adds the messages of what
-// it builds (invites, floor control, moderation) here, with the code that
-// serves them.
+// leaving, voice tokens) and a Walkie-Talkie channel's floor (P2.3). Each
+// later step adds the messages of what it builds (invites, moderation) here,
+// with the code that serves them.
 //
 // Keep this layout: type declarations only, in alphabetical order, each union
 // on one line, and field names in snake_case as they are on the wire.
@@ -16,7 +16,14 @@
 /** Protocol version 1. */
 
 /** Any message a client sends on the socket. */
-export type ClientMessage = HelloMessage | JoinMessage | LeaveMessage;
+export type ClientMessage =
+	| FloorBreakInMessage
+	| FloorClaimMessage
+	| FloorPolicyMessage
+	| FloorReleaseMessage
+	| HelloMessage
+	| JoinMessage
+	| LeaveMessage;
 
 /** `GET /api/config`: what a client needs to know before it does anything. */
 export interface ConfigResponse {
@@ -36,6 +43,8 @@ export interface CreateRoomRequest {
 	mode: RoomMode;
 	/** Keep the room in the database as a Persistent Channel (D-6), which an unused channel leaves after 30 days. */
 	persistent: boolean;
+	/** A Walkie-Talkie channel's floor; null (or left out) for the default, Single-Speaker Floor Control for 60 seconds (Q-18). Other modes ignore it. */
+	floor: FloorPolicy | null;
 }
 
 /** `POST /api/rooms` and `POST /api/rooms/quick` answer with the room made and its first invite. */
@@ -45,7 +54,8 @@ export interface CreateRoomResponse {
 }
 
 /** Stable codes clients branch on. */
-export type ErrorCode = 'bad_request' | 'unauthorized' | 'rate_limited' | 'not_found' | 'room_full';
+export type ErrorCode =
+	'bad_request' | 'unauthorized' | 'rate_limited' | 'not_found' | 'room_full' | 'not_allowed';
 
 /** A refused message. Nothing changed. */
 export interface ErrorMessage {
@@ -53,6 +63,85 @@ export interface ErrorMessage {
 	code: ErrorCode;
 	/** A sentence for the person, in English. */
 	message: string;
+}
+
+/** The room's host takes the floor of a Walkie-Talkie channel, from whoever holds it. */
+export interface FloorBreakInMessage {
+	type: 'floor.break_in';
+	room: string;
+}
+
+/** The answer to a claim when someone else holds the floor: this socket may not transmit. */
+export interface FloorBusyMessage {
+	type: 'floor.busy';
+	room: string;
+	/** The member number of whoever holds it. */
+	holder: number;
+}
+
+/** A member pressed their key: they ask to transmit on a Walkie-Talkie channel. */
+export interface FloorClaimMessage {
+	type: 'floor.claim';
+	room: string;
+}
+
+/** One speaker at a time (`single`, Single-Speaker Floor Control), or anyone at once (`open`, Open PTT). */
+export type FloorControl = 'single' | 'open';
+
+/** The answer to a claim or a break-in that succeeded: this socket may transmit now. */
+export interface FloorGrantedMessage {
+	type: 'floor.granted';
+	room: string;
+	/** How long the turn has left, in milliseconds; null with Open PTT, which has no turns. */
+	left_ms: number | null;
+}
+
+/** How a Walkie-Talkie channel shares the air. */
+export interface FloorPolicy {
+	control: FloorControl;
+	/** The transmission timer, the longest one turn lasts: 15, 30, 60 or 120 seconds. */
+	seconds: number;
+}
+
+/** The room's host changes the channel's floor. */
+export interface FloorPolicyMessage {
+	type: 'floor.policy';
+	room: string;
+	control: FloorControl;
+	seconds: number;
+}
+
+/** A member let go of their key. Ignored unless they hold the floor. */
+export interface FloorReleaseMessage {
+	type: 'floor.release';
+	room: string;
+}
+
+/** The server took the floor back from this guest's sockets: they must stop transmitting. */
+export interface FloorRevokedMessage {
+	type: 'floor.revoked';
+	room: string;
+	reason: FloorRevokedReason;
+}
+
+/** Why the floor was taken back: the transmission timer ran out, or the host broke in. */
+export type FloorRevokedReason = 'timeout' | 'break_in';
+
+/** A Walkie-Talkie channel's floor as its members see it. */
+export interface FloorState {
+	control: FloorControl;
+	seconds: number;
+	/** The member number of whoever holds the floor, or null when nobody does (always, with Open PTT). */
+	holder: number | null;
+	/** How long the holder's turn has left when this was sent, in milliseconds; null when nobody holds it. */
+	left_ms: number | null;
+}
+
+/** The floor changed, sent to every socket in the room: someone took it or let it go, or the policy changed. */
+export interface FloorStateMessage {
+	type: 'floor.state';
+	room: string;
+	floor: FloorState;
 }
 
 /**
@@ -160,6 +249,10 @@ export interface RoomState {
 	capacity: number;
 	/** When an unused Persistent Channel is removed, in seconds since the epoch; each join moves it on. Null for an ephemeral room. */
 	expires_at: number | null;
+	/** The member number of the room's host: its maker while they are in it, else whoever has been in it longest. Null when empty. */
+	host: number | null;
+	/** A Walkie-Talkie channel's floor; null in the other modes. */
+	floor: FloorState | null;
 	/** In the order they joined. */
 	members: RoomMember[];
 }
@@ -169,7 +262,15 @@ export type RoomStatus = 'ringing' | 'open';
 
 /** Any message the server sends. */
 export type ServerMessage =
-	WelcomeMessage | GuestMessage | ErrorMessage | RoomMessage | LeftMessage;
+	| WelcomeMessage
+	| GuestMessage
+	| ErrorMessage
+	| RoomMessage
+	| LeftMessage
+	| FloorStateMessage
+	| FloorGrantedMessage
+	| FloorBusyMessage
+	| FloorRevokedMessage;
 
 /** `POST /api/session`: the guest this client is, made on its first visit. */
 export interface SessionResponse {

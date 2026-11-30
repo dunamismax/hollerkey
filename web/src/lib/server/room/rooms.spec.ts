@@ -34,6 +34,12 @@ describe('making a room', () => {
 				status: 'open',
 				capacity: ROOM_CAPACITY,
 				expires_at: null,
+				host: null,
+				// A Walkie-Talkie channel shares the air one speaker at a time by default (Q-18).
+				floor:
+					mode === 'walkie_talkie'
+						? { control: 'single', seconds: 60, holder: null, left_ms: null }
+						: null,
 				members: []
 			});
 			expect(made.room.id).toMatch(/^r_[A-Za-z0-9_-]{16}$/);
@@ -49,6 +55,7 @@ describe('making a room', () => {
 				type: 'room',
 				room: {
 					...made.room,
+					host: 0,
 					members: [{ member: 0, ref: maker.ref, callsign: maker.guest.callsign }]
 				}
 			});
@@ -466,5 +473,231 @@ describe('persistent channels', () => {
 		expect(maker.client.last).toMatchObject({ type: 'error', code: 'not_found' });
 		expect(await s.rooms.tidy()).toBe(1);
 		expect(store.size).toBe(0);
+	});
+});
+
+describe('the floor of a Walkie-Talkie channel (P2.3)', () => {
+	/** A channel its maker is in, and a second member who came through its invite. */
+	async function channel(
+		s: ReturnType<typeof setup>,
+		floor: p.FloorPolicy | null = null
+	): Promise<{
+		room: string;
+		invite: string;
+		maker: Awaited<ReturnType<typeof person>>;
+		other: Awaited<ReturnType<typeof person>>;
+	}> {
+		const maker = await person(s);
+		const made = await makeRoom(s.api, maker.cookie, {
+			mode: 'walkie_talkie',
+			persistent: false,
+			floor
+		});
+		await maker.client.join({ room: made.room.id });
+		const other = await person(s);
+		await other.client.join({ invite: made.invite.code });
+		return { room: made.room.id, invite: made.invite.code, maker, other };
+	}
+
+	const claim = (client: Client, room: string) => client.say({ type: 'floor.claim', room });
+	/** The last answer to a claim or a break-in this socket heard: it comes before the floor's new state. */
+	const answer = (client: Client) =>
+		client.received.findLast(
+			(message) => message.type === 'floor.granted' || message.type === 'floor.busy'
+		);
+	const release = (client: Client, room: string) => client.say({ type: 'floor.release', room });
+
+	/** The floor as this socket last heard it, from a `room` or a `floor.state` message. */
+	function floorOf(client: Client, room: string): p.FloorState | null {
+		for (let at = client.received.length - 1; at >= 0; at -= 1) {
+			const message = client.received[at];
+			if (message.type === 'floor.state' && message.room === room) return message.floor;
+			if (message.type === 'room' && message.room.id === room) return message.room.floor;
+		}
+		return null;
+	}
+
+	it('gives the floor to one speaker at a time: the next is told it is busy until it is free', async () => {
+		const s = setup();
+		const { room, maker, other } = await channel(s);
+		expect(floorOf(other.client, room)).toEqual({
+			control: 'single',
+			seconds: 60,
+			holder: null,
+			left_ms: null
+		});
+
+		await claim(maker.client, room);
+		expect(answer(maker.client)).toEqual({ type: 'floor.granted', room, left_ms: 60_000 });
+		expect(floorOf(other.client, room)).toEqual({
+			control: 'single',
+			seconds: 60,
+			holder: 0,
+			left_ms: 60_000
+		});
+
+		const heard = other.client.received.length;
+		await claim(other.client, room);
+		expect(other.client.last).toEqual({ type: 'floor.busy', room, holder: 0 });
+		// Only the asking socket hears the answer; the floor did not change.
+		expect(other.client.received).toHaveLength(heard + 1);
+		// A release by someone who does not hold the floor changes nothing.
+		await release(other.client, room);
+		expect(floorOf(maker.client, room)?.holder).toBe(0);
+
+		// A holder who claims again keeps their turn, and its time.
+		s.time.now += 10;
+		await claim(maker.client, room);
+		expect(answer(maker.client)).toEqual({ type: 'floor.granted', room, left_ms: 50_000 });
+
+		await release(maker.client, room);
+		expect(floorOf(other.client, room)).toMatchObject({ holder: null, left_ms: null });
+		await claim(other.client, room);
+		expect(answer(other.client)).toEqual({ type: 'floor.granted', room, left_ms: 60_000 });
+		expect(floorOf(maker.client, room)?.holder).toBe(1);
+		expect(other.client.errors()).toEqual([]);
+		expect(maker.client.errors()).toEqual([]);
+	});
+
+	it('takes the floor back when the transmission timer runs out, and never ends a later turn early', async () => {
+		const s = setup({ rooms: { floorSecondMs: 2 } });
+		const { room, maker, other } = await channel(s, { control: 'single', seconds: 15 });
+		await claim(maker.client, room);
+		await expect
+			.poll(() => maker.client.received.find((message) => message.type === 'floor.revoked'))
+			.toEqual({ type: 'floor.revoked', room, reason: 'timeout' });
+		expect(floorOf(other.client, room)).toMatchObject({ holder: null });
+		// The listener is not told it lost anything.
+		expect(other.client.received.some((message) => message.type === 'floor.revoked')).toBe(false);
+
+		// A turn released early, then a new one under a longer timer: the first
+		// turn's timer, had it outlived it, ends nothing.
+		await claim(other.client, room);
+		await release(other.client, room);
+		await maker.client.say({ type: 'floor.policy', room, control: 'single', seconds: 120 });
+		await claim(other.client, room);
+		await sleep(80);
+		expect(floorOf(maker.client, room)?.holder).toBe(1);
+		await expect
+			.poll(() => other.client.received.filter((message) => message.type === 'floor.revoked'), {
+				timeout: 2000
+			})
+			.toEqual([{ type: 'floor.revoked', room, reason: 'timeout' }]);
+	});
+
+	it('lets go of the floor when the socket that claimed it closes, or its holder leaves or burns', async () => {
+		const s = setup();
+		const { room, invite, maker, other } = await channel(s);
+		// The maker's second tab: the floor belongs to the socket that claimed it.
+		const tab = await new Client(s.sockets, maker.cookie).open();
+		await tab.join({ room });
+		await claim(maker.client, room);
+		await tab.drop();
+		expect(floorOf(other.client, room)?.holder).toBe(0);
+		await maker.client.drop();
+		expect(floorOf(other.client, room)).toMatchObject({ holder: null });
+
+		// A third member keeps the room open as the holder leaves.
+		const third = await person(s);
+		await third.client.join({ invite });
+		await claim(other.client, room);
+		const made = s.rooms.room(room)!;
+		expect(made.floor.holder?.member).toBe(1);
+		await other.client.leave(room);
+		expect(made.floor.holder).toBeNull();
+
+		const back = await new Client(s.sockets, other.cookie).open();
+		await back.join({ room });
+		await claim(back, room);
+		expect(made.floor.holder).not.toBeNull();
+		expect((await send(s.api, 'DELETE', '/api/guest', other.cookie)).status).toBe(204);
+		expect(made.floor.holder).toBeNull();
+	});
+
+	it('lets the host break in, and change the floor; nobody else', async () => {
+		const s = setup();
+		const { room, maker, other } = await channel(s);
+		await claim(other.client, room);
+
+		await other.client.say({ type: 'floor.break_in', room });
+		expect(other.client.last).toMatchObject({ type: 'error', code: 'not_allowed' });
+		await other.client.say({ type: 'floor.policy', room, control: 'open', seconds: 60 });
+		expect(other.client.last).toMatchObject({ type: 'error', code: 'not_allowed' });
+
+		await maker.client.say({ type: 'floor.break_in', room });
+		expect(other.client.received).toContainEqual({
+			type: 'floor.revoked',
+			room,
+			reason: 'break_in'
+		});
+		expect(answer(maker.client)).toEqual({ type: 'floor.granted', room, left_ms: 60_000 });
+		expect(floorOf(other.client, room)?.holder).toBe(0);
+
+		await maker.client.say({ type: 'floor.policy', room, control: 'single', seconds: 45 });
+		expect(maker.client.last).toMatchObject({ type: 'error', code: 'bad_request' });
+		// Open PTT: nobody holds the floor, and every claim is granted at once.
+		await maker.client.say({ type: 'floor.policy', room, control: 'open', seconds: 30 });
+		expect(floorOf(other.client, room)).toEqual({
+			control: 'open',
+			seconds: 30,
+			holder: null,
+			left_ms: null
+		});
+		await claim(other.client, room);
+		await claim(maker.client, room);
+		expect(answer(other.client)).toEqual({ type: 'floor.granted', room, left_ms: null });
+		expect(answer(maker.client)).toEqual({ type: 'floor.granted', room, left_ms: null });
+		expect(s.rooms.room(room)!.settings.floor).toEqual({ control: 'open', seconds: 30 });
+
+		// The host leaves: whoever has been in the room longest hosts it now (Q-17).
+		await maker.client.leave(room);
+		expect(other.client.state(room)?.host).toBe(1);
+		await other.client.say({ type: 'floor.policy', room, control: 'single', seconds: 15 });
+		expect(floorOf(other.client, room)).toMatchObject({ control: 'single', seconds: 15 });
+	});
+
+	it('makes a channel with the floor asked for, and refuses a timer it does not offer', async () => {
+		const s = setup();
+		const maker = await person(s);
+		const made = await makeRoom(s.api, maker.cookie, {
+			mode: 'walkie_talkie',
+			persistent: false,
+			floor: { control: 'open', seconds: 120 }
+		});
+		expect(made.room.floor).toEqual({ control: 'open', seconds: 120, holder: null, left_ms: null });
+		const refused = await send(s.api, 'POST', '/api/rooms', maker.cookie, {
+			mode: 'walkie_talkie',
+			floor: { control: 'single', seconds: 45 }
+		});
+		expect(refused.status).toBe(400);
+		expect(await refused.json()).toEqual({
+			detail: 'Invalid request: floor.seconds: must be 15, 30, 60 or 120'
+		});
+		const unknown = await send(s.api, 'POST', '/api/rooms', maker.cookie, {
+			mode: 'walkie_talkie',
+			floor: { control: 'chaos', seconds: 60 }
+		});
+		expect(unknown.status).toBe(400);
+	});
+
+	it('refuses floor messages outside a Walkie-Talkie channel, and from outside the room', async () => {
+		const s = setup();
+		const maker = await person(s);
+		const call = await makeRoom(s.api, maker.cookie, { mode: 'call', persistent: false });
+		await maker.client.join({ room: call.room.id });
+		await claim(maker.client, call.room.id);
+		expect(maker.client.last).toMatchObject({ type: 'error', code: 'bad_request' });
+		expect(maker.client.state(call.room.id)?.floor).toBeNull();
+
+		const { room } = await channel(s);
+		const stranger = await person(s);
+		await claim(stranger.client, room);
+		expect(stranger.client.last).toMatchObject({
+			type: 'error',
+			code: 'not_found',
+			message: 'You are not in that room.'
+		});
+		await stranger.client.say({ type: 'floor.claim', room, extra: 1 });
+		expect(stranger.client.last).toMatchObject({ type: 'error', code: 'bad_request' });
 	});
 });

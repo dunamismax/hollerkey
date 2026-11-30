@@ -129,3 +129,17 @@ describe('the Opus presets (D-4)', () => {
 		expect(bitrateOf('studio', 'walkie')).toBe(96_000);
 	});
 });
+
+describe('earcon choices (P2.3)', () => {
+	it('sounds radio earcons at 60% by default, and keeps a choice within 0 to 1', () => {
+		expect(DEFAULTS).toMatchObject({ earcons: true, earconVolume: 0.6 });
+		expect(parseSettings(JSON.stringify({ earcons: false, earconVolume: 0.25 }))).toMatchObject({
+			earcons: false,
+			earconVolume: 0.25
+		});
+		expect(parseSettings(JSON.stringify({ earcons: 'no', earconVolume: 7 }))).toMatchObject({
+			earcons: true,
+			earconVolume: 1
+		});
+	});
+});

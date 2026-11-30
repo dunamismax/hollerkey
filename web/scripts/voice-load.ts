@@ -7,7 +7,7 @@
 // It starts a mediasoup worker as the voice service does (the same codec and
 // Router settings, src/lib/server/voice/media.ts) and fills it with rooms of
 // each size in `people`, of whom `talking` send audio all the time (never more
-// than the room's people, nor MAX_SPEAKERS, the most a room lets send at once): 50 packets a second of
+// than the room's people, nor speakerCap, the most a room lets send at once): 50 packets a second of
 // 181 bytes each, the size of a 64 kbps Opus frame sealed with SFrame. Each
 // person's audio arrives encrypted (SRTP, AES-128-GCM, as browsers negotiate)
 // and is forwarded, encrypted again, to everyone else in the room, which is
@@ -25,7 +25,7 @@ import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { createWorker, type types as ms } from 'mediasoup';
 import { MEDIA_CODECS } from '../src/lib/server/voice/media.ts';
-import { MAX_SPEAKERS } from '../src/lib/voice/signalling.ts';
+import { speakerCap } from '../src/lib/voice/signalling.ts';
 
 const { values } = parseArgs({
 	options: {
@@ -225,7 +225,7 @@ console.log(`${SECONDS} s a run, on ${process.platform} ${process.arch}, Node ${
 const done = new Set<string>();
 for (const people of numbers(values.people)) {
 	for (const asked of numbers(values.talking)) {
-		const talking = Math.min(asked, people, MAX_SPEAKERS);
+		const talking = Math.min(asked, people, speakerCap(people));
 		for (const rooms of numbers(values.rooms)) {
 			// A room of 4 with 16 talking is a room of 4 with 4 talking: run it once.
 			const shape = `${rooms}x${people}:${talking}`;

@@ -10,7 +10,8 @@ const settings = {
 	mode: 'call' as const,
 	persistent: false,
 	direct: false,
-	expiresAt: null
+	expiresAt: null,
+	floor: { control: 'single' as const, seconds: 60 }
 };
 
 describe('a room runner', () => {
@@ -46,8 +47,8 @@ describe('a room runner', () => {
 		).rejects.toThrow('refused');
 		await runner.change(() => {});
 		expect(told).toEqual([
-			{ state: true, people: true },
-			{ state: true, people: false }
+			{ state: true, people: true, floor: false },
+			{ state: true, people: false, floor: false }
 		]);
 	});
 

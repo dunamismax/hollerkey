@@ -107,7 +107,7 @@ export type VoiceRoomOptions = {
 	// Whether the microphone sends now: false while the person has muted
 	// themself, or holds no walkie-talkie key. True by default. A producer made
 	// while it is false starts paused at the service, so it never counts among
-	// the room's speakers (MAX_SPEAKERS) until it sends.
+	// the room's speakers (speakerCap) until it sends.
 	sending?: boolean;
 	// What the person says of themself to everyone else (`status`).
 	status?: PeerStatus;
@@ -370,7 +370,8 @@ class VoiceSession {
 
 	// Start or stop sending: a mute, or a walkie-talkie key pressed or let go.
 	// Starting is refused (`Refused`, 'too-many') while the room already has
-	// MAX_SPEAKERS sending; the producer then stays paused.
+	// as many sending as it carries (speakerCap, Q-15); the producer then
+	// stays paused.
 	setSending(sending: boolean): Promise<void> {
 		this.#sending = sending;
 		return this.#later(() => this.#pause(!sending || !this.#options.track));
