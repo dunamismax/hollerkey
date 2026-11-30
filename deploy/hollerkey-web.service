@@ -36,8 +36,9 @@ Environment=SHUTDOWN_TIMEOUT=10
 # member lists, signed with the voice key the session secret derives, and give
 # their members voice tokens (P2.1). A release candidate never uses it.
 Environment=HOLLERKEY_VOICE_URL=http://127.0.0.1:4325
-# No HOLLERKEY_APPLE_APP_IDS yet: the site association file is served once the
-# iPhone and iPad app opens invite links (P4.2), as D9QMP3LP8H.com.hollerkey.app (Q-3).
+# The site association file: the iPhone and iPad app opens invite links, /r/*
+# (P4.2, Q-3).
+Environment=HOLLERKEY_APPLE_APP_IDS=D9QMP3LP8H.com.hollerkey.app
 # DATABASE_URL for the hollerkey_web role, from deploy/setup-database.sh.
 EnvironmentFile=/etc/web-apps/hollerkey/web.env
 # The secret that signs session cookies (deploy/setup-database.sh makes it once),

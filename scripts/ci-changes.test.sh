@@ -42,6 +42,7 @@ expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=false mls=false' ios/HollerKeyKit/Tests/HollerKeyKitTests/ContrastTests.swift
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=false mls=false' ios/HollerKeyKit/Fixtures/protocol.json ios/HollerKeyKit/Package.swift
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/room/words.ts
+expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/room/ios-links.spec.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/styles/theme.css
 expect 'quick=false e2e=false voice=false ios_package=false ios_ui=false mls=true' ios/mls/src/lib.rs
 expect 'quick=false e2e=false voice=false ios_package=false ios_ui=false mls=true' ios/mls/swift/Package.swift ios/mls/Cargo.lock

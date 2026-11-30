@@ -1,0 +1,105 @@
+{
+	"note": "Written by pnpm ios:fixtures (web/src/lib/room/ios-links.spec.ts). Never edit by hand.",
+	"fragments": [
+		{
+			"hash": "",
+			"kind": "none",
+			"secret": null
+		},
+		{
+			"hash": "#",
+			"kind": "none",
+			"secret": null
+		},
+		{
+			"hash": "#x=1",
+			"kind": "none",
+			"secret": null
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKw",
+			"kind": "secret",
+			"secret": "00254a6f94b9de03284d7297bce1062b"
+		},
+		{
+			"hash": "#k=BSpPdJm-4wgtUnecweYLMFV6n8TpDjNYfaLH7BE2W4A",
+			"kind": "secret",
+			"secret": "052a4f7499bee3082d52779cc1e60b30557a9fc4e90e33587da2c7ec11365b80"
+		},
+		{
+			"hash": "#k=CS5TeJ3C5wwxVnugxeoPNFl-o8jtEjdcgabL8BU6X4SpzvMYPWKHrNH2G0Bliq_U-R5DaI2y1_whRmuQtdr_JA",
+			"kind": "secret",
+			"secret": "092e53789dc2e70c31567ba0c5ea0f34597ea3c8ed12375c81a6cbf0153a5f84a9cef3183d6287acd1f61b40658aafd4f91e43688db2d7fc21466b90b5daff24"
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEG",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGK1B1mr_kCS5TeJ3C5wwxVnugxeoPNFl-o8jtEjdcgabL8BU6X4SpzvMYPWKHrNH2G0A",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=yO0SN1yBpsvwFTpfhKnO8xg",
+			"kind": "secret",
+			"secret": "c8ed12375c81a6cbf0153a5f84a9cef318"
+		},
+		{
+			"hash": "#k=ye4TOF2Cp8zxFjtgharP9Bk-",
+			"kind": "secret",
+			"secret": "c9ee13385d82a7ccf1163b6085aacff4193e"
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKw&x=1",
+			"kind": "secret",
+			"secret": "00254a6f94b9de03284d7297bce1062b"
+		},
+		{
+			"hash": "#x=1&k=ACVKb5S53gMoTXKXvOEGKw",
+			"kind": "secret",
+			"secret": "00254a6f94b9de03284d7297bce1062b"
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKw&k=ACVKb5S53gMoTXKXvOEGKw",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKw=",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKB",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=+CVKb5S53gMoTXKXvOEGKw",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#k=ACVKb5S53gMoTXKXvOEGKwA",
+			"kind": "secret",
+			"secret": "00254a6f94b9de03284d7297bce1062b00"
+		},
+		{
+			"hash": "#k=",
+			"kind": "invalid",
+			"secret": null
+		},
+		{
+			"hash": "#K=ACVKb5S53gMoTXKXvOEGKw",
+			"kind": "none",
+			"secret": null
+		},
+		{
+			"hash": "k=ACVKb5S53gMoTXKXvOEGKw",
+			"kind": "secret",
+			"secret": "00254a6f94b9de03284d7297bce1062b"
+		}
+	]
+}

@@ -62,7 +62,7 @@ while IFS= read -r file; do
 				web/package.json | web/pnpm-lock.yaml | web/pnpm-workspace.yaml | web/patches/*) all ;;
 				# What the app speaks to or is generated from (AGENTS.md section 4).
 				web/src/lib/protocol-v1.ts | web/src/lib/server/api/* | web/src/lib/server/room/* | \
-					web/server/* | web/src/lib/room/words.ts | web/src/lib/room/ios-display.spec.ts | \
+					web/server/* | web/src/lib/room/words.ts | web/src/lib/room/ios-*.spec.ts | \
 					web/src/lib/art/ios-art.spec.ts | web/src/styles/theme.css | web/src/styles/kit.css | \
 					web/src/styles/contrast.ts | web/scripts/protocol-swift.ts | \
 					web/scripts/art/* | web/scripts/generate-art.js)

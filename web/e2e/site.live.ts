@@ -60,6 +60,20 @@ test('serves the client with the site headers', async ({ request, baseURL }) => 
 	}
 });
 
+test('names the app for invite links', async ({ request }) => {
+	// iOS reads this before an invite link opens the app (P4.2): the app's id and /r/* alone.
+	const association = await request.get('/.well-known/apple-app-site-association');
+	expect(association.status()).toBe(200);
+	expect(association.headers()['content-type']).toContain('application/json');
+	const { applinks } = await association.json();
+	expect(applinks.details).toEqual([
+		{
+			appIDs: ['D9QMP3LP8H.com.hollerkey.app'],
+			components: [{ '/': '/r/*', comment: 'A room’s invite link' }]
+		}
+	]);
+});
+
 test('www sends visitors to the site', async ({ request, baseURL }) => {
 	test.skip(!baseURL?.startsWith('https://hollerkey.com'), 'only the public site has www');
 	const response = await request.get('https://www.hollerkey.com/some/path?x=1', {

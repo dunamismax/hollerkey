@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Invite links open the app (P4.2, D-5): hollerkey.com serves the association file
+	     naming /r/* for D9QMP3LP8H.com.hollerkey.app (appSiteAssociation in
+	     web/server/app.ts, HOLLERKEY_APPLE_APP_IDS). A self-hosted server's links open in
+	     the browser, which offers the app; the app reads them when shared to it. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:hollerkey.com</string>
+	</array>
+</dict>
+</plist>
