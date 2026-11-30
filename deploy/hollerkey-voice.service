@@ -5,9 +5,8 @@
 # MLS group, holds no key that could open a frame, and keeps its rooms in memory
 # only (docs/voice.md).
 #
-# Until P1.4 builds the voice service, a release has no build/voice/voice.js:
-# update.sh installs this unit but does not enable or start it, and
-# ConditionPathExists= below keeps it from starting by accident.
+# A release without build/voice/voice.js (none since P1.4) would leave it
+# installed and not started: ConditionPathExists= below keeps it from starting.
 #
 # It is a unit of its own, apart from hollerkey-web, for two reasons. It is
 # the one HollerKey process that listens beyond loopback: media arrive on UDP
@@ -53,6 +52,10 @@ Environment=VOICE_ORIGINS=https://hollerkey.com,hollerkey-voice://app
 # which the site's own name points at. The router and the Windows host forward
 # 3479 here (Q-1).
 Environment=VOICE_MEDIA_PORT=3479 VOICE_LISTEN_IPS=0.0.0.0
+# One mediasoup worker: a WebRtcServer belongs to one worker, so each worker
+# of a pool needs a port of its own (3479 + n), and only 3479 is forwarded
+# here (Q-14). P1.6 measures what one worker carries on this host.
+Environment=VOICE_WORKERS=1
 Environment=VOICE_ANNOUNCED_HOST=hollerkey.com
 # The voice key, derived from the site's secret by update.sh
 # (`voice.js derive-key`): tokens from the web service verify under it, and
@@ -102,7 +105,7 @@ SocketBindAllow=tcp:4325
 SocketBindAllow=udp:3479
 SocketBindAllow=tcp:3479
 SocketBindDeny=any
-# The platform's defaults until P1.6 and P6.4 measure the worker pool.
+# The platform's defaults until P1.6 and P6.4 measure the worker.
 MemoryHigh=256M
 MemoryMax=512M
 TasksMax=64

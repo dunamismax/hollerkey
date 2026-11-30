@@ -91,7 +91,12 @@ if ((voice)); then
     # The hashes of the files the release's pages run (P1.4).
     status=$(fetch /voice-files.json)
     [[ $status == 200 ]] || fail "/voice-files.json answered $status"
-    grep -q 'sframe.worker' "$work/body" || fail "/voice-files.json does not list the voice worker"
+    grep -q '"format": 1' "$work/body" || fail "/voice-files.json is not a list of format 1"
+    # Until a page runs voice (the room screen, Phase 3), `voice` is empty; once
+    # one does, the list must name the SFrame worker.
+    if ! grep -q '"voice": {}' "$work/body"; then
+        grep -q 'sframe.worker' "$work/body" || fail "/voice-files.json does not list the voice worker"
+    fi
 fi
 
 if ((!candidate)); then

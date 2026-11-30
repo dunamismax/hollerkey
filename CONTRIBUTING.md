@@ -59,6 +59,17 @@ PORT=8000 ORIGIN=http://127.0.0.1:8000 HOLLERKEY_SECRET_FILE=../artifacts/secret
 
 When you add or change a message, change `protocol-v1.ts`, its schema in `src/lib/server/api/protocol.ts` and `docs/protocol.md` together, with the code that answers it. `pnpm check` fails while a schema and its type differ.
 
+### The voice service
+
+`pnpm build` bundles it into `build/voice/voice.js` with mediasoup's worker beside it. To run it next to a local server, with the same secret, so the server's voice tokens open it:
+
+```sh
+HOLLERKEY_SECRET_FILE=../artifacts/secret VOICE_ORIGINS=http://127.0.0.1:8000 \
+  VOICE_MEDIA_PORT=0 VOICE_WORKERS=2 VOICE_LISTEN_IPS=127.0.0.1 node build/voice/voice.js
+```
+
+It listens on `127.0.0.1:4325` (`HOST`, `PORT`). `VOICE_MEDIA_PORT=0` lets each worker pick free media ports; with a number, worker n takes that port plus n, UDP and TCP. The header of `web/voice/server.ts` lists every setting, and [docs/voice.md](docs/voice.md#the-voice-service-as-built-p14) the design. Firefox needs a LAN address in `VOICE_LISTEN_IPS` as well as loopback (AGENTS.md section 9).
+
 For work on the pages alone, `pnpm dev` serves them with hot reload and forwards `/api` and `/ws` to a built server on port 8000 (`HOLLERKEY_BACKEND`) and `/voice` to a voice service on 4325 (`HOLLERKEY_VOICE_BACKEND`).
 
 ### The content security policy
@@ -165,7 +176,7 @@ A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seco
 | --- | --- |
 | `setup-database.sh` | Creates the `hollerkey` and `hollerkey_test` databases, the four roles, their `pg_hba.conf` rules, the root-only env files in `/etc/web-apps/hollerkey/` and the session secret in `/var/lib/hollerkey/secret`. Safe to rerun; it keeps passwords and the secret. |
 | `hollerkey-web.service` | The site: `build/start.js` on `127.0.0.1:4324` as a dynamic user. |
-| `hollerkey-voice.service` | The voice service on `127.0.0.1:4325` and media on UDP and TCP `3479`. Installed but not started until a release has `build/voice/` (`P1.4`). |
+| `hollerkey-voice.service` | The voice service (`build/voice/voice.js`, since `P1.4`) on `127.0.0.1:4325`, with one media worker on UDP and TCP `3479` (`Q-14`). |
 | `hollerkey.com.caddy` | The Caddy site: `/voice` to the voice service, everything else to the site, HSTS, rate limits, and no access log. |
 | `voice-firewall.nft` | Caps TCP connections to `3479` at 32 per IPv4 address or IPv6 `/64`, in its own `inet hollerkey_voice` table. |
 | `update.sh` | The fix-forward deploy of `origin/main`: build, stage, dump and migrate, candidate checks, switch, verify, voice, Caddy, record. |

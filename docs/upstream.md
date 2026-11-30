@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `88f1a44` (2026-11-30, "Record build 6's external TestFlight group and its Beta App Review").
+**Last reviewed:** `b59167f` (2026-11-30, "Test ci-changes.py's diff in a repository of its own (P6A.17)").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 4): `88f1a44`..`b59167f`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `8a55d19` | Split CI into a quick job and jobs a push calls for (P6A.17) | **ported** already as HollerKey `P1.0` (`b463eb8`, from the plan in `cd34c3e`): the quick job a deploy relies on, browser and voice jobs beside it, `scripts/ci-changes.sh` on the diff, and `ci-status.py` taking a skipped job's result from the nearest earlier run. RiverMind's script is Python (`.github/ci-changes.py`); HollerKey's stays shell. |
+| `b59167f` | Test ci-changes.py's diff in a repository of its own (P6A.17) | **skipped**: it tests how RiverMind's Python script reads git itself. HollerKey's `ci-changes.sh` reads a file list on standard input, which the workflow makes with `git diff`, and `ci-changes.test.sh` checks the rules on fixed lists. |
 
 ### Reviewed 2026-11-30 (run 3): `08b9236`..`88f1a44`
 

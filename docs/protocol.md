@@ -4,7 +4,7 @@ How a client talks to the room server: the HTTP API under `/api/` and the WebSoc
 
 [`web/src/lib/protocol-v1.ts`](../web/src/lib/protocol-v1.ts) is the source of truth for every body and message. This page describes it in prose. The server checks what clients send against it ([`web/src/lib/server/api/protocol.ts`](../web/src/lib/server/api/protocol.ts)), and the iPhone and iPad app's Swift types are generated from it (`pnpm protocol:swift`, from `P4.1`).
 
-Voice has its own protocol on `/voice`, spoken to the voice service. It arrives with `P1.4` and is described in `docs/voice.md`.
+Voice has its own protocol on `/voice`, spoken to the voice service: [voice signalling v1](#voice-signalling-v1), below, whose source is [`web/src/lib/voice/signalling.ts`](../web/src/lib/voice/signalling.ts).
 
 **What is served so far.** The configuration, guest sessions, and the socket's opening. Rooms, invites, floor control and moderation join this page with the Phase 2 step that builds each one. Nothing here describes a message the server does not yet answer.
 
@@ -168,3 +168,62 @@ A **network** is an IPv4 address, or an IPv6 `/64`: a phone on IPv6 holds a whol
 ### A release candidate
 
 A deploy starts the new release beside the live one, with `HOLLERKEY_CANDIDATE=1`, before it swaps them. A candidate answers `/healthz` and serves pages, and nothing else of the room server: `/api/*` is not answered and `/ws` closes with `1013`. It connects to the same database and only reads. Its `/healthz` adds `schema`, which says every table the release reads is there. It never reads or makes the secret file, and it never finishes a burn or removes an old guest: those are the live server's to do.
+
+## Voice signalling v1
+
+What a client and the voice service (`hollerkey-voice`, P1.4) say to each other on the WebSocket at `/voice`. [`web/src/lib/voice/signalling.ts`](../web/src/lib/voice/signalling.ts) is the source of truth; [docs/voice.md](voice.md#the-voice-service-as-built-p14) describes the design. It is apart from room protocol v1, which it never changes, and has a version of its own: `VOICE_PROTOCOL` is 1, and the service answers no other.
+
+**Messages.** Every message is one JSON text frame of at most 32 KiB; a binary frame or a larger one closes the socket (`4400`). A client sends requests, each with an `id` of its own choosing and a `type`, and the service answers each with the same `id` and `ok`, in the order they arrived: `{ "id": 3, "ok": true, ... }`, or `{ "id": 3, "ok": false, "error": "too-many" }`. The service also sends notices, which have `notice` and no `id`. MLS messages and GroupInfos travel as base64 (with padding) of their RFC 9420 TLS encoding.
+
+**Who may come in.** The first message is `hello` with `v`, `room` and `token`, sent within 10 seconds. The token comes from the room server (P2.1) to a member of the room and reads `v1.<room>.<member>.<publicRef>.<expires>.<nonce>.<hmac>`: HMAC-SHA256 under the voice key (derived from the site's secret with the label `hollerkey voice token key v1`) over the same fields, the signed text starting `voice:v1:`. It lasts 60 seconds and admits one socket. A guest's id is never in it. The room server tells the service who the room's members are (`POST /members` on loopback, below), and the service lets in nobody else. One socket a member: a second one for the same member number replaces the first (`4409`).
+
+| Request | Fields | Answer |
+| --- | --- | --- |
+| `hello` | `v`, `room`, `token` | `peer` (this socket's name), `member` and `publicRef` (what the token says), `service` and `group` (for the MLS group), `groupInfo` (null: create the group), `routerRtpCapabilities` (without the audio-level extension), `peers`, `silenced` (until when this person may not speak, in ms, or null) |
+| `group.create` | `groupInfo` | `epoch`, `leaf` |
+| `group.commit` | `commit`, `groupInfo` | `epoch`, `leaf` (the newcomer's own after an external commit, else null) |
+| `transport.create` | `direction` (`send` or `recv`) | `transport`, `iceParameters`, `iceCandidates`, `dtlsParameters` |
+| `transport.connect` | `transport`, `dtlsParameters` | nothing |
+| `transport.restart` | `transport` | `iceParameters` (new ICE credentials; everything on the transport stands) |
+| `produce` | `transport`, `rtpParameters`, `paused` (optional) | `producer` |
+| `producer.pause`, `producer.resume` | none | nothing |
+| `consume` | `transport`, `producer`, `rtpCapabilities` | `consumer`, `producer`, `rtpParameters` (the consumer starts paused) |
+| `consumer.pause`, `consumer.resume` | `consumer` | nothing |
+| `status` | `muted`, `deafened`, `listening` (optional) | nothing; everyone else hears a `peer` notice if it changed |
+
+A refused `group.create` or `group.commit` carries `groupInfo`, the state to start again from: null to create the group, else join it (again).
+
+**Audio.** A client sends audio only once it holds a leaf in the group, and never with the RTP audio-level extension (`not-allowed`). One producer a client, and at most 16 producers not paused in a room at once (Q-5): a `produce` or `producer.resume` past that is refused `too-many`, and the client tries again when someone stops. A walkie-talkie's producer is made with `paused: true` and resumed while its key is held, so it counts only then. A client consumes at most one stream of each other person, and never someone either of them blocked.
+
+| Notice | Fields | What it says |
+| --- | --- | --- |
+| `mls` | `message` | A commit the service accepted, or a removal it proposes: apply it. |
+| `producer` | `peer` | Someone sends audio now (or again, under a new leaf). |
+| `consumer.closed` | `consumer` | A stream this client consumed has ended. |
+| `left` | `peer` | Someone's socket closed. Their leaf, if they had one, is proposed for removal. |
+| `peer` | `peer` | Someone said they muted themself, deafened or listen only, or no longer. |
+| `media.reset` | none | The media server started again (its public address changed): every transport is gone. The group stands; make the transports again. |
+| `silenced` | `until` | This person may not speak until then (ms), and their producer is closed; null: they may again. |
+
+A `peer` is `{ peer, leaf, producer, muted, deafened }`, with `listening: true` added while it is true. Who a leaf is, a client reads from its own copy of the group, never from the service.
+
+**Errors.** `bad-request`, `unsupported-version`, `bad-token`, `not-member`, `unknown` (something this socket does not have), `too-many`, `not-allowed`, `full` (the service carries as many rooms or people as it is set to), `failed`, and the delivery service's MLS refusals: `malformed`, `no-group`, `group-exists`, `epoch-taken`, `bad-group-info`.
+
+**Close codes.**
+
+| Code | Why |
+| --- | --- |
+| `1012` | The service is restarting, or the media worker carrying this room died. Come back: a new room and group are made. |
+| `4400` | Not voice signalling v1, a frame too large, or no `hello` in time. |
+| `4401` | The token was refused. |
+| `4403` | The room no longer has this person as a member (they left or were kicked, or the room closed). |
+| `4409` | The same member joined again from another socket. |
+| `4410` | The group removed this client's leaf. |
+| `4429` | Too many messages, or hellos from one guest. |
+| `4503` | The service is full. |
+| `4504` | Never sent: a client's own code for audio that could not reach the media server though signalling did (P1.5). |
+
+**Member lists.** `POST /members` on the service's loopback port takes the room server's list of who may be in a room's voice: `{ room, at, members: [{ member, publicRef }], blocks: [[ref, ref]], silenced: [[ref, untilMs]] }`, signed in `x-voice-time` and `x-voice-signature` (HMAC-SHA256 under the voice key over `voice-members:v1:<time>:<body>`, within 30 seconds of the service's clock). It answers 204, or 401 for anything not signed so. A list older than the one applied (`at`) changes nothing. Anyone the list no longer names is closed with `4403` and their leaf proposed for removal. The room server sends a list again, one second later and then twice as long each time up to thirty seconds, until it gets a 204 or a newer list replaces it.
+
+**Limits.** A socket may send 60 messages at once and 20 a second after; a guest 120 at once and 40 a second across all their sockets, and 20 hellos then one every 3 seconds; an address (an IPv4 address or an IPv6 `/64`, by keyed hash) may open 30 sockets then one every 2 seconds. A room holds 50 people. `VOICE_MAX_ROOMS` and `VOICE_MAX_PEOPLE` cap the whole service. A socket that misses one 15-second ping is closed.
+
