@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `4c20c52` (2026-11-30, "Split AGENTS.md into scoped manuals and tighten workflow rules (D-28)").
+**Last reviewed:** `0fcccac` (2026-11-30, "Record iOS voice fix deploy and TestFlight build 8 upload (P5D.10, P5D.16)").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (owner's request): `4c20c52`..`0fcccac`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `bebbdeb` | Fix iOS table voice disconnecting when a second player joins (P5D.10) | **Ported, skipped and deferred by part.** HollerKey has no app, no voice web view and no room voice controller yet, so only `playback.ts` had the code the fix changed. **Ported** (`176feec`): `Playback`'s audio elements in the page, hidden and `playsinline`, and removed again; a paused element played again on its track's `unmute`; an `'interrupted'` `AudioContext` counted as held and asked to resume (`audio.spec.ts`, `voice/check/room.check.ts`). **Skipped:** `Playback`'s `autoplay` option (for taps that reach a web view through `evaluateJavaScript`; HollerKey's taps are the page's own), the `navigator.audioSession` bridge in `web/voice/app/bridge.svelte.ts`, `VoicePage.swift`, `VoiceViews.swift`, `AppVoice.swift` and `TableSounds.swift` (RiverMind's web-view app; `D-11` builds none). **Deferred:** the controller's half (`mic.raw` for `ended`, forgetting the microphone before closing it, join controls disabled while joining, problems shown) and whether an iPhone's Safari wants `navigator.audioSession.type` set, to `P3.2`; the lesson itself, one owner of the phone's audio session and an interruption that never leaves by itself, to `P5.3`, `P4.3a` and `P5.4` and to AGENTS.md section 8; a two-iPhone check first, to `P5.6a` (`Q-21`) and `P6.3`. **Not yet proven upstream:** RiverMind's owner had not re-tested build 8 on two iPhones when this was reviewed (its `P5D.16`); read that result at the next review and say here whether the fix held. |
+| `0fcccac` | Record iOS voice fix deploy and TestFlight build 8 upload (P5D.10, P5D.16) | **skipped**: tracker only. |
 
 ### Reviewed 2026-11-30 (run 8): `7a38e27`..`4c20c52`
 

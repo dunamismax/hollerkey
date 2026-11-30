@@ -21,7 +21,7 @@ The entire cryptographic, media-relay, audio-processing, and deployment foundati
 
 **Now:** Port and scale the E2EE voice stack (Phase 1), starting with SFrame (`P1.1`).
 
-**Next:** Build the room/invite/walkie-talkie control plane (Phase 2), the dedicated web radio and calling console (Phase 3), the native SwiftUI iPhone and iPad app with immediate cross-play (Phase 4), the true native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
+**Next:** Finish the live Walkie-Talkie on the web (Phase 2), then the native SwiftUI iPhone and iPad app (Phase 4) and its native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), then the rest of the web suite and the app's side of it: invites, meetings, safety and settings (Phase 3), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
 
 ## What HollerKey is
 
