@@ -15,11 +15,11 @@ HollerKey extracts and generalizes the battle-tested end-to-end encrypted voice 
 
 ## Status
 
-**Phase 0 · Foundation. Pre-1.0; `hollerkey.com` is live with a placeholder page.** The repository scaffold (`P0.1`), the database (`P0.2`), anonymous guest sessions with the room server's skeleton (`P0.3`), and live hosting on `ubuntu-vm` with fix-forward deploys (`P0.4`) are built. Nobody can talk on it yet.
+**Phase 1 · The E2EE voice stack. Pre-1.0; `hollerkey.com` is live with a placeholder page.** Phase 0 is done: the repository scaffold (`P0.1`), the database (`P0.2`), anonymous guest sessions with the room server's skeleton (`P0.3`), live hosting on `ubuntu-vm` with fix-forward deploys (`P0.4`), and the hardware radio design kit (`P0.5`, [docs/design.md](docs/design.md)). Nobody can talk on it yet.
 
 The entire cryptographic, media-relay, audio-processing, and deployment foundation is proven in production inside RiverMind Poker (`rivermind-poker`): RFC 9605 SFrame in a dedicated encoded-transform worker, RFC 9420 MLS group key agreement (`ts-mls` on the web and `mls-rs` in Rust for native iOS/iPadOS, verified byte-for-byte across 20,000 mixed-group steps), RNNoise WebAssembly noise suppression, Chromium echo-cancellation loopback, single-port UDP/TCP mediasoup forwarding, 4-word BIP-39 safety codes, anonymous signed guest sessions, and fix-forward zero-disruption deployment on `ubuntu-vm`.
 
-**Now:** The hardware-inspired visual kit (`P0.5`), then port and scale the E2EE voice stack in Phase 1.
+**Now:** Port and scale the E2EE voice stack (Phase 1), starting with SFrame (`P1.1`).
 
 **Next:** Build the room/invite/walkie-talkie control plane (Phase 2), the dedicated web radio and calling console (Phase 3), the native SwiftUI iPhone and iPad app with immediate cross-play (Phase 4), the true native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
 
@@ -53,8 +53,8 @@ The entire cryptographic, media-relay, audio-processing, and deployment foundati
 
 | Phase | What | Status |
 | --- | --- | --- |
-| 0 | Foundation: repo scaffold, Drizzle schema, anonymous room server, `hollerkey.com` hosting, tactile design kit | In progress |
-| 1 | E2EE voice stack: SFrame, MLS + `#k=` External PSK, multi-worker mediasoup SFU, RNNoise & playback, verification suite | |
+| 0 | Foundation: repo scaffold, Drizzle schema, anonymous room server, `hollerkey.com` hosting, tactile design kit | Done |
+| 1 | E2EE voice stack: SFrame, MLS + `#k=` External PSK, multi-worker mediasoup SFU, RNNoise & playback, verification suite | Next |
 | 2 | Rooms & control plane: ephemeral/persistent rooms, invite suite, walkie-talkie floor control, meetings, safety controls | |
 | 3 | Dedicated web frontend: instant console, PTT screen, group call/meeting screen, invites/verification, accessibility, PWA, live launch | |
 | 4 | Native iPhone & iPad app: SwiftUI + `HollerKeyKit`, Universal Links, QR scanner, haptics, `Voice.bundle` cross-play, TestFlight | |
