@@ -415,6 +415,7 @@ Every invariant below was earned the hard way in RiverMind Poker; do not regress
 | `docs/design.md` | Hardware console visual kit, tokens, accessibility rules, earcon synthesis, and responsive layouts |
 | `docs/ios.md` | Native iOS/iPadOS architecture, native audio engine, CallKit, Action Button, and App Store privacy answers |
 | `docs/self-hosting.md` | Self-hosting HollerKey on Docker Compose or Linux systemd + Caddy |
+| `docs/images/` | The screenshots `README.md` shows: the console, a Walkie-Talkie channel on a phone and a desktop, and the design kit, captured from the built site at twice the pixel density. Take them again when those screens change |
 | This file (`AGENTS.md`) | Durable conventions, verified commands, and recurring pitfalls |
 
 Write plainly, in short sentences. Update this file at the end of a session when you discover a durable convention, verified command, or recurring pitfall; put session status and temporary workarounds in `BUILD.md`.

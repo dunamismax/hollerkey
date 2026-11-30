@@ -1,170 +1,264 @@
+<div align="center">
+
+<a href="https://hollerkey.com"><img src="web/static/favicon.svg" alt="" width="88" height="88"></a>
+
 # HollerKey
 
-**Anonymous, self-hosted, end-to-end encrypted walkie-talkie, voice calling, and group audio meetings over the internet.** At [hollerkey.com](https://hollerkey.com) you open a channel, share a link, a spoken code, or a QR code, and talk live from any desktop browser, mobile browser, or the native iPhone and iPad app. There is no sign-up, no phone number, no text chat, and no server that can hear a word you say.
+**A free, anonymous, end-to-end encrypted walkie-talkie for the internet.
+Open a channel, share the link, hold the key and talk. There is no sign-up,
+no text chat, and no server that can hear a word you say.**
 
-HollerKey extracts and generalizes the battle-tested end-to-end encrypted voice infrastructure built for [RiverMind Poker](https://github.com/dunamismax/rivermind-poker) — SFrame (RFC 9605) media encryption under MLS (RFC 9420) group keys over a zero-knowledge mediasoup SFU — into a dedicated voice communication platform built from the ground up for walkie-talkie push-to-talk, crystal-clear direct and group calls, and structured voice meetings.
+## [Open a channel at hollerkey.com &rarr;](https://hollerkey.com)
+
+[How the encryption works](docs/voice.md) &middot;
+[Where the build stands](#where-it-stands) &middot;
+[Run it yourself](#run-it-yourself)
+
+Free &middot; Open source &middot; No accounts &middot; No ads, analytics or trackers
 
 [![Test](https://github.com/dunamismax/hollerkey/actions/workflows/test.yml/badge.svg)](https://github.com/dunamismax/hollerkey/actions/workflows/test.yml)
 
-| | |
+<br>
+
+<a href="https://hollerkey.com">
+  <img src="docs/images/console.png" alt="The hollerkey.com console: a generated callsign with Edit, Randomize and Burn identity, and one button each for a new Walkie-Talkie channel, a 1-on-1 line, a group call and a group meeting." width="900">
+</a>
+
+</div>
+
+## Hold the key and talk
+
+**[hollerkey.com](https://hollerkey.com) is live, and the Walkie-Talkie works
+today** in any current desktop or phone browser. Nothing to install, nothing to
+sign up for:
+
+1. **Open a channel.** One tap on the console. You get a callsign like
+   *Whiskey Robin 42*; change it, or burn it and take another.
+2. **Share the link.** Anyone who opens it is in the room. Add a Room Secret
+   and the link carries a key the server never sees.
+3. **Hold the key.** One person talks at a time, like a real radio. Everyone
+   else hears you, live, with a roger beep when you let go.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/images/phone-join.png" alt="A Walkie-Talkie channel on a phone before joining: a large Join voice key, Join voice and Listen only buttons, a passphrase field, and three people in the room.">
+      <p align="center"><sub>Join to talk, or listen only</sub></p>
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/phone-transmit.png" alt="The same channel while transmitting: the key glows red and reads TX, on the air, the TX lamp is lit, a level meter moves and a timer counts down from 60 seconds.">
+      <p align="center"><sub>Hold the key: you are on the air</sub></p>
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/phone-receive.png" alt="The same channel on another phone: the RX lamp is lit, the status reads Whiskey Robin 42 is on the air, and the speaker's ring is green in the member list.">
+      <p align="center"><sub>Everyone else hears you, live</sub></p>
+    </td>
+  </tr>
+</table>
+
+What the Walkie-Talkie does today:
+
+- **A key built for a thumb.** Hold to talk, slide up to latch, or switch to
+  tap mode. On a keyboard, hold `Space` or `V`. The key never moves under your
+  finger, whatever happens in the room.
+- **Floor control.** One speaker at a time, with a 60-second timer so a stuck
+  key never blocks a channel, and a busy tone if you key up over someone. Or
+  choose Open PTT and let anyone talk.
+- **Radio sounds.** The key-down click, the roger beep, the busy tone and the
+  join and leave chimes are made on your device. Turn them off with one button.
+- **Clear audio.** 48 kHz Opus with RNNoise noise suppression, and forward
+  error correction that hides a lost packet.
+- **Rooms for up to 50.** Deafen, listen only, and a reading of your signal.
+- **Gone when you leave.** A channel lives in memory and vanishes when the last
+  person leaves. It never touches the database. Pick a Persistent Channel when
+  a family or a team wants one that stays.
+
+## Nobody in the middle
+
+Every word is encrypted on the device that speaks it and decrypted only on the
+devices in the room. The server passes along frames it cannot open.
+
+<div align="center">
+  <img src="docs/images/channel.png" alt="A Walkie-Talkie channel on a desktop with the safety code open: four words, fly hidden pact pause, and the note that everyone in the room sees the same four words." width="820">
+  <p><sub>Read the four words aloud. If everyone sees the same ones, nobody is listening in.</sub></p>
+</div>
+
+- **Two open standards.** Each audio frame is sealed with
+  [SFrame](https://www.rfc-editor.org/rfc/rfc9605.html) (RFC 9605) under keys
+  from an [MLS](https://www.rfc-editor.org/rfc/rfc9420.html) group (RFC 9420)
+  made of the people in the room. There is no unencrypted fallback: a frame
+  that cannot be sealed is dropped.
+- **A new key whenever the room changes.** Someone who leaves cannot hear what
+  is said after. Someone who arrives cannot hear what was said before.
+- **A safety code you check by voice.** Every room shows four words, the same
+  on every screen in the same group. If a device that is not in the room ever
+  holds the encryption, every microphone is held until it is gone.
+- **An optional Room Secret.** Lock a room with a `#k=` link or a spoken
+  passphrase. Browsers never send it, so not even a server that cheats can
+  join the conversation.
+- **A server that learns as little as it can.** It sees who is in a room and
+  when each person sends audio, never what they say. Audio levels stay on your
+  device, and nothing is recorded, transcribed or stored.
+- **No identity to leak.** No email, phone number, password or contact list.
+  No third-party analytics, ads or crash reporting.
+
+[docs/voice.md](docs/voice.md) has the threat model, including what HollerKey
+does *not* protect against, and the design in full.
+
+### Measured, not assumed
+
+Every claim is held to a check or a recorded measurement
+([the full figures](docs/voice.md#verification-and-measurements-p16)):
+
+| What | Result |
 | --- | --- |
-| **Live** | [hollerkey.com](https://hollerkey.com) |
-| **Progress** | [BUILD.md](BUILD.md), starting at **Now** |
-| **Working manual** | [AGENTS.md](AGENTS.md): conventions, invariants, commands, and toolchain |
-| **Source** | [GitHub](https://github.com/dunamismax/hollerkey) · [Codeberg](https://codeberg.org/dunamismax/hollerkey) |
+| A listener at the server with no key | Gets every frame and hears only noise; each person opens exactly the epochs they were in the room for |
+| The Room Secret | Found in no request, socket frame, console line or server log |
+| RFC 9605 test vectors | All 289 header vectors and the `0x0004` frame vector pass in Node, three browser engines and Swift |
+| Browser and app in one group | `ts-mls` and `mls-rs` agree across 21,509 group steps, open rooms and locked ones |
+| Mouth to ear, on a clear network | 65 to 80 ms for the call itself; 80 to 170 ms with noise suppression and playback, by browser |
+| 5% of packets lost on the way to a listener | Under 1% of the audio has to be covered up |
+| The voice service restarts, or a media worker dies | People are talking again in about a second |
+| One media worker | Forwards about 600 audio streams on the live host |
 
-## Status
+## Where it stands
 
-**Phase 1 · The E2EE voice stack. Pre-1.0; `hollerkey.com` is live with a placeholder page.** Phase 0 is done: the repository scaffold (`P0.1`), the database (`P0.2`), anonymous guest sessions with the room server's skeleton (`P0.3`), live hosting on `ubuntu-vm` with fix-forward deploys (`P0.4`), and the hardware radio design kit (`P0.5`, [docs/design.md](docs/design.md)). Nobody can talk on it yet.
-
-The entire cryptographic, media-relay, audio-processing, and deployment foundation is proven in production inside RiverMind Poker (`rivermind-poker`): RFC 9605 SFrame in a dedicated encoded-transform worker, RFC 9420 MLS group key agreement (`ts-mls` on the web and `mls-rs` in Rust for native iOS/iPadOS, verified byte-for-byte across 20,000 mixed-group steps), RNNoise WebAssembly noise suppression, Chromium echo-cancellation loopback, single-port UDP/TCP mediasoup forwarding, 4-word BIP-39 safety codes, anonymous signed guest sessions, and fix-forward zero-disruption deployment on `ubuntu-vm`.
-
-**Now:** Port and scale the E2EE voice stack (Phase 1), starting with SFrame (`P1.1`).
-
-**Next:** Finish the live Walkie-Talkie on the web (Phase 2), then the native SwiftUI iPhone and iPad app (Phase 4) and its native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), then the rest of the web suite and the app's side of it: invites, meetings, safety and settings (Phase 3), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
-
-## What HollerKey is
-
-- **Voice and audio only, forever.** No text messages, no chat history, no file attachments, no video feeds. Every control is built for fast, eyes-free or one-thumb voice communication.
-- **End-to-end encrypted with no unencrypted fallback.** Every Opus audio frame is sealed with SFrame (RFC 9605 `AES_128_GCM_SHA256_128`) under keys derived from an MLS (RFC 9420 `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`) group of the room's members. The media server relays ciphertext it cannot decrypt, strips RTP audio-level headers so it cannot tell who is speaking, and never records, transcribes, or buffers audio.
-- **Optional zero-knowledge room secret.** Any invite link can carry a `#k=<secret>` fragment (or spoken passphrase) that browsers never send to the server, mixed into the MLS group as an RFC 9420 External PSK so not even a compromised server can admit an uninvited listener.
-- **Verifiable by voice.** Every room epoch derives a 4-word BIP-39 safety code from the MLS epoch authenticator. Read four words aloud to verify zero man-in-the-middle; if an unauthorized leaf ever appears in the ratchet tree, outbound audio halts automatically.
-- **Completely anonymous.** No accounts, no emails, no phone numbers, no contact syncing, no passwords. Guests get an ephemeral signed session, an editable callsign, and a one-tap **Burn Identity** reset.
-- **Self-hosted, zero tracking.** Runs on your own Linux server or Docker host with automatic HTTPS through Caddy. No ads, no analytics, no crash-reporting SDKs, and the iPhone/iPad app can connect to `hollerkey.com` or any self-hosted HollerKey server.
-
-### What it is not
-
-- No text chat, DMs, or message logs — ever.
-- No user accounts, login walls, or persistent social graph in 1.0.
-- No unencrypted fallback, server-side recording, AI transcription, or third-party telemetry.
-- No proprietary SaaS relay required: everything runs on infrastructure you control.
-
-## Core capabilities
-
-- **Walkie-Talkie (Push-to-Talk):** Giant tactile hardware-inspired Transmit key (hold-to-talk, slide-to-latch, or tap-toggle), optional half-duplex **Floor Control** (one speaker at a time with transmission timer and priority break-in) or **Open PTT**, synthesized local radio audio cues (key-down click, Roger Beep, channel-busy tone, join/leave chimes), tactile iOS Core Haptics, Space/`V` hardware keyboard PTT, iOS Action Button shortcuts, and native background/lock-screen audio.
-- **Direct & Group Calls (Full-Duplex):** Open-mic voice with RNNoise noise suppression, echo cancellation, voice activity detection (VAD), per-speaker 0–200% volume sliders, local mute and block, toggleable spatial stereo panning, instant deafen, listen-only mode, live VU meters, network quality lamps, and selectable Opus bitrates (24 / 48 / 64 / 96 kbps).
-- **Group Meetings (Moderated Stage):** Ordered Raise Hand queue, room lock, knock-to-join waiting lobby (host approval before MLS admission), polite Mute All / Request Unmute, mid-call toggle between Walkie-Talkie and Open Discussion, kick/ban with immediate MLS key rotation, and host link rotation.
-- **Anonymous Invites & Discovery:** Direct invite links (`https://hollerkey.com/r/<code>` with `noindex` and leak-free link previews, opening natively via iOS Universal Links), short spoken channel codes (`XXXX-XXXX`), on-device QR code generator and scanner, one-time / expiring / max-use links, instant 1-tap **"Drop a Line"** 1-on-1 call, and device-local Saved Channel Presets (`CH 1–CH 8`).
-- **Ephemeral or Persistent Rooms:** Ephemeral ("Burn-on-Empty") rooms keep zero database rows and vanish from memory the moment the last person leaves. Persistent channels survive server restarts in PostgreSQL for families, teams, and recurring groups.
-
-## Roadmap
-
-[BUILD.md](BUILD.md) has every phase, step, acceptance criterion, decision, and open question.
+**Pre-1.0. The Walkie-Talkie is live on the web; the iPhone and iPad app is
+being built now.** Calls and meetings already run on the same encrypted
+engine, with their full screens still to come.
 
 | Phase | What | Status |
 | --- | --- | --- |
-| 0 | Foundation: repo scaffold, Drizzle schema, anonymous room server, `hollerkey.com` hosting, tactile design kit | Done |
-| 1 | E2EE voice stack: SFrame, MLS + `#k=` External PSK, multi-worker mediasoup SFU, RNNoise & playback, verification suite | Next |
-| 2 | Rooms & control plane: ephemeral/persistent rooms, invite suite, walkie-talkie floor control, meetings, safety controls | |
-| 3 | Dedicated web frontend: instant console, PTT screen, group call/meeting screen, invites/verification, accessibility, PWA, live launch | |
-| 4 | Native iPhone & iPad app: SwiftUI + `HollerKeyKit`, Universal Links, QR scanner, haptics, `Voice.bundle` cross-play, TestFlight | |
-| 5 | Native iOS/iPadOS audio engine: `mls-rs` XCFramework, Swift SFrame, native WebRTC/mediasoup, background audio, CallKit, Action Button | |
-| 6 | Self-hosting & hardening: Docker/Compose kit, observability, backups, cellular/NAT64 checks, multi-worker load test, security audit | |
-| 7 | App Store & 1.0 release: screenshots, privacy labels, documentation, license audit, `v1.0.0` | |
-| 8 | After 1.0 (not gating): dual-watch channel scan, Apple Watch, CarPlay, macOS menu bar, Android app, hardware PTT | |
+| 0 | Foundation: repository, database, anonymous sessions, hosting, the design kit | Done |
+| 1 | The encrypted voice stack: SFrame, MLS, the Room Secret, safety codes, the media service, noise suppression, and the checks above | Done |
+| 2 | Live Walkie-Talkie on hollerkey.com: rooms, floor control, radio sounds, the console and the push-to-talk screen | Done |
+| 4 | iPhone and iPad app: the SwiftUI app, `HollerKeyKit`, MLS in Rust and SFrame in Swift | **In progress** |
+| 5 | The app's native audio engine: background audio, CallKit, headset and Action Button push-to-talk, TestFlight | Next |
+| 3 | The rest of the web suite: spoken channel codes, QR codes, one-time links, group call and meeting screens, moderation, saved channels, settings | After the app |
+| 6 | Self-hosting kit for Docker and Linux, backups, load checks and a security audit | |
+| 7 | App Store release and `v1.0.0` | |
 
-## How it works
+Phases 4 and 5 run ahead of Phase 3 on purpose: the app comes first.
+[BUILD.md](BUILD.md) tracks every step, and
+[docs/roadmap.md](docs/roadmap.md) explains the order.
+
+### What it will never be
+
+- No text chat, direct messages or message history. Voice only.
+- No accounts, login walls or social graph.
+- No recording, transcription or telemetry on the server.
+- No service you are forced to trust: run your own from this repository.
+
+## How it is built
+
+<div align="center">
+  <img src="docs/images/design-kit.png" alt="Part of the HollerKey design kit: buttons, the four states of the push-to-talk key (hold to talk, transmitting, receiving, busy), status lamps, level meters and readouts." width="820">
+  <p><sub>One hardware-radio look, drawn in CSS and SVG. The same generator makes the web's art and the app's.</sub></p>
+</div>
 
 | Layer | Technology |
 | --- | --- |
-| Pages and assets | SvelteKit 3, Svelte 5, and strict TypeScript 6 on Node 26 through `adapter-node` |
-| Styling and art | Tailwind CSS 4 on a tokenized dark hardware palette; CSS and hand-drawn SVG generated by `pnpm art` (shared with iOS) |
-| Room server and API | TypeScript in the Node server (`hollerkey-web`), serving `/api/*`, `/ws` (room control protocol v1), and Universal Links |
-| Voice and media SFU | Standalone Node service (`hollerkey-voice`) running a multi-worker mediasoup pool on a single UDP+TCP media port; survives web deploys |
-| End-to-end encryption | SFrame (RFC 9605 `0x0004`) over Opus payloads, keyed from MLS (RFC 9420 `0x0001`, `ts-mls` on web, `mls-rs` in Rust on native iOS) with optional External PSK (`#k=`) |
-| Audio processing | 48 kHz Opus with FEC & DTX, RNNoise WebAssembly noise suppression, Web Audio per-speaker gain & spatial panner, Chromium loopback AEC, native Apple Voice Processing on iOS |
-| Database | PostgreSQL 18 with Drizzle ORM SQL migrations (used for persistent channels, revocable invites, guests, and safety; zero rows for ephemeral rooms) |
-| Native iPhone & iPad app | Swift 6 and SwiftUI (`HollerKey` + `HollerKeyKit` SPM package + `HollerKeyMLS` Rust XCFramework), supporting `hollerkey.com` and custom self-hosted servers |
-| Hosting | Self-hosted on Linux with Caddy (auto-HTTPS), sandboxed systemd units, and `nftables` TCP connection caps, plus a turnkey Docker Compose package |
-
-## Run locally
-
-The web and room server runs today; the voice service arrives with Phase 1 (`P1.4`). Run HollerKey locally with Node `26.13.1` (`web/.node-version`) and pnpm `12.18.0`:
-
-```sh
-cd web
-pnpm install --frozen-lockfile && pnpm build
-```
-
-Start the standalone voice service in one terminal and the web/room server in another:
-
-```sh
-# Terminal 1: voice SFU
-VOICE_PORT=4325 VOICE_MEDIA_PORT=0 VOICE_ORIGINS=http://127.0.0.1:8000 \
-  node build/voice/voice.js
-
-# Terminal 2: web & room server
-PORT=8000 ORIGIN=http://127.0.0.1:8000 \
-  HOLLERKEY_VOICE_URL=http://127.0.0.1:4325 \
-  HOLLERKEY_VOICE_PROXY=http://127.0.0.1:4325 \
-  HOLLERKEY_VOICE_OFFER=1 pnpm start
-```
-
-Open `http://127.0.0.1:8000` to start a walkie-talkie channel or group call. Set `DATABASE_URL` to a migrated PostgreSQL 18 database to persist channels and revocable invites across server restarts.
-
-## Repository layout
-
-Target layout established across Phases 0–6:
+| Pages and room server | SvelteKit 3, Svelte 5 and strict TypeScript 6 on Node 26. One server (`hollerkey-web`) answers the pages, `/api/*` and the room protocol on `/ws` |
+| Voice | A separate service (`hollerkey-voice`) running mediasoup on one UDP and TCP port. A deploy of the site never cuts a conversation |
+| Encryption | SFrame over Opus frames, keyed by MLS: `ts-mls` in browsers, `mls-rs` (Rust) in the app, with an optional External PSK |
+| Audio | 48 kHz Opus with FEC and DTX, RNNoise in WebAssembly, Web Audio playback; Apple's voice processing on iPhone and iPad |
+| Styling and art | Tailwind CSS 4 on the kit's own palette; `pnpm art` generates the SVG for the web and the tokens and assets for Swift |
+| Database | PostgreSQL 18 with Drizzle ORM, for guests and Persistent Channels. An ephemeral room writes no rows |
+| iPhone and iPad | Swift 6 and SwiftUI, with the logic in the `HollerKeyKit` package |
+| Hosting | Linux, Caddy for HTTPS, two sandboxed systemd units and an `nftables` connection cap |
 
 ```text
 hollerkey/
-├── AGENTS.md, BUILD.md, CONTRIBUTING.md   Working manual, build tracker, development guide
-├── web/                    SvelteKit app, Node room server, and standalone voice service
-│   ├── src/routes/         Console (/), room view (/r/[code]), /settings, public info pages
-│   ├── src/lib/room/       Walkie-talkie, group call, meeting, invite, and radio-cue UI
-│   ├── src/lib/voice/      SFrame (RFC 9605), MLS (RFC 9420), External PSK, safety code,
-│   │                       RNNoise, microphone, playback, signalling v1, MLS test vectors
-│   ├── src/lib/server/     Room engine, anonymous sessions, invites, safety, Drizzle DB,
-│   │                       voice service internals, CSP
-│   ├── server/             Node server entry: SvelteKit handler + /ws + /api + /healthz
-│   ├── voice/              Standalone voice service entry, check/measure suites, iOS bridge
-│   ├── drizzle/            PostgreSQL SQL migrations
-│   ├── patches/            RFC 9420 interop patch for ts-mls@1.6.4
-│   ├── scripts/            Art generator, Swift protocol generator, voice-files manifest, load test
-│   └── e2e/                Playwright suites (Chromium, Firefox, WebKit, visual, live)
-├── ios/                    Native iPhone & iPad app
-│   ├── HollerKey/          SwiftUI screens, haptics, radio earcons, CallKit, Action Button
-│   ├── HollerKeyKit/       Swift 6 package: protocol, API, room socket, SFrame, native audio, look
-│   ├── HollerKeyUITests/   XCUITest suites (walkie-talkie, meetings, invites, cross-play)
-│   ├── mls/                Rust crate on mls-rs (0.58.0) with C FFI, XCFramework build, Swift wrapper
-│   └── *.sh                test.sh, voice-crossplay.sh, screenshots.sh, release.sh
-├── deploy/                 systemd units, Caddy site, nftables rules, DB setup, update.sh, Docker kit
-├── docs/                   Voice cryptography, protocol, design kit, iOS, self-hosting, build history
-├── licenses/               GPL-3.0, App Store section 7 permission, and all third-party notices
-└── artifacts/              Generated measurements, captures, and test outputs (ignored by Git)
+├── web/        the SvelteKit app, the room server and the voice service
+├── ios/        the iPhone and iPad app, HollerKeyKit and the Rust MLS member
+├── deploy/     systemd units, the Caddy site, firewall rules and the deploy script
+├── docs/       voice design, protocol, design kit, iOS, roadmap
+└── licenses/   every third-party notice
 ```
 
-## Develop
+## Run it yourself
 
-Once scaffolded, the local verification gates (and CI jobs) are:
+You need Node `26.13.1` and pnpm `12.18.0` (`web/.node-version` and
+`web/package.json` pin them). Build once:
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+Then start three things, each in its own terminal, from `web/`:
+
+```sh
+# 1. The site and the room server. It makes the secret file on first start.
+PORT=8000 ORIGIN=http://127.0.0.1:8000 HOLLERKEY_SECRET_FILE=../artifacts/secret \
+  HOLLERKEY_VOICE_URL=http://127.0.0.1:4325 pnpm start
+```
+
+```sh
+# 2. The voice service, sharing that secret.
+HOLLERKEY_SECRET_FILE=../artifacts/secret VOICE_ORIGINS=http://localhost:5173 \
+  VOICE_MEDIA_PORT=0 VOICE_LISTEN_IPS=127.0.0.1 node build/voice/voice.js
+```
+
+```sh
+# 3. The pages, with /api, /ws and /voice forwarded to the two above.
+pnpm dev
+```
+
+Open `http://localhost:5173` in two browser windows, start a Walkie-Talkie in
+one, open its link in the other, and talk. Firefox also needs your machine's
+LAN address in `VOICE_LISTEN_IPS`. Set `DATABASE_URL` to a migrated PostgreSQL
+18 database to keep guests and Persistent Channels across restarts.
+
+On a real server, Caddy takes the place of step 3: `deploy/` holds the systemd
+units, the Caddy site and the deploy script that run hollerkey.com. A turnkey
+Docker Compose kit and a self-hosting guide come with Phase 6.
+
+## Working on the project
+
+The local checks, which CI runs too:
 
 ```sh
 (cd web && pnpm check && pnpm lint && pnpm test && pnpm build)
 (cd web && pnpm e2e)
 (cd web && pnpm voice:check && pnpm voice:mls)
 ios/test.sh
-ios/voice-crossplay.sh
 ```
 
-Database tests require `HOLLERKEY_TEST_DATABASE_URL` pointing to a disposable PostgreSQL 18 database whose name contains `test`. See [AGENTS.md](AGENTS.md) for the two-tier testing workflow, browser-engine gotchas, and all commands.
+The database tests need `HOLLERKEY_TEST_DATABASE_URL`, pointing at a
+disposable PostgreSQL 18 database whose name contains `test`.
 
-| Area | Start here |
-| --- | --- |
-| Working rules, invariants, and commands | [AGENTS.md](AGENTS.md) |
-| Build phases, decisions, and open questions | [BUILD.md](BUILD.md) |
-| Development setup and deployment guide | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Voice E2EE threat model, MLS/SFrame spec, and benchmarks | `docs/voice.md` (created in `P1.1`) |
-| Room & voice signalling protocol | [docs/protocol.md](docs/protocol.md) |
-| Visual tokens, hardware console art, and layout rules | `docs/design.md` (created in `P0.5`) |
-| Native iPhone/iPad architecture and App Store checklist | `docs/ios.md` (created in `P4.1`) |
-| Self-hosting on Linux or Docker | `docs/self-hosting.md` (created in `P6.1`) |
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- setup, every command, the tests, the
+  database and deploying; start here
+- [AGENTS.md](AGENTS.md) -- the conventions and invariants every change must
+  keep (written for AI agents, useful for humans too)
+- [BUILD.md](BUILD.md) -- the phases, steps, decisions and where work stands
+- [docs/voice.md](docs/voice.md) -- threat model, encryption design and
+  measurements
+- [docs/protocol.md](docs/protocol.md) -- the room protocol, the HTTP API and
+  voice signalling
+- [docs/design.md](docs/design.md) -- the design kit, tokens, sounds and layout
+  rules
+- [docs/ios.md](docs/ios.md) -- the iPhone and iPad app
 
-## Feedback
-
-Bug reports, security findings, and ideas are welcome as issues on [GitHub](https://github.com/dunamismax/hollerkey/issues) or [Codeberg](https://codeberg.org/dunamismax/hollerkey/issues).
+Found a bug, a security problem or have an idea? Open an issue on
+[GitHub](https://github.com/dunamismax/hollerkey/issues) or
+[Codeberg](https://codeberg.org/dunamismax/hollerkey/issues). The source is
+mirrored on both.
 
 ## Origins and license
 
-HollerKey's end-to-end encrypted voice engine, MLS/SFrame interop layer, mediasoup media service, anonymous invite architecture, and deployment tooling derive directly from the owner's [RiverMind Poker](https://github.com/dunamismax/rivermind-poker) project (its "table voice" system).
+HollerKey's voice engine comes from the owner's
+[RiverMind Poker](https://github.com/dunamismax/rivermind-poker), where it
+carries the voice at the poker tables. HollerKey takes that engine, turns
+tables into rooms of up to 50, and builds a voice-first product around it.
 
-HollerKey is licensed under the **GNU General Public License, version 3 or later (GPL-3.0-or-later)**, with the owner's additional permission under section 7 to distribute the iPhone and iPad app through the Apple App Store (`licenses/App-Store-permission.txt`). All third-party notices carried over from RiverMind Poker and any newly added dependencies are preserved in `licenses/`: RFC 9605 SFrame test vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 / MIT), BIP-39 English word list via `python-mnemonic` (MIT), RNNoise WebAssembly via `@sapphi-red/web-noise-suppressor` (MIT / Apache-2.0 / BSD-3-Clause), and the mediasoup SFU and its worker (ISC; `licenses/mediasoup.txt`).
+HollerKey is licensed under the **GNU General Public License, version 3 or
+later**. See [LICENSE](LICENSE). The owner grants an additional permission
+under section 7 to distribute the iPhone and iPad app through the App Store
+([licenses/App-Store-permission.txt](licenses/App-Store-permission.txt)).
+Third-party notices are kept in [`licenses/`](licenses/): the RFC 9605 test
+vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 or MIT), the BIP-39
+English word list (MIT), RNNoise through `@sapphi-red/web-noise-suppressor`
+(MIT, Apache-2.0 and BSD-3-Clause) and mediasoup (ISC).
