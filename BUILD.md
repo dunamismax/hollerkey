@@ -12,7 +12,7 @@ What is left to do before and after 1.0, and where it stands. Start with **Now**
 | --- | --- |
 | **Current phase** | [Phase 0 · Foundation, scaffold, and live infrastructure](#phase-0--foundation-scaffold-and-live-infrastructure). |
 | **Next step** | **P0.3 · Anonymous guest session, room protocol v1, and Node server skeleton** (`P0.1` and `P0.2`, done, are in `docs/build-history.md`), then **P0.5** (hardware-inspired design kit) and **P0.4** (`hollerkey.com` hosting on `ubuntu-vm`, an owner gate). |
-| **In progress** | None. |
+| **In progress** | **P0.3** · anonymous guest sessions, room protocol v1 and the Node server skeleton (claimed 2026-11-30). |
 | **Background run** | None. |
 | **Blockers** | None for Phases 0–3 locally (pushes to `main` have the owner's standing approval, D-15). Prerequisites to settle with the owner before live voice deploy / App Store: **Q-1** (public media port `3479` UDP+TCP forwarded on router → Windows host → `ubuntu-vm`, since `rivermind-poker-voice` owns `3478`), **Q-2** (confirm `127.0.0.1:4324` and `4325` free on `ubuntu-vm`), and **Q-3** (App Store bundle ID, display name, territory rules, and whether RiverMind's standing push/deploy/TestFlight approvals apply). Standing conditions inherited from this Mac and `ubuntu-vm`: (1) `pnpm install --frozen-lockfile` fetches mediasoup's worker binary from GitHub; (2) the iOS Simulator microphone emits silence on this Mac, so simulator voice tests inject a `#if DEBUG` tone; (3) `ssh root@ubuntu-vm` may pause at a Tailscale SSH browser check. |
 | **Live site** | `https://hollerkey.com` DNS is bought and configured; not yet deployed (awaits `P0.4`). |

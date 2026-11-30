@@ -15,11 +15,11 @@ HollerKey extracts and generalizes the battle-tested end-to-end encrypted voice 
 
 ## Status
 
-**Phase 0 · Foundation. Pre-1.0, DNS configured for `hollerkey.com`, not yet deployed.** The repository scaffold (`P0.1`) and the database (`P0.2`) are built.
+**Phase 0 · Foundation. Pre-1.0, DNS configured for `hollerkey.com`, not yet deployed.** The repository scaffold (`P0.1`), the database (`P0.2`), and anonymous guest sessions with the room server's skeleton (`P0.3`) are built.
 
 The entire cryptographic, media-relay, audio-processing, and deployment foundation is proven in production inside RiverMind Poker (`rivermind-poker`): RFC 9605 SFrame in a dedicated encoded-transform worker, RFC 9420 MLS group key agreement (`ts-mls` on the web and `mls-rs` in Rust for native iOS/iPadOS, verified byte-for-byte across 20,000 mixed-group steps), RNNoise WebAssembly noise suppression, Chromium echo-cancellation loopback, single-port UDP/TCP mediasoup forwarding, 4-word BIP-39 safety codes, anonymous signed guest sessions, and fix-forward zero-disruption deployment on `ubuntu-vm`.
 
-**Now:** The anonymous room server (`P0.3`), live `hollerkey.com` hosting (`P0.4`), and hardware-inspired visual kit (`P0.5`), then port and scale the E2EE voice stack in Phase 1.
+**Now:** The hardware-inspired visual kit (`P0.5`) and live `hollerkey.com` hosting (`P0.4`), then port and scale the E2EE voice stack in Phase 1.
 
 **Next:** Build the room/invite/walkie-talkie control plane (Phase 2), the dedicated web radio and calling console (Phase 3), the native SwiftUI iPhone and iPad app with immediate cross-play (Phase 4), the true native iOS/iPadOS background-audio and hardware-PTT engine (Phase 5), the turnkey self-hosting kit and hardening (Phase 6), and the 1.0 App Store and web release (Phase 7).
 
@@ -79,7 +79,7 @@ The entire cryptographic, media-relay, audio-processing, and deployment foundati
 
 ## Run locally
 
-Once Phase 0 (`P0.3`) and Phase 1 (`P1.4`) are built, run HollerKey locally with Node `26.13.1` (`web/.node-version`) and pnpm `12.18.0`:
+The web and room server runs today; the voice service arrives with Phase 1 (`P1.4`). Run HollerKey locally with Node `26.13.1` (`web/.node-version`) and pnpm `12.18.0`:
 
 ```sh
 cd web
@@ -94,7 +94,7 @@ VOICE_PORT=4325 VOICE_MEDIA_PORT=0 VOICE_ORIGINS=http://127.0.0.1:8000 \
   node build/voice/voice.js
 
 # Terminal 2: web & room server
-PORT=8000 ORIGIN=http://127.0.0.1:8000 HOLLERKEY_API=1 \
+PORT=8000 ORIGIN=http://127.0.0.1:8000 \
   HOLLERKEY_VOICE_URL=http://127.0.0.1:4325 \
   HOLLERKEY_VOICE_PROXY=http://127.0.0.1:4325 \
   HOLLERKEY_VOICE_OFFER=1 pnpm start
@@ -154,7 +154,7 @@ Database tests require `HOLLERKEY_TEST_DATABASE_URL` pointing to a disposable Po
 | Build phases, decisions, and open questions | [BUILD.md](BUILD.md) |
 | Development setup and deployment guide | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Voice E2EE threat model, MLS/SFrame spec, and benchmarks | `docs/voice.md` (created in `P1.1`) |
-| Room & voice signalling protocol | `docs/protocol.md` (created in `P0.3`) |
+| Room & voice signalling protocol | [docs/protocol.md](docs/protocol.md) |
 | Visual tokens, hardware console art, and layout rules | `docs/design.md` (created in `P0.5`) |
 | Native iPhone/iPad architecture and App Store checklist | `docs/ios.md` (created in `P4.1`) |
 | Self-hosting on Linux or Docker | `docs/self-hosting.md` (created in `P6.1`) |

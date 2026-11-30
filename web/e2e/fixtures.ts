@@ -18,7 +18,8 @@ export const withCsp = base.extend<{ cspViolations: string[] }>({
 });
 
 // One site (the Node server) per worker, on its own port, so projects run in parallel.
-// 8900 and up: other projects' browser tests on this machine use the 8800s.
+// 8900 and up: other projects' browser tests on this machine use the 8800s. A test
+// that starts a server of its own takes a port from `sparePort`.
 export const test = withCsp.extend<object, { server: SiteServer }>({
 	server: [
 		// eslint-disable-next-line no-empty-pattern
@@ -34,6 +35,11 @@ export const test = withCsp.extend<object, { server: SiteServer }>({
 });
 
 export { expect };
+
+/** A port for a server one test starts beside its worker's: 8950 and up, one per worker. */
+export function sparePort(parallelIndex: number): number {
+	return 8950 + parallelIndex;
+}
 
 export async function noOverflow(page: Page): Promise<void> {
 	const widths = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);

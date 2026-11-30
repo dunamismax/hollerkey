@@ -11,7 +11,8 @@ export default defineConfig({
 	// it at the start of a run, which would take another config's traces.
 	outputDir: 'test-results',
 	testMatch: '**/*.e2e.ts',
-	globalSetup: './e2e/global-setup.ts',
+	// In order: build the site, then start the one server on the test database.
+	globalSetup: ['./e2e/global-setup.ts', './e2e/database-setup.ts'],
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
 	timeout: 60_000,

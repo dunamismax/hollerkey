@@ -1,5 +1,7 @@
 // Runs the site as the browser tests see it: the built Node server
-// (`node build/start.js`) serving the pages itself, as the live site does.
+// (`node build/start.js`) serving the pages, the API and the sockets itself,
+// as the live site does. Guests live in memory; the one server the database
+// tests share (e2e/database-setup.ts) keeps them in the disposable test database.
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -65,12 +67,30 @@ export class Child {
 	}
 }
 
+/** The secret the test servers sign sessions with, so one's cookie opens on another, as across a deploy. */
+export const TEST_SECRET = 'the browser tests of the room server';
+
+export interface SiteOptions {
+	/**
+	 * A disposable, migrated database for the server to keep its guests in.
+	 * Without one, everything lives in memory.
+	 */
+	databaseUrl?: string;
+	/** Run as a release candidate (HOLLERKEY_CANDIDATE=1): checks only, no API and no rooms. */
+	candidate?: boolean;
+	/** More of the server's environment, such as HOLLERKEY_APPLE_APP_IDS. */
+	env?: NodeJS.ProcessEnv;
+}
+
 export class SiteServer {
 	/** The site's origin: the Node server. */
 	readonly url: string;
 	readonly #web: Child;
 
-	constructor(readonly port: number) {
+	constructor(
+		readonly port: number,
+		{ databaseUrl = '', candidate = false, env = {} }: SiteOptions = {}
+	) {
 		this.url = `http://127.0.0.1:${port}`;
 		this.#web = new Child(
 			'the Node server',
@@ -78,7 +98,17 @@ export class SiteServer {
 			process.execPath,
 			['build/start.js'],
 			WEB,
-			{ ...process.env, HOST: '127.0.0.1', PORT: String(port), ORIGIN: this.url }
+			{
+				...process.env,
+				HOST: '127.0.0.1',
+				PORT: String(port),
+				ORIGIN: this.url,
+				HOLLERKEY_SECRET: TEST_SECRET,
+				// Never a developer's database: only one a test names, and otherwise memory.
+				DATABASE_URL: databaseUrl,
+				HOLLERKEY_CANDIDATE: candidate ? '1' : '',
+				...env
+			}
 		);
 	}
 

@@ -36,7 +36,28 @@ pnpm e2e         # Playwright against the built server, in three engines, deskto
 PORT=8000 ORIGIN=http://127.0.0.1:8000 pnpm start    # node build/start.js
 ```
 
-`/healthz` answers `{"status":"ok","revision":null}` locally. On a deployed release `revision` is its commit.
+`/healthz` answers `{"status":"ok","revision":null}` locally, with `"database":"ok"` when the server has one. On a deployed release `revision` is its commit.
+
+### The room server
+
+The same Node server answers the HTTP API under `/api/` and the room protocol's WebSocket on `/ws`, ahead of SvelteKit. [docs/protocol.md](docs/protocol.md) describes both, and `web/src/lib/protocol-v1.ts` is their source. It reads its settings from the environment:
+
+| Variable | What it sets |
+| --- | --- |
+| `HOLLERKEY_SECRET_FILE` | The file holding the secret that signs session cookies, made (mode `0600`) if missing. `HOLLERKEY_SECRET` gives the secret itself instead. With neither, the server makes one for itself and sessions end when it stops. |
+| `DATABASE_URL` | PostgreSQL for guests. Without it they live in memory. |
+| `HOLLERKEY_ALLOWED_ORIGINS` | Other origins whose pages may use the API and the socket, comma-separated. |
+| `HOLLERKEY_APPLE_APP_IDS` | The app's ids (`<team>.com.hollerkey.app`). With them the site association file is served and invite links open the app. |
+| `HOLLERKEY_CANDIDATE=1` | Run as a release candidate: `/healthz` and pages only, reading the database and changing nothing. |
+
+To keep sessions across restarts while developing:
+
+```sh
+PORT=8000 ORIGIN=http://127.0.0.1:8000 HOLLERKEY_SECRET_FILE=../artifacts/secret \
+  DATABASE_URL=postgresql://localhost/hollerkey pnpm start
+```
+
+When you add or change a message, change `protocol-v1.ts`, its schema in `src/lib/server/api/protocol.ts` and `docs/protocol.md` together, with the code that answers it. `pnpm check` fails while a schema and its type differ.
 
 For work on the pages alone, `pnpm dev` serves them with hot reload and forwards `/api` and `/ws` to a built server on port 8000 (`HOLLERKEY_BACKEND`) and `/voice` to a voice service on 4325 (`HOLLERKEY_VOICE_BACKEND`).
 
@@ -54,10 +75,14 @@ So nothing inline is allowed: no `<style>` element, no `style="…"` attribute, 
 While working on a step, run what the change touches, in Chromium:
 
 ```sh
-pnpm e2e --project chromium --project chromium-phone e2e/site.e2e.ts
+pnpm e2e e2e/site.e2e.ts --project chromium --project chromium-phone
 ```
 
-Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone`. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
+Name the files before `--project`: it takes several values, and a file after it is read as a project.
+
+With `HOLLERKEY_TEST_DATABASE_URL` set, the run also starts one server on that database (`e2e/database-setup.ts`, port 8890), emptied and migrated first, for the tests of what the server keeps (`e2e/database.e2e.ts`). Without it those tests are skipped locally; in CI they fail instead. A test that needs a server of its own, such as a release candidate, starts one on `sparePort` (8950 and up).
+
+Before the last push of a session, run the whole local gate with the test database set: `pnpm check && pnpm lint && pnpm test && pnpm build`, then `pnpm e2e --project chromium --project chromium-phone` with the same variable set. CI runs all six browser projects on every push. Do not rebuild `build/` while Playwright is running, and run one heavy test run at a time ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)).
 
 ## PostgreSQL
 
