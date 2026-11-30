@@ -64,7 +64,7 @@ Build on the settled decisions (`D-n`). Use an open question’s default (`Q-n`)
 - tagging a release (`v1.0.0`, etc.) or publishing release notes;
 - a step marked **Owner gate**, or anything touching money, payments, or real identity;
 - changing a settled decision (`D-n`), deleting an unfinished step, lowering acceptance criteria, or reordering phases (raise these as an open question instead);
-- pushing/deploying to `hollerkey.com` or uploading/releasing on App Store Connect until `Q-3` records standing approval for HollerKey (note: once the owner confirms `Q-3` standing approval mirroring RiverMind Poker's D-21/D-23/D-26, record it in `D-15` and push/deploy/upload automatically after passing the full gate).
+- deploying to `hollerkey.com` or uploading/releasing on App Store Connect until `Q-3` records standing approval for HollerKey (once the owner confirms it, record it in `D-15` and deploy/upload automatically after passing the full gate). Pushing `main` to `origin` already has the owner's standing approval (`D-15`, 2026-11-30): push once the local gate passes.
 
 Approval for one owner-gated action does not carry over to the next.
 
@@ -77,7 +77,7 @@ Approval for one owner-gated action does not carry over to the next.
 ## 4. Git
 
 - **`main` only.** Never create branches, worktrees, or pull requests, and never force-push.
-- **Commit** verified work to `main` when a step or a coherent part of one is done, or when the owner asks. Push to `origin main` once approved (or automatically once `Q-3` grants standing push/deploy approval). `origin` has two push URLs, so one push updates both GitHub and Codeberg.
+- **Commit** verified work to `main` when a step or a coherent part of one is done, or when the owner asks. Push to `origin main` once the local gate passes: the owner gave standing approval for pushes (`D-15`). `origin` has two push URLs, so one push updates both GitHub and Codeberg.
 - **Testing in two tiers:**
   - **While working on a step:** run only what the change touches — `pnpm check`, affected Vitest files (including DB tests when schema/store changed), and Playwright in Chromium on the affected spec (`pnpm e2e --project chromium --project chromium-phone e2e/<file>`). Commit each step once it passes this tier and its criteria are verified.
   - **Once per session, before the last push:** run the full local gate. Always: from `web/`, `pnpm check && pnpm lint`, Vitest with `HOLLERKEY_TEST_DATABASE_URL` set, `pnpm build`, and `pnpm e2e --project chromium --project chromium-phone` with the test database set. Plus the targeted suites for what changed: `pnpm voice:check` when `web/src/lib/voice/` or `web/voice/` changed; `pnpm voice:mls` when MLS group/PSK/delivery or `ios/mls/` changed; `pnpm visual` when styles or markup changed; `ios/test.sh` (and `ios/voice-crossplay.sh` for voice changes) when `ios/`, the API, room protocol, voice signalling, or a ported file changed. Fix failures forward with a new commit before pushing.
