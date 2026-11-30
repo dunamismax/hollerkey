@@ -1,6 +1,154 @@
 <script lang="ts">
-	// The Phase 0 shell: the console (P3.1) replaces it. It says what HollerKey
-	// is and that it is not open yet, and promises nothing that is not built.
+	// The Instant Channel Console (P3.1): one tap makes a room and enters it.
+	// The guest is made on the first visit with no form and no account (D-3);
+	// their callsign is shown, editable, randomizable and burnable here. The
+	// options say how the next room is made: Ephemeral or Persistent (D-6),
+	// Single-Speaker Floor Control or Open PTT for a Walkie-Talkie channel
+	// (Q-18), and a Room Secret (`#k=`), made in this browser and carried only
+	// in the link's fragment, which never reaches the server (D-2).
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { onMount } from 'svelte';
+	import type * as p from '#lib/protocol-v1.ts';
+	import { burn, createRoom, dropALine, rename, session as openSession } from '#lib/room/client.ts';
+	import { fragmentOf, newLinkSecret } from '#lib/voice/psk.ts';
+
+	type Action = 'walkie_talkie' | 'line' | 'call' | 'meeting';
+
+	const actions: { id: Action; label: string; hint: string; glyph: string; key: string }[] = [
+		{
+			id: 'walkie_talkie',
+			label: 'New Walkie-Talkie',
+			hint: 'Push to talk, one speaker at a time',
+			glyph: 'sprite glyph glyph-radio',
+			key: 'ui-btn amber console-key'
+		},
+		{
+			id: 'line',
+			label: 'Drop a Line',
+			hint: 'A 1-on-1 call with a one-time link',
+			glyph: 'sprite glyph glyph-line',
+			key: 'ui-btn console-key'
+		},
+		{
+			id: 'call',
+			label: 'Start Group Call',
+			hint: 'Everyone talks at once, up to 50',
+			glyph: 'sprite glyph glyph-call',
+			key: 'ui-btn console-key'
+		},
+		{
+			id: 'meeting',
+			label: 'Start Group Meeting',
+			hint: 'Raise a hand to speak',
+			glyph: 'sprite glyph glyph-meeting',
+			key: 'ui-btn console-key'
+		}
+	];
+
+	let guest = $state<p.SessionResponse | null>(null);
+	let status = $state('Tuning in…');
+	let failure = $state<string | null>(null);
+	let busy = $state<Action | null>(null);
+
+	// The options of the next room.
+	let showOptions = $state(false);
+	let persistent = $state(false);
+	let control = $state<p.FloorControl>('single');
+	let locked = $state(false);
+
+	// The callsign editor and Burn Identity's confirmation.
+	let editing = $state(false);
+	let draft = $state('');
+	let confirmBurn = $state(false);
+	let field = $state<HTMLInputElement | null>(null);
+
+	onMount(() => {
+		void start();
+	});
+
+	async function start(): Promise<void> {
+		try {
+			guest = await openSession();
+			status = 'On the air';
+			failure = null;
+		} catch (error) {
+			status = 'Off the air';
+			failure = error instanceof Error ? error.message : 'The server cannot be reached.';
+		}
+	}
+
+	async function enter(action: Action): Promise<void> {
+		if (busy || !guest) return;
+		busy = action;
+		failure = null;
+		try {
+			const made =
+				action === 'line'
+					? await dropALine()
+					: await createRoom({
+							mode: action,
+							persistent,
+							floor: action === 'walkie_talkie' ? { control, seconds: 60 } : null
+						});
+			// The secret is made here and travels in the fragment alone.
+			const fragment = locked ? fragmentOf(newLinkSecret()) : '';
+			const path = resolve('/r/[code]', { code: made.invite.code });
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; the fragment is the Room Secret's
+			await goto(`${path}${fragment}`);
+		} catch (error) {
+			failure = error instanceof Error ? error.message : 'The room could not be made.';
+			busy = null;
+		}
+	}
+
+	function edit(): void {
+		if (!guest) return;
+		draft = guest.callsign;
+		editing = true;
+		confirmBurn = false;
+		queueMicrotask(() => field?.select());
+	}
+
+	async function saveCallsign(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		await takeCallsign(draft);
+	}
+
+	async function takeCallsign(callsign: string | null): Promise<void> {
+		if (!guest) return;
+		failure = null;
+		try {
+			const renamed = await rename(callsign);
+			guest = { ...guest, ref: renamed.ref, callsign: renamed.callsign };
+			editing = false;
+		} catch (error) {
+			failure = error instanceof Error ? error.message : 'The callsign could not be changed.';
+		}
+	}
+
+	async function burnIdentity(): Promise<void> {
+		failure = null;
+		try {
+			await burn();
+			guest = null;
+			confirmBurn = false;
+			editing = false;
+			status = 'Identity burned';
+			// A new identity, with nothing of the old one.
+			guest = await openSession();
+			status = 'On the air';
+		} catch (error) {
+			failure = error instanceof Error ? error.message : 'The identity could not be burned.';
+		}
+	}
+
+	function keydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape') {
+			editing = false;
+			confirmBurn = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -11,20 +159,191 @@
 	/>
 </svelte:head>
 
-<main class="mx-auto flex min-h-svh max-w-[640px] flex-col justify-center gap-6 px-6 py-12">
-	<p class="flex items-center gap-2 font-mono text-s tracking-[0.2em] text-amber uppercase">
-		<span class="ui-lamp standby"></span>Standby
+<svelte:window onkeydown={keydown} />
+
+<main class="mx-auto flex min-h-svh max-w-[720px] flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
+	<header class="flex flex-wrap items-center justify-between gap-3">
+		<h1 class="flex items-center gap-3 text-xl font-semibold">
+			<span class="sprite mark" aria-hidden="true"></span>HollerKey
+		</h1>
+		<p class="flex items-center gap-2 font-mono text-s tracking-[0.2em] text-amber uppercase">
+			<span class={guest ? 'ui-lamp rx' : 'ui-lamp standby'}></span>{status}
+		</p>
+	</header>
+
+	<section class="ui-panel flex flex-col gap-3" aria-label="Your callsign">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="flex flex-col gap-1">
+				<span class="text-xs tracking-[0.15em] text-mist uppercase">Your callsign</span>
+				<span class="ui-lcd amber" data-testid="callsign">{guest?.callsign ?? '· · ·'}</span>
+			</p>
+			<div class="flex flex-wrap gap-2">
+				<button class="ui-btn small" type="button" onclick={edit} disabled={!guest}>Edit</button>
+				<button
+					class="ui-btn small"
+					type="button"
+					onclick={() => takeCallsign(null)}
+					disabled={!guest}
+				>
+					Randomize
+				</button>
+				<button
+					class="ui-btn small"
+					type="button"
+					onclick={() => {
+						confirmBurn = true;
+						editing = false;
+					}}
+					disabled={!guest}
+				>
+					<span class="sprite glyph small glyph-burn" aria-hidden="true"></span>Burn identity
+				</button>
+			</div>
+		</div>
+		{#if editing}
+			<form class="flex flex-wrap items-end gap-2" onsubmit={saveCallsign}>
+				<label class="flex grow flex-col gap-1 text-s text-mist">
+					New callsign
+					<input
+						class="ui-field"
+						bind:this={field}
+						bind:value={draft}
+						maxlength="24"
+						minlength="2"
+						autocomplete="off"
+						spellcheck="false"
+						required
+					/>
+				</label>
+				<button class="ui-btn amber" type="submit">Save</button>
+				<button class="ui-btn" type="button" onclick={() => (editing = false)}>Cancel</button>
+			</form>
+		{/if}
+		{#if confirmBurn}
+			<div class="ui-alert flex flex-col gap-3" role="group" aria-label="Burn identity">
+				<p class="text-s text-paper">
+					Burning your identity takes you out of every room and erases everything this server keeps
+					about you. You get a new callsign.
+				</p>
+				<div class="flex flex-wrap gap-2">
+					<button class="ui-btn transmit" type="button" onclick={burnIdentity}>Burn it</button>
+					<button class="ui-btn" type="button" onclick={() => (confirmBurn = false)}>
+						Keep it
+					</button>
+				</div>
+			</div>
+		{/if}
+	</section>
+
+	<section class="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Start a room">
+		{#each actions as action (action.id)}
+			<button
+				class={action.key}
+				type="button"
+				onclick={() => enter(action.id)}
+				disabled={!guest || busy !== null}
+				aria-describedby="hint-{action.id}"
+			>
+				<span class={action.glyph} aria-hidden="true"></span>
+				<span class="flex flex-col items-start gap-1">
+					<span>{busy === action.id ? 'Tuning…' : action.label}</span>
+					<small id="hint-{action.id}" class="font-normal">{action.hint}</small>
+				</span>
+			</button>
+		{/each}
+	</section>
+
+	<section class="flex flex-col gap-3" aria-label="Room options">
+		<button
+			class="ui-btn small self-start"
+			type="button"
+			aria-expanded={showOptions}
+			aria-controls="room-options"
+			onclick={() => (showOptions = !showOptions)}
+		>
+			<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Room options
+		</button>
+		{#if showOptions}
+			<div id="room-options" class="ui-raised flex flex-col gap-4">
+				<fieldset class="flex flex-col gap-2">
+					<legend class="mb-2 text-s text-mist">How long the room lasts</legend>
+					<div class="flex flex-wrap gap-2">
+						<button
+							class="ui-btn choice small"
+							type="button"
+							aria-pressed={!persistent}
+							onclick={() => (persistent = false)}
+						>
+							Ephemeral
+						</button>
+						<button
+							class="ui-btn choice small"
+							type="button"
+							aria-pressed={persistent}
+							onclick={() => (persistent = true)}
+						>
+							Persistent
+						</button>
+					</div>
+					<p class="text-xs text-mist">
+						{persistent
+							? 'A Persistent Channel is kept, with a link that keeps working, until nobody joins it for 30 days.'
+							: 'An ephemeral room is never written down, and is gone the moment it empties.'}
+					</p>
+				</fieldset>
+				<fieldset class="flex flex-col gap-2">
+					<legend class="mb-2 text-s text-mist">Walkie-Talkie channels</legend>
+					<div class="flex flex-wrap gap-2">
+						<button
+							class="ui-btn choice small"
+							type="button"
+							aria-pressed={control === 'single'}
+							onclick={() => (control = 'single')}
+						>
+							Floor control
+						</button>
+						<button
+							class="ui-btn choice small"
+							type="button"
+							aria-pressed={control === 'open'}
+							onclick={() => (control = 'open')}
+						>
+							Open PTT
+						</button>
+					</div>
+					<p class="text-xs text-mist">
+						{control === 'single'
+							? 'One speaker at a time, for up to 60 seconds; others hear a busy tone.'
+							: 'Anyone keys up at any time.'}
+					</p>
+				</fieldset>
+				<fieldset class="flex flex-col gap-2">
+					<legend class="mb-2 text-s text-mist">Room Secret</legend>
+					<button
+						class="ui-btn choice small self-start"
+						type="button"
+						aria-pressed={locked}
+						onclick={() => (locked = !locked)}
+					>
+						<span class="sprite glyph small glyph-lock" aria-hidden="true"></span>Lock with a secret
+					</button>
+					<p class="text-xs text-mist">
+						The secret is made on this device and travels only in the link, after the #. The server
+						never sees it, so only people with the full link can hear the room.
+					</p>
+				</fieldset>
+			</div>
+		{/if}
+	</section>
+
+	<p class="min-h-6 text-s text-transmit" role="status" aria-live="polite">
+		{failure ?? ''}
 	</p>
-	<h1 class="flex items-center gap-3 text-xl font-semibold">
-		<span class="sprite mark" aria-hidden="true"></span>HollerKey
-	</h1>
-	<p class="text-l text-haze">
-		Anonymous, end-to-end encrypted walkie-talkie, voice calls and group audio meetings. No sign-up,
-		no text chat, and no server that can hear you.
-	</p>
-	<p class="border-t border-raised pt-6 text-s text-haze">
-		HollerKey is being built in the open and is not on the air yet. Follow the work on
-		<a href="https://github.com/dunamismax/hollerkey">GitHub</a> or
+
+	<footer class="mt-auto border-t border-raised pt-4 text-s text-haze">
+		No sign-up, no text chat, no tracking, and no server that can hear you. HollerKey is free
+		software on
+		<a href="https://github.com/dunamismax/hollerkey">GitHub</a> and
 		<a href="https://codeberg.org/dunamismax/hollerkey">Codeberg</a>.
-	</p>
+	</footer>
 </main>

@@ -1,9 +1,9 @@
 // Screenshots of fixed scenes, for comparing two builds pixel for pixel (P0.5).
 //
-// The pages take no data yet, so a scene is a page at a size and a pixel density,
-// with motion reduced (every lamp and speaking ring stands still) and a scene only
-// saved once two captures in a row agree. Phase 3 adds the console and the room's
-// screens, with whatever fixed guests and rooms they need.
+// A scene is a page at a size and a pixel density, with motion reduced (every lamp
+// and speaking ring stands still) and a scene only saved once two captures in a row
+// agree. The console (P3.1) is shown to a fixed guest, its session answered here so
+// its callsign is the same in every capture; the room's screens follow with P3.2.
 //
 //   VISUAL_OUT=../artifacts/visual/before-1 pnpm visual   at the old commit, two or three times
 //   VISUAL_OUT=../artifacts/visual/after pnpm visual      at the new one
@@ -33,10 +33,13 @@ const CONFIGS = [
 ];
 
 /** The scenes: a name and the page it shows. */
-const SCENES = [
-	{ name: 'shell', path: '/' },
+const SCENES: { name: string; path: string; ready?: string }[] = [
+	{ name: 'console', path: '/', ready: 'On the air' },
 	{ name: 'style', path: '/style' }
 ];
+
+/** The fixed guest the console shows. */
+const GUEST = { ref: 'VisualGuestRef01', callsign: 'Ridge Lark 42', created: false };
 
 /** Two captures in a row that agree, so a page still settling is never saved. */
 async function steady(page: Page): Promise<Buffer> {
@@ -62,10 +65,12 @@ test('captures every scene at every size and density', async ({ browser }, testI
 				locale: 'en-US',
 				timezoneId: 'UTC'
 			});
+			await context.route('**/api/session', (route) => route.fulfill({ json: GUEST }));
 			const page = await context.newPage();
 			for (const scene of SCENES) {
 				await page.goto(`${site.url}${scene.path}`);
 				await expect(page.locator('h1')).toBeVisible();
+				if (scene.ready) await expect(page.getByText(scene.ready)).toBeVisible();
 				await page.evaluate(() => document.fonts.ready);
 				const shot = await steady(page);
 				const dir = resolve(OUT, testInfo.project.name, `${size.width}x${size.height}@${density}x`);

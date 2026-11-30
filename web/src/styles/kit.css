@@ -177,6 +177,22 @@
 	padding: 0 calc(3 * var(--spacing));
 	font-size: var(--text-s);
 }
+/* A console key (P3.1): a tall key that makes a room in one tap, its glyph
+   left of a label and a line of hint. */
+.ui-btn.console-key {
+	min-height: 84px;
+	justify-content: flex-start;
+	gap: calc(3 * var(--spacing));
+	padding: calc(3 * var(--spacing)) calc(4 * var(--spacing));
+	font-size: var(--text-m);
+	line-height: 1.25;
+	text-align: left;
+	white-space: normal;
+}
+.ui-btn.console-key small {
+	font-size: var(--text-s);
+	font-weight: 400;
+}
 
 /* --- The push-to-talk key. ----------------------------------------------------------
    One large round key, its size fixed so that nothing near it ever moves: idle
