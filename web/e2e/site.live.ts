@@ -81,7 +81,7 @@ test('a guest opens the room socket through the proxy and burns its identity', a
 	page,
 	context
 }) => {
-	await page.goto('/');
+	await page.goto('/style');
 	const guest = await page.evaluate(async () => {
 		const session = (await (
 			await fetch('/api/session', { method: 'POST' })

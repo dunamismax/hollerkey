@@ -31,7 +31,7 @@ test('keeps a guest as one row, and erases it when they burn their identity', as
 	page,
 	context
 }) => {
-	await page.goto('/');
+	await page.goto('/style');
 	const guest = await page.evaluate(
 		async () => (await (await fetch('/api/session', { method: 'POST' })).json()) as SessionResponse
 	);
@@ -74,7 +74,7 @@ test('a release candidate beside the live server checks the database and changes
 	request
 }, testInfo) => {
 	// A guest of the live server, who stays as they are throughout.
-	await page.goto('/');
+	await page.goto('/style');
 	const guest = await page.evaluate(
 		async () => (await (await fetch('/api/session', { method: 'POST' })).json()) as SessionResponse
 	);

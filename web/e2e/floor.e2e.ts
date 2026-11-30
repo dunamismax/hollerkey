@@ -15,7 +15,7 @@ declare global {
 }
 
 async function connect(page: Page): Promise<SessionResponse> {
-	await page.goto('/');
+	await page.goto('/style');
 	return page.evaluate(async () => {
 		const session = (await (
 			await fetch('/api/session', { method: 'POST' })

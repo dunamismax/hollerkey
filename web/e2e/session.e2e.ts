@@ -31,7 +31,8 @@ test('a first visit makes a guest, and the page never sees the session cookie', 
 	context,
 	cspViolations
 }) => {
-	await page.goto('/');
+	// The design kit's page: the console (P3.1) would make the guest itself on load.
+	await page.goto('/style');
 	const config = await page.evaluate(
 		async () => (await (await fetch('/api/config')).json()) as ConfigResponse
 	);
@@ -74,7 +75,7 @@ test('a page opens the room socket, hears its new callsign, and is cut off when 
 	context,
 	cspViolations
 }) => {
-	await page.goto('/');
+	await page.goto('/style');
 	const guest = await page.evaluate(async () => {
 		const session = (await (
 			await fetch('/api/session', { method: 'POST' })
@@ -100,7 +101,7 @@ test('a page opens the room socket, hears its new callsign, and is cut off when 
 		.toEqual([{ type: 'welcome', protocol: 1, ref: guest.ref, callsign: guest.callsign }]);
 
 	// A message the server does not serve is refused, and the socket stays open.
-	await page.evaluate(() => window.__socket.send(JSON.stringify({ type: 'floor.claim' })));
+	await page.evaluate(() => window.__socket.send(JSON.stringify({ type: 'hand.raise' })));
 	await expect
 		.poll(async () => (await heard()).messages.at(-1))
 		.toEqual({
@@ -150,7 +151,7 @@ test('a page opens the room socket, hears its new callsign, and is cut off when 
 });
 
 test('a socket without a session is told so and closed', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/style');
 	const heard = await page.evaluate(
 		() =>
 			new Promise<Heard>((resolve) => {
