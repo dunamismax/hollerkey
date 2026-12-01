@@ -66,17 +66,9 @@ public final class OpusEncoder {
         input.frameLength = AVAudioFrameCount(samples.count)
         output.packetCount = 0
         output.byteLength = 0
-        var given = false
+        let feed = OneBuffer(input)
         var error: NSError?
-        let status = converter.convert(to: output, error: &error) { [input] _, status in
-            if given {
-                status.pointee = .noDataNow
-                return nil
-            }
-            given = true
-            status.pointee = .haveData
-            return input
-        }
+        let status = converter.convert(to: output, error: &error) { _, status in feed.next(status) }
         if status == .error { throw OpusError(description: error?.localizedDescription ?? "Opus encoding failed") }
         guard output.packetCount > 0, output.byteLength > 0 else { return nil }
         return Array(UnsafeRawBufferPointer(start: output.data, count: Int(output.byteLength)))
@@ -108,19 +100,31 @@ public final class OpusDecoder {
         input.packetDescriptions?[0] = AudioStreamPacketDescription(
             mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(packet.count))
         output.frameLength = 0
-        var given = false
+        let feed = OneBuffer(input)
         var error: NSError?
-        let status = converter.convert(to: output, error: &error) { _, status in
-            if given {
-                status.pointee = .noDataNow
-                return nil
-            }
-            given = true
-            status.pointee = .haveData
-            return input
-        }
+        let status = converter.convert(to: output, error: &error) { _, status in feed.next(status) }
         if status == .error { throw OpusError(description: error?.localizedDescription ?? "Opus decoding failed") }
         guard let channel = output.floatChannelData?[0] else { return [] }
         return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+    }
+}
+
+/// Hands a converter its one input buffer, once, then says there is no more for now. The
+/// converter's input block is `@Sendable` in Xcode 26's SDK (CI's), so it captures this
+/// and never a mutable flag or a buffer of its own (run 46554270303's warnings); the block
+/// runs inside `convert`, on the caller's thread, before `convert` returns.
+final class OneBuffer: @unchecked Sendable {
+    private var buffer: AVAudioBuffer?
+
+    init(_ buffer: AVAudioBuffer) { self.buffer = buffer }
+
+    func next(_ status: UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer? {
+        guard let buffer else {
+            status.pointee = .noDataNow
+            return nil
+        }
+        self.buffer = nil
+        status.pointee = .haveData
+        return buffer
     }
 }

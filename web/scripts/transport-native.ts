@@ -187,6 +187,12 @@ const SENDER = 0x1d2c3b4a;
 await check('the send transport connects: ICE, DTLS and SRTP', async () => {
 	await open(send);
 	await peer.until(() => peer.states.includes(1), 10_000, 'connected');
+	// The peer finishes its DTLS a moment before mediasoup has read the last flight
+	// (CI run 46554270303 saw 'connecting'): wait for mediasoup's own word, by the clock.
+	const until = Date.now() + 10_000;
+	while (send.dtlsState === 'connecting' && Date.now() < until) {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
 	if (send.dtlsState !== 'connected') throw new Error(`mediasoup's DTLS is ${send.dtlsState}`);
 });
 

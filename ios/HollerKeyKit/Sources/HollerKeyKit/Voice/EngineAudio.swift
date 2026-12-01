@@ -165,16 +165,8 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
             lock.unlock()
             return
         }
-        var given = false
-        converter.convert(to: out, error: nil) { _, status in
-            if given {
-                status.pointee = .noDataNow
-                return nil
-            }
-            given = true
-            status.pointee = .haveData
-            return buffer
-        }
+        let feed = OneBuffer(buffer)
+        converter.convert(to: out, error: nil) { _, status in feed.next(status) }
         if let channel = out.floatChannelData?[0] {
             pending.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
         }
