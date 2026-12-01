@@ -100,6 +100,9 @@ struct RoomView: View {
                 reader.cancel()
                 screen.lift()
             }
+            // Until the app has background audio (P5.4) it leaves voice in the background,
+            // and says so on return, rather than sit in a room the system has silenced.
+            if phase == .background { (screen.voice as? NativeVoice)?.backgrounded() }
         }
     }
 

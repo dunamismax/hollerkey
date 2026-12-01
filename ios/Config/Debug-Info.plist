@@ -3,6 +3,9 @@
 <plist version="1.0">
 <dict>
 	<!-- As Config/Info.plist, which release builds use: the launch screen is the chassis. -->
+	<!-- What the system shows when the app first asks for the microphone (P5.3). -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HollerKey sends your voice to the people in your room, encrypted end to end, only while you talk.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UILaunchScreen</key>

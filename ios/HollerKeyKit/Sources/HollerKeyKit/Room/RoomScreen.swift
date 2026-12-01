@@ -87,6 +87,8 @@ public final class RoomScreen {
         toggle = settings.bool(forKey: Self.toggleKey)
         earcons = settings.object(forKey: Self.earconsKey) as? Bool ?? true
         if let room = connection.room { heard(.room(RoomMessage(room: room))) }
+        // A call or another app took the audio: the key goes up, and the floor with it.
+        (voice as? NativeVoice)?.onInterrupted = { [weak self] in self?.socketLost() }
     }
 
     // MARK: - What the screen shows

@@ -23,8 +23,14 @@ public final class NativeVoice: VoiceEngine {
     /// How many people this app hears, and how many of them it has opened a frame from.
     public private(set) var hearing: [(member: Int?, level: Float, tally: SFrameTally)] = []
 
+    /// Called when something takes the audio away (a phone call): the room screen lets go
+    /// of the talk key, and with it the floor.
+    @ObservationIgnored public var onInterrupted: (@MainActor () -> Void)?
+
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private let audio: any VoiceAudio
+    @ObservationIgnored private let owner: VoiceAudioSession?
+    @ObservationIgnored private let microphoneAllowed: @MainActor () async -> Bool
     @ObservationIgnored private let makeSocket: SocketMaker
     @ObservationIgnored private let secret: @MainActor () -> RoomSecretFragment
     @ObservationIgnored private var session: VoiceSession?
@@ -45,33 +51,93 @@ public final class NativeVoice: VoiceEngine {
     static let giveUp: Duration = .seconds(120)
     static let unreachedLimit = 2
 
+    /// `owner` is the app's one owner of the audio session (nil on a Mac, in checks), and
+    /// `microphoneAllowed` asks the system for the microphone.
     public init(
-        api: APIClient, audio: any VoiceAudio, socket: @escaping SocketMaker = URLSessionRoomSocket.maker,
+        api: APIClient, audio: any VoiceAudio, owner: VoiceAudioSession? = nil,
+        microphoneAllowed: @escaping @MainActor () async -> Bool = { true },
+        socket: @escaping SocketMaker = URLSessionRoomSocket.maker,
         secret: @escaping @MainActor () -> RoomSecretFragment = { .none }
     ) {
         self.api = api
         self.audio = audio
+        self.owner = owner
+        self.microphoneAllowed = microphoneAllowed
         makeSocket = socket
         self.secret = secret
+        owner?.onPause = { [weak self] in self?.interrupted() }
+        owner?.onResume = { [weak self] in self?.resumed() }
+        owner?.onRebuild = { [weak self] in self?.rebuild() }
+        owner?.onGiveUp = { [weak self] reason in self?.leave(because: reason) }
     }
+
+    public static let noMicrophone =
+        "HollerKey may not use the microphone, so you joined listening only. To talk, allow the microphone for HollerKey in Settings."
+    public static let backgrounded =
+        "You left voice when HollerKey went to the background. Join again to talk. Staying in voice with the screen locked comes in the next build."
 
     public func join(room: String, microphone: Bool) async {
         guard phase == .out else { return }
         failure = nil
         phase = .joining
+        var microphone = microphone
+        if microphone, !(await microphoneAllowed()) {
+            microphone = false
+            failure = Self.noMicrophone
+        }
         self.room = room
         self.microphone = microphone
         listening = !microphone
         tries = 0
         unreached = 0
         do {
+            try owner?.enterVoice(microphone: microphone)
+            try audio.start(microphone: microphone)
             try await connect()
+            guard self.room == room else { return }
             phase = .inVoice
             startMeter()
         } catch {
+            stopAudio()
             phase = .out
             self.room = nil
             failure = Self.words(for: error)
+        }
+    }
+
+    /// Leaves voice and says why.
+    public func leave(because reason: String) {
+        leave()
+        failure = reason
+    }
+
+    /// The app went to the background. Until it has background audio (P5.4), it leaves
+    /// voice cleanly rather than sit in a room the system has silenced (RiverMind Q-16).
+    public func backgrounded() {
+        guard phase != .out else { return }
+        leave(because: Self.backgrounded)
+    }
+
+    private func stopAudio() {
+        audio.stop()
+        owner?.leaveVoice()
+    }
+
+    private func interrupted() {
+        if let session { Task { try? await session.setSending(false) } }
+        onInterrupted?()
+    }
+
+    private func resumed() {
+        // The key is up after an interruption; the engine plays on.
+        if microphone { try? audio.start(microphone: true) }
+    }
+
+    private func rebuild() {
+        do {
+            try (audio as? EngineAudio)?.rebuild()
+        } catch {
+            leave(because: Self.words(for: error))
         }
     }
 
@@ -82,6 +148,7 @@ public final class NativeVoice: VoiceEngine {
         session?.close()
         session = nil
         room = nil
+        stopAudio()
         phase = .out
         level = 0
         epoch = nil

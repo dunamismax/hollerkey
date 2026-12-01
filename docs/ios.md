@@ -1,6 +1,6 @@
 # The iPhone and iPad app
 
-HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and later, sharing every room and invite with people in browsers. Its foundation (`P4.1`), its MLS member (`P5.1`), its frame encryption (`P5.2`) and its connection to a server with invite links (`P4.2`) are built; its screens (`P4.3a`) and its native voice engine (`P5.3`) follow, in [BUILD.md](../BUILD.md)'s order. Ported from RiverMind Poker's app, whose hard-won lessons are in [AGENTS.md](../AGENTS.md#the-native-iphone-and-ipad-app).
+HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and later, sharing every room and invite with people in browsers. Its foundation (`P4.1`), its MLS member (`P5.1`), its frame encryption (`P5.2`) and its connection to a server with invite links (`P4.2`) are built; its screens (`P4.3a`) and its native voice engine (`P5.3`) are being built, in [BUILD.md](../BUILD.md)'s order. Ported from RiverMind Poker's app, whose hard-won lessons are in [AGENTS.md](../AGENTS.md#the-native-iphone-and-ipad-app).
 
 ## Layout
 
@@ -12,7 +12,7 @@ HollerKey's native app (`D-11`): Swift 6 and SwiftUI for iOS and iPadOS 26 and l
 | `ios/HollerKeyKit/Fixtures/` | What the TypeScript writes for the kit's tests to match (`pnpm ios:fixtures`). |
 | `ios/HollerKeyUITests/` | XCUITest suites, and `UITestSupport.swift`'s waits. |
 | `ios/Config/` | `Info.plist` (release), `Debug-Info.plist` (debug only: plain HTTP to this Mac and the `hollerkey-test://` scheme) and `HollerKey.entitlements` (`applinks:hollerkey.com`). |
-| `ios/mls/` | The Rust MLS member, its XCFramework and its Swift package `HollerKeyMLS` ([docs/voice.md](voice.md#the-apps-mls-member-as-built-p51)). The kit takes it as a dependency at `P5.3`. |
+| `ios/mls/` | The Rust MLS member and media transport, their XCFramework and the Swift package `HollerKeyMLS` ([docs/voice.md](voice.md#the-apps-mls-member-as-built-p51)). The kit depends on it since `P5.3`, and `ios/test.sh` builds the XCFramework when it is missing or stale. |
 | `ios/test.sh` | The app's checks (below). |
 
 ## Generated from the site
@@ -79,7 +79,11 @@ The room screen (`RoomView` on `RoomScreen`) is the page's Walkie-Talkie screen,
 
 Each key moment is felt (`Haptics`, Core Haptics, haptics only so the engine never touches the audio session): a sharp tap on keying up, a softer double on letting go, three buzzes on a busy or lost floor, a light pulse when someone else comes on the air. The radio cues go to `RadioCues`, which counts them and plays nothing until the one owner of the audio session and the native engine exist (`P5.3`).
 
-Voice is the `VoiceEngine` protocol, which `P5.3` fills. Until then the app runs `NoVoice`, whose join says in words that voice is not in this build yet; a debug build given `HOLLERKEY_VOICE=silent` runs `SilentVoice`, which joins and sends nothing, so the UI tests (`WalkieTalkieUITests`) and checks by hand work the floor on a real server: a channel made from the console keys up on a granted floor, and a second guest of the test's own on the air lights RX and makes the app's key busy.
+Voice is the `VoiceEngine` protocol. Since `P5.3` the app runs `NativeVoice` ([docs/voice.md](voice.md#the-apps-voice-session-as-built-p53)): the Rust MLS member and str0m transport, SFrame in Swift, Apple's Opus, and `EngineAudio` on `AVAudioEngine` with Apple's voice processing and a small jitter buffer for each person. A debug build given `HOLLERKEY_VOICE=silent` runs `SilentVoice`, which joins and sends nothing, so the UI tests (`WalkieTalkieUITests`) and checks by hand work the floor on a real server without audio: a channel made from the console keys up on a granted floor, and a second guest of the test's own on the air lights RX and makes the app's key busy. A debug build given `HOLLERKEY_VOICE_TONE=<Hz>` sends a pulsed tone in place of the Simulator's silent microphone.
+
+## The audio session (P5.3)
+
+One type owns the phone's audio session (`VoiceAudioSession`, with `SystemAudioSession` the only file that calls `AVAudioSession`; `ios/test.sh package` fails if another does, RiverMind `bebbdeb`): ambient from launch, play-and-record in voice chat mode in voice with the microphone, playback when listening only, and back to ambient, let go, on leaving. An interruption that begins stops sending and lets go of the talk key and the floor, and never leaves the room; one that ends with `shouldResume` goes on; one that lasts 30 s leaves voice and says why. A reset of the media services sets the session again and rebuilds the engine; a route that goes (AirPods out) moves the audio by itself. Until the app has background audio (`P5.4`), going to the background leaves voice and says so on return. The microphone is asked for at the first join; without it the app joins listening only and says how to allow it. What only a real iPhone can show (two phones in one room, a call mid-room, AirPods, the lock screen) is `P5.6a`'s and `P6.3`'s.
 
 ## What the app sends
 

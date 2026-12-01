@@ -14,6 +14,14 @@ public protocol VoiceAudio: AnyObject, Sendable {
     func play(_ samples: [Float], stream: String)
     /// That stream ended.
     func endStream(_ stream: String)
+    /// Starts the device's audio for a room's voice, and stops it after.
+    func start(microphone: Bool) throws
+    func stop()
+}
+
+public extension VoiceAudio {
+    func start(microphone: Bool) throws {}
+    func stop() {}
 }
 
 /// The level of a frame, 0 to 1: its RMS, scaled so ordinary speech fills most of a meter.

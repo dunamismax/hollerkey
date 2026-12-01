@@ -75,8 +75,9 @@ struct HollerKeyApp: App {
     @ViewBuilder private var root: some View {
         if let link = opener.link, let connection = opener.connection {
             RoomView(
-                link: link, connection: connection, voice: HollerKeyApp.voice(), leave: opener.leave,
-                done: opener.forget
+                link: link, connection: connection,
+                voice: HollerKeyApp.voice(client: connection.client, secret: { opener.link?.secret ?? .none }),
+                leave: opener.leave, done: opener.forget
             )
             .id(ObjectIdentifier(connection))
             .overlay(alignment: .bottom) {
@@ -102,14 +103,32 @@ struct HollerKeyApp: App {
         }
     }
 
-    /// The room's voice: the native engine with `P5.3`. Until then `NoVoice`, which says so;
-    /// a debug build given `HOLLERKEY_VOICE=silent` joins a voice that sends nothing, for
-    /// the UI tests and checks by hand of the floor and the screen.
-    @MainActor static func voice() -> any VoiceEngine {
+    /// The app's one owner of the audio session (P5.3, AGENTS.md section 8), for the app's
+    /// whole life: ambient from launch, and what the system says of the session handed on.
+    @MainActor static let audioSession: VoiceAudioSession = {
+        let system = SystemAudioSession()
+        let owner = VoiceAudioSession(control: system)
+        system.watch(for: owner)
+        owner.start()
+        return owner
+    }()
+
+    /// The room's voice: the native engine (P5.3), on the device's own audio. A debug build
+    /// given `HOLLERKEY_VOICE=silent` joins a voice that sends nothing, for the UI tests and
+    /// checks by hand of the floor and the screen without a microphone.
+    @MainActor static func voice(
+        client: APIClient, secret: @escaping @MainActor () -> RoomSecretFragment
+    ) -> any VoiceEngine {
+        var tone: Double?
         #if DEBUG
-            if ProcessInfo.processInfo.environment["HOLLERKEY_VOICE"] == "silent" { return SilentVoice() }
+            let environment = ProcessInfo.processInfo.environment
+            if environment["HOLLERKEY_VOICE"] == "silent" { return SilentVoice() }
+            // A pulsed tone in place of the Simulator's silent microphone.
+            tone = environment["HOLLERKEY_VOICE_TONE"].flatMap(Double.init)
         #endif
-        return NoVoice()
+        return NativeVoice(
+            api: client, audio: EngineAudio(tone: tone), owner: audioSession,
+            microphoneAllowed: { await SystemAudioSession.microphoneAllowed() }, secret: secret)
     }
 
     /// The server prompt as a sheet's item.

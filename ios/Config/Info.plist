@@ -8,6 +8,9 @@
 	     Config/Debug-Info.plist repeats it for debug builds. -->
 	<!-- Export compliance (docs/ios.md): standard algorithms only (TLS, and MLS and SFrame
 	     on CryptoKit and RustCrypto), so App Store Connect needs no documentation. -->
+	<!-- What the system shows when the app first asks for the microphone (P5.3). -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HollerKey sends your voice to the people in your room, encrypted end to end, only while you talk.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UILaunchScreen</key>

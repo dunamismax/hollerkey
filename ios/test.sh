@@ -87,6 +87,13 @@ fi
 echo "server: $HOLLERKEY_SERVER"
 
 if [ "$what" != app ]; then
+	# One owner of the phone's audio session (AGENTS.md section 8, P5.3): no other file
+	# of the app or its kit may touch the system's session.
+	owners=$(grep -rl 'AVAudioSession.sharedInstance()' "$here/HollerKey" "$here/HollerKeyKit/Sources" || true)
+	if [ "$owners" != "$here/HollerKeyKit/Sources/HollerKeyKit/Voice/VoiceAudioSession.swift" ]; then
+		echo "AVAudioSession.sharedInstance() outside VoiceAudioSession.swift: $owners" >&2
+		exit 1
+	fi
 	(cd "$here/HollerKeyKit" && swift test -Xswiftc -warnings-as-errors)
 fi
 
