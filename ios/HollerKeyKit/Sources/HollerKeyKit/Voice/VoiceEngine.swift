@@ -9,11 +9,11 @@ public enum VoicePhase: Sendable, Hashable {
     case inVoice
 }
 
-/// What the room screen asks of the room's voice (P4.3a). `P5.3` makes the real one: the
-/// native transport, SFrame under the MLS group's keys, and the one owner of the audio
-/// session. Until then the screen runs on `NoVoice`, which says in words that voice is not
-/// in this build, or in a debug build on `SilentVoice`, which joins and sends nothing, so
-/// the floor and the screen can be tried against a real server.
+/// What the room screen asks of the room's voice (P4.3a). The real one is `NativeVoice`
+/// (P5.3): the native transport, SFrame under the MLS group's keys, and the one owner of
+/// the audio session. `NoVoice` says in words that voice is not in a build, and a debug
+/// build's `SilentVoice` joins and sends nothing, so the floor and the screen can be tried
+/// against a real server without audio.
 ///
 /// Every failure is said in `failure`, in words for the person, never only logged
 /// (RiverMind `bebbdeb`: a spinner hid the bridge's errors).
@@ -38,6 +38,13 @@ public protocol VoiceEngine: AnyObject {
     func setMuted(_ on: Bool)
     /// Moves between talking and listening only, in voice.
     func setListening(_ on: Bool)
+    /// The room's members changed (the room server's list): the group's leaves are
+    /// checked against them, and a stranger stops the app sending.
+    func members(_ members: [LeafIdentity])
+}
+
+public extension VoiceEngine {
+    func members(_ members: [LeafIdentity]) {}
 }
 
 /// The voice of a build without the native engine (until `P5.3`): joining fails, in words.

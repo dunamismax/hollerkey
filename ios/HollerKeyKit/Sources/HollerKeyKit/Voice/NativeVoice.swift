@@ -1,0 +1,296 @@
+import Foundation
+import HollerKeyMLS
+import Observation
+
+/// The app's voice (P5.3): the port of room.ts's `VoiceRoom` over `VoiceSession`, the
+/// native engine. It asks the room server for a voice token (`POST /api/rooms/{id}/voice`),
+/// joins the room's voice with it, and when the connection ends for a reason a room comes
+/// back from (the service restarting, the network going), joins again with a new token,
+/// keeping the person's mutes. A room whose audio never reached the media server twice
+/// running ends with `unreachable`. Every failure is said in `failure`, in words.
+@MainActor
+@Observable
+public final class NativeVoice: VoiceEngine {
+    public private(set) var phase = VoicePhase.out
+    public private(set) var failure: String?
+    public private(set) var listening = false
+    public private(set) var deafened = false
+    public private(set) var muted = false
+    /// The microphone's level while sending, 0 to 12, read a few times a second.
+    public private(set) var level = 0
+    /// The group's epoch, its leaf, and whether it holds anyone the room does not.
+    public private(set) var epoch: SFrameEpochs.Epoch?
+    /// How many people this app hears, and how many of them it has opened a frame from.
+    public private(set) var hearing: [(member: Int?, level: Float, tally: SFrameTally)] = []
+
+    @ObservationIgnored private let api: APIClient
+    @ObservationIgnored private let audio: any VoiceAudio
+    @ObservationIgnored private let makeSocket: SocketMaker
+    @ObservationIgnored private let secret: @MainActor () -> RoomSecretFragment
+    @ObservationIgnored private var session: VoiceSession?
+    @ObservationIgnored private var room: String?
+    @ObservationIgnored private var microphone = true
+    @ObservationIgnored private var sending = false
+    @ObservationIgnored private var members: [LeafIdentity] = []
+    @ObservationIgnored private var tries = 0
+    @ObservationIgnored private var lostAt: ContinuousClock.Instant?
+    @ObservationIgnored private var unreached = 0
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var meter: Task<Void, Never>?
+    @ObservationIgnored private var bitrate = Opus.defaultBitrate
+
+    /// Close codes after which a room comes back by itself (room.ts's `COME_BACK`).
+    static let comeBack: Set<Int> = [1001, 1005, 1006, 1011, 1012, 1013]
+    static let retryWaits: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(4), .seconds(8)]
+    static let giveUp: Duration = .seconds(120)
+    static let unreachedLimit = 2
+
+    public init(
+        api: APIClient, audio: any VoiceAudio, socket: @escaping SocketMaker = URLSessionRoomSocket.maker,
+        secret: @escaping @MainActor () -> RoomSecretFragment = { .none }
+    ) {
+        self.api = api
+        self.audio = audio
+        makeSocket = socket
+        self.secret = secret
+    }
+
+    public func join(room: String, microphone: Bool) async {
+        guard phase == .out else { return }
+        failure = nil
+        phase = .joining
+        self.room = room
+        self.microphone = microphone
+        listening = !microphone
+        tries = 0
+        unreached = 0
+        do {
+            try await connect()
+            phase = .inVoice
+            startMeter()
+        } catch {
+            phase = .out
+            self.room = nil
+            failure = Self.words(for: error)
+        }
+    }
+
+    public func leave() {
+        retry?.cancel()
+        retry = nil
+        meter?.cancel()
+        session?.close()
+        session = nil
+        room = nil
+        phase = .out
+        level = 0
+        epoch = nil
+        hearing = []
+    }
+
+    public func setSending(_ on: Bool) {
+        sending = on
+        let want = on && !muted && !listening
+        guard let session else { return }
+        Task {
+            do {
+                try await session.setSending(want)
+            } catch let refusal as VoiceRefusal where refusal.error.rawValue == "too-many" {
+                // The room carries as many speakers as it can: this app stays silent.
+            } catch {}
+        }
+    }
+
+    public func setDeafened(_ on: Bool) {
+        deafened = on
+        session?.deafen(on)
+        tellStatus()
+    }
+
+    public func setMuted(_ on: Bool) {
+        muted = on
+        setSending(sending)
+        tellStatus()
+    }
+
+    public func setListening(_ on: Bool) {
+        listening = on || !microphone
+        setSending(sending)
+        tellStatus()
+    }
+
+    public func members(_ members: [LeafIdentity]) {
+        self.members = members
+        session?.members(members)
+        epoch = session?.epoch
+    }
+
+    public func setBitrate(_ bitrate: Int) {
+        self.bitrate = bitrate
+        session?.setBitrate(bitrate)
+    }
+
+    /// The device moved to another network.
+    public func networkChanged() {
+        if let session {
+            session.networkChanged()
+        } else if retry != nil {
+            retry?.cancel()
+            again(now: true)
+        }
+    }
+
+    private var status: VoicePeerStatus {
+        VoicePeerStatus(muted: muted, deafened: deafened, listening: listening ? true : nil)
+    }
+
+    private func tellStatus() {
+        session?.setStatus(status)
+    }
+
+    // MARK: - Connecting and coming back
+
+    private func connect() async throws {
+        guard let room else { return }
+        let psk: VoiceRoomPsk?
+        switch secret() {
+        case .none: psk = nil
+        case .invalid: throw NativeVoiceError.badSecret
+        case let .secret(bytes): psk = try VoiceRoomPsk.link(room: room, secret: Data(bytes))
+        }
+        let grant = try await api.voiceGrant(room: room)
+        let options = VoiceSession.Options(
+            request: api.webSocketRequest(grant.url), room: grant.room, token: grant.token, psk: psk,
+            members: members, microphone: microphone, sending: sending && !muted && !listening, status: status,
+            deafened: deafened, bitrate: bitrate)
+        let session = try await VoiceSession.join(options, socket: makeSocket(options.request), audio: audio)
+        guard self.room == room else {
+            session.close()
+            return
+        }
+        session.onClose = { [weak self, weak session] code in
+            guard let self, let session else { return }
+            self.lost(session, code: code)
+        }
+        session.onChange = { [weak self, weak session] in
+            guard let self, let session, self.session === session else { return }
+            self.epoch = session.epoch
+        }
+        session.onCheck = { [weak self, weak session] _ in
+            guard let self, let session, self.session === session else { return }
+            self.epoch = session.epoch
+        }
+        self.session = session
+        epoch = session.epoch
+        tries = 0
+    }
+
+    private func lost(_ session: VoiceSession, code: Int) {
+        guard self.session === session else { return }
+        self.session = nil
+        guard room != nil else { return }
+        guard Self.comeBack.contains(code) else {
+            end(code)
+            return
+        }
+        unreached = session.gaveUp && !session.reached ? unreached + 1 : 0
+        if unreached >= Self.unreachedLimit {
+            end(VoiceSignalling.Close.unreachable)
+            return
+        }
+        lostAt = .now
+        phase = .joining
+        again(now: false)
+    }
+
+    private func again(now: Bool) {
+        let wait = now ? .zero : Self.retryWaits[min(tries, Self.retryWaits.count - 1)]
+        tries += 1
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled, self.room != nil else { return }
+            self.retry = nil
+            do {
+                try await self.connect()
+                self.phase = .inVoice
+            } catch {
+                if let closed = error as? VoiceSignalsClosed, !Self.comeBack.contains(closed.code) {
+                    self.end(closed.code)
+                } else if let refusal = error as? VoiceRefusal, Self.refusals[refusal.error.rawValue] != nil {
+                    self.end(Self.refusals[refusal.error.rawValue]!)
+                } else if let lostAt = self.lostAt, ContinuousClock.now - lostAt >= Self.giveUp {
+                    self.end(1006)
+                } else {
+                    self.again(now: false)
+                }
+            }
+        }
+    }
+
+    private func end(_ code: Int) {
+        leave()
+        failure = Self.words(closed: code)
+    }
+
+    private func startMeter() {
+        meter?.cancel()
+        meter = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, let session = self.session else { continue }
+                self.level = Int((session.level * 12).rounded())
+                self.hearing = session.heard
+            }
+        }
+    }
+
+    // MARK: - Words
+
+    static let refusals: [String: Int] = [
+        "full": VoiceSignalling.Close.full,
+        "not-member": VoiceSignalling.Close.removedFromRoom,
+        "bad-token": VoiceSignalling.Close.unauthorised,
+        "unsupported-version": VoiceSignalling.Close.protocol,
+    ]
+
+    static func words(for error: any Error) -> String {
+        if let closed = error as? VoiceSignalsClosed { return words(closed: closed.code) }
+        if let refusal = error as? VoiceRefusal, let code = refusals[refusal.error.rawValue] {
+            return words(closed: code)
+        }
+        if error is NativeVoiceError {
+            return "This room’s link has a Room Secret that is not one, so the app joins no voice under it. Ask for the room’s link again."
+        }
+        if error is OpusError {
+            return "This device could not start its audio for voice. Leave the room and try again."
+        }
+        return words(closed: 1006)
+    }
+
+    /// Why a room's voice ended, as room.ts's `explainClose` says it, for the app.
+    static func words(closed code: Int) -> String {
+        switch code {
+        case VoiceSignalling.Close.mismatch:
+            "The Room Secret you have does not match the one the people in this room are using, so you could not join their voice. Ask them for the room’s link again, with its secret."
+        case VoiceSignalling.Close.unreachable:
+            "Your network let the app reach the voice service but not its audio. Try another network, or turn off a VPN or firewall that blocks it."
+        case VoiceSignalling.Close.full:
+            "The voice service is carrying as many people as it can just now. Try again in a little while."
+        case VoiceSignalling.Close.removedFromRoom, VoiceSignalling.Close.removed:
+            "You are no longer in this room’s voice."
+        case VoiceSignalling.Close.replaced:
+            "You joined this room’s voice from another page or device, so this one left."
+        case VoiceSignalling.Close.unauthorised, VoiceSignalling.Close.protocol:
+            "The voice service did not let the app in. Leave the room and join again."
+        case VoiceSignalling.Close.rate:
+            "The app asked the voice service for too much too quickly. Leave the room and join again."
+        default:
+            "The voice service could not be reached. Check your connection, then join again."
+        }
+    }
+}
+
+enum NativeVoiceError: Error {
+    /// The link's `#k=` is not a Room Secret.
+    case badSecret
+}

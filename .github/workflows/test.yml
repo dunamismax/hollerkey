@@ -222,6 +222,12 @@ jobs:
             --options "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=" start
           "$pg/createdb" --host 127.0.0.1 --port 5433 --username hollerkey hollerkey_test
           echo "HOLLERKEY_TEST_DATABASE_URL=postgresql://hollerkey@127.0.0.1:5433/hollerkey_test" >> "$GITHUB_ENV"
+      # The Rust XCFramework the kit links (ios/mls), which ios/test.sh builds
+      # when it is missing: the crate's build kept between runs (P5.3).
+      - uses: actions/cache@v6
+        with:
+          path: ios/mls/target
+          key: ios-mls-target-${{ runner.os }}-${{ hashFiles('ios/mls/Cargo.lock', 'ios/mls/rust-toolchain.toml') }}
       - run: ios/test.sh package
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -260,6 +266,12 @@ jobs:
         working-directory: web
       - run: pnpm build
         working-directory: web
+      # The Rust XCFramework the kit links (ios/mls), which ios/test.sh builds
+      # when it is missing: the crate's build kept between runs (P5.3).
+      - uses: actions/cache@v6
+        with:
+          path: ios/mls/target
+          key: ios-mls-target-${{ runner.os }}-${{ hashFiles('ios/mls/Cargo.lock', 'ios/mls/rust-toolchain.toml') }}
       - run: ios/test.sh app
       - if: failure()
         uses: actions/upload-artifact@v7

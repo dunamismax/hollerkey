@@ -45,8 +45,8 @@ expect 'quick=false e2e=false voice=false ios_package=true ios_ui=false mls=fals
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/room/words.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/room/ios-links.spec.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/styles/theme.css
-expect 'quick=false e2e=false voice=false ios_package=false ios_ui=false mls=true' ios/mls/src/lib.rs
-expect 'quick=false e2e=false voice=false ios_package=false ios_ui=false mls=true' ios/mls/swift/Package.swift ios/mls/Cargo.lock
+expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=true' ios/mls/src/lib.rs
+expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=true' ios/mls/swift/Package.swift ios/mls/Cargo.lock
 expect "$every" web/pnpm-lock.yaml
 expect "$every" .github/workflows/test.yml
 expect "$every" scripts/ci-changes.sh

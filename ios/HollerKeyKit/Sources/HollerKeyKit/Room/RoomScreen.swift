@@ -255,6 +255,9 @@ public final class RoomScreen {
         if case let .room(update) = message, key?.room != update.room.id {
             makeKey(for: update.room.id)
         }
+        if case let .room(update) = message {
+            voice.members(update.room.members.map { LeafIdentity(publicRef: $0.ref, member: $0.member) })
+        }
         key?.heard(message)
         switch message {
         case .left: latched = false

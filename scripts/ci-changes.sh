@@ -15,7 +15,7 @@
 #           app or anything it talks to or is generated from (P4.1)
 #   ios_ui  ios-ui: ios/test.sh app (the UI tests in a simulator), only for the app's
 #           own sources: its screens, its UI tests, the kit's sources, the project,
-#           its configuration and the script (P4.1, D-18)
+#           its configuration, the script and the Rust crate it links (P4.1, D-18, P5.3)
 #   mls     ios-mls: pnpm voice:mls, pnpm voice:transport, ios/mls/build-apple.sh
 #           and HollerKeyMLS's swift test, only for the crate's own files and
 #           what it is held to (P5.1, P5.3, D-18)
@@ -50,8 +50,9 @@ while IFS= read -r file; do
 		*.md | docs/* | licenses/* | LICENSE | .gitignore | .gitattributes) ;;
 		# Shell and the deploy's helpers: the quick job's shellcheck and Vitest.
 		scripts/* | deploy/*) quick=true ;;
-		# The app's Rust MLS member, held to ts-mls by voice:mls.
-		ios/mls/*) mls=true ;;
+		# The app's Rust MLS member and media transport, held to ts-mls and
+		# mediasoup by voice:mls and voice:transport, and linked into the app (P5.3).
+		ios/mls/*) mls=true ios_package=true ios_ui=true ;;
 		ios/HollerKey/* | ios/HollerKeyUITests/* | ios/HollerKeyKit/Sources/* | \
 			ios/HollerKey.xcodeproj/* | ios/Config/* | ios/test.sh)
 			ios_package=true ios_ui=true ;;

@@ -47,7 +47,7 @@ import { ADDRESS_SOCKETS, Buckets, addressKey, addressOf } from '../src/lib/serv
 import { consoleLog } from '../src/lib/server/voice/log.ts';
 import { Media, defaultWorkers } from '../src/lib/server/voice/media.ts';
 import { MAX_MEMBERS_BYTES, MEMBERS_PATH, readMembers } from '../src/lib/server/voice/members.ts';
-import { originsOf } from '../src/lib/server/voice/origins.ts';
+import { admits, originsOf } from '../src/lib/server/voice/origins.ts';
 import { VoiceService } from '../src/lib/server/voice/service.ts';
 import { voiceKey } from '../src/lib/server/voice/tokens.ts';
 import { CLOSE, MAX_MESSAGE_BYTES, VOICE_PATH } from '../src/lib/voice/signalling.ts';
@@ -224,14 +224,15 @@ const http = createServer((request, response) => {
 });
 
 // A browser always sends Origin with a handshake; a page elsewhere is refused
-// before it is accepted, and "null" is never an origin here (origins.ts).
+// before it is accepted, and "null" is never an origin here. The app's native
+// voice sends none and is admitted, to be let in by its token (origins.ts).
 http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
 	const path = (request.url ?? '/').split('?')[0];
 	if (stopping || path !== VOICE_PATH) {
 		socket.destroy();
 		return;
 	}
-	if (!origins.has(request.headers.origin ?? '')) {
+	if (!admits(origins, request.headers.origin)) {
 		socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
 		return;
 	}

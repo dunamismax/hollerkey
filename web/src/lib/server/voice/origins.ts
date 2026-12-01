@@ -1,10 +1,12 @@
 // The origins a page may open voice signalling from (`VOICE_ORIGINS`), as the
-// handshake's `Origin` header writes them. A web origin is its scheme, host and
-// port (`https://hollerkey.com`). The iPhone and iPad app's voice page (Phase 4)
-// is served from the app's own files under a scheme of its own, and WebKit
-// sends `hollerkey-voice://app` for it; a URL parser makes every such origin the
-// opaque "null", which would admit any sandboxed page, so those are kept as
-// written. "null" itself is never an origin here.
+// handshake's `Origin` header writes them: a web origin's scheme, host and port
+// (`https://hollerkey.com`). "null", which a sandboxed page sends, is never one.
+//
+// A browser always sends `Origin` with a WebSocket handshake, so a page on
+// another site is refused before it is accepted. The iPhone and iPad app's
+// native voice (P5.3) is no page and sends none, as it sends none to the API
+// and `/ws`: a handshake without the header is admitted, and the voice token
+// in its `hello` is what lets it in (docs/voice.md).
 
 const WEB = new Set(['http:', 'https:']);
 
@@ -13,15 +15,15 @@ export function originOf(text: string): string {
 	if (url.pathname.replace(/^\/$/, '') !== '' || url.search || url.hash || url.username) {
 		throw new Error(`${text} is not an origin: it has more than a scheme and a host`);
 	}
-	if (WEB.has(url.protocol)) return url.origin;
-	if (!/^[a-z][a-z0-9+.-]*:$/.test(url.protocol) || !url.hostname || url.port) {
-		throw new Error(`${text} is not an origin a page can send`);
-	}
-	return `${url.protocol}//${url.hostname}`;
+	if (!WEB.has(url.protocol)) throw new Error(`${text} is not a web origin`);
+	return url.origin;
 }
 
 export function originsOf(texts: string[]): Set<string> {
-	const origins = new Set(texts.map(originOf));
-	origins.delete('null');
-	return origins;
+	return new Set(texts.map(originOf));
+}
+
+// Whether a handshake with this `Origin` header (undefined when it has none) may open.
+export function admits(origins: ReadonlySet<string>, origin: string | undefined): boolean {
+	return origin === undefined || origins.has(origin);
 }

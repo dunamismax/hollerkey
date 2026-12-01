@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originOf, originsOf } from './origins.ts';
+import { admits, originOf, originsOf } from './origins.ts';
 
 describe('the origins voice signalling admits', () => {
 	it('writes a web origin as a handshake sends it', () => {
@@ -9,22 +9,22 @@ describe('the origins voice signalling admits', () => {
 		expect(originOf('HTTPS://HollerKey.com:443')).toBe('https://hollerkey.com');
 	});
 
-	it("keeps the app's own scheme as WebKit sends it, never as null", () => {
-		expect(new URL('hollerkey-voice://app').origin).toBe('null');
-		expect(originOf('hollerkey-voice://app')).toBe('hollerkey-voice://app');
-		expect(originOf('hollerkey-voice://app/')).toBe('hollerkey-voice://app');
-		expect([...originsOf(['https://hollerkey.com', 'hollerkey-voice://app'])]).toEqual([
-			'https://hollerkey.com',
-			'hollerkey-voice://app'
-		]);
-	});
-
-	it('refuses what is not an origin', () => {
+	it('refuses what is not a web origin', () => {
 		expect(() => originOf('https://hollerkey.com/voice')).toThrow();
 		expect(() => originOf('https://hollerkey.com/?a=1')).toThrow();
-		expect(() => originOf('hollerkey-voice://app/index.html')).toThrow();
-		expect(() => originOf('hollerkey-voice://app:4000')).toThrow();
+		// The retired web-view bridge's scheme (D-11): nothing sends it now.
+		expect(() => originOf('hollerkey-voice://app')).toThrow();
 		expect(() => originOf('null')).toThrow();
 		expect(() => originOf('data:text/html,hi')).toThrow();
+	});
+
+	it('admits its own origins and a handshake with none, never another or null', () => {
+		const origins = originsOf(['https://hollerkey.com']);
+		expect(admits(origins, 'https://hollerkey.com')).toBe(true);
+		// The app's native voice sends no Origin; a browser always sends one.
+		expect(admits(origins, undefined)).toBe(true);
+		expect(admits(origins, 'https://example.com')).toBe(false);
+		expect(admits(origins, 'null')).toBe(false);
+		expect(admits(origins, '')).toBe(false);
 	});
 });

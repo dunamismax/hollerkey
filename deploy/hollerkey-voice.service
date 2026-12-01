@@ -45,9 +45,9 @@ WorkingDirectory=/srv/hollerkey.com/current
 ExecStartPre=+/usr/sbin/nft -f /srv/hollerkey.com/current/deploy/voice-firewall.nft
 ExecStart=/opt/node-26/bin/node /srv/hollerkey.com/current/build/voice/voice.js
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=4325
-# The site's pages, and the iPhone and iPad app's voice page (Phase 4), which
-# WebKit sends as `hollerkey-voice://app`.
-Environment=VOICE_ORIGINS=https://hollerkey.com,hollerkey-voice://app
+# The site's pages. The iPhone and iPad app's native voice (P5.3) sends no
+# Origin, as no browser can, and is let in by its voice token (origins.ts).
+Environment=VOICE_ORIGINS=https://hollerkey.com
 # Media on every address of the VM, announced as the router's public address,
 # which the site's own name points at. The router and the Windows host forward
 # 3479 here (Q-1).

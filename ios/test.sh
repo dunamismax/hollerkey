@@ -2,6 +2,8 @@
 # The iPhone and iPad app's checks (P4.1, docs/ios.md): HollerKeyKit's tests on this
 # Mac, then the app's UI tests in a simulator of its own, both against a local Node
 # server started from web/build. CI's ios-package and ios-ui jobs run this script.
+# It builds the Rust XCFramework the kit links first when it is missing or stale
+# (ios/mls/build-apple.sh: Rust's rustup is needed).
 #
 #   ios/test.sh             the package, then the app (the coordinator's, AGENTS.md section 4)
 #   ios/test.sh package     the package alone (swift test, about a minute)
@@ -39,6 +41,14 @@ for version in $(sed -n 's/.*CURRENT_PROJECT_VERSION = \([^;]*\);.*/\1/p' "$here
 		exit 1
 	fi
 done
+
+# The app's MLS member and media transport (ios/mls, Rust), which HollerKeyKit links
+# (P5.3): built when missing or older than the crate. About two minutes from clean.
+framework="$here/mls/swift/Frameworks/HollerKeyMLS.xcframework"
+if [ ! -f "$framework/Info.plist" ] || [ -n "$(find "$here/mls/src" "$here/mls/include" \
+	"$here/mls/Cargo.toml" "$here/mls/Cargo.lock" -newer "$framework/Info.plist" -print -quit)" ]; then
+	"$here/mls/build-apple.sh"
+fi
 
 server_pid=
 cleanup() {
