@@ -12,6 +12,9 @@
 // `/_app/immutable/` too. Compressed copies (.br, .gz) are left out: they are
 // the same bytes, compressed.
 //
+// The service worker (P3.5) sees every page load the site makes, so it is
+// listed under `page` too, though it lives outside `/_app/immutable/`.
+//
 // The room page runs voice (P3.2), so a build whose list has no voice files,
 // or no SFrame worker among them, fails here.
 
@@ -63,7 +66,10 @@ const list = {
 	about:
 		'SHA-256 of each file this release of HollerKey serves to run its pages: voice’s encryption and everything it loads under "voice", every other script, style and asset under "page". Build the same commit from the source to compare.',
 	voice: listed(voice),
-	page: listed(immutable.filter((file) => !voice.has(file)))
+	page: listed([
+		...immutable.filter((file) => !voice.has(file)),
+		...['service-worker.js'].filter((file) => readdirSync(CLIENT).includes(file))
+	])
 };
 writeFileSync(join(CLIENT, 'voice-files.json'), `${JSON.stringify(list, null, '\t')}\n`);
 console.log(

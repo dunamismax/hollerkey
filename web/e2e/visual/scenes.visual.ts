@@ -35,7 +35,11 @@ const CONFIGS = [
 /** The scenes: a name and the page it shows. */
 const SCENES: { name: string; path: string; ready?: string }[] = [
 	{ name: 'console', path: '/', ready: 'On the air' },
-	{ name: 'style', path: '/style' }
+	{ name: 'style', path: '/style' },
+	// The public pages and the offline notice (P3.5).
+	{ name: 'how-it-works', path: '/how-it-works', ready: 'Three kinds of room' },
+	{ name: 'privacy', path: '/privacy', ready: 'Your identity' },
+	{ name: 'offline', path: '/offline', ready: 'You are offline' }
 ];
 
 /** The fixed guest the console shows. */

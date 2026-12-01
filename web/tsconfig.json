@@ -20,5 +20,6 @@
 		"playwright.voice-check.config.ts",
 		"e2e",
 		"voice"
-	]
+	],
+	"exclude": ["src/service-worker"]
 }

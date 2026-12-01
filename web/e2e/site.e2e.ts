@@ -48,7 +48,7 @@ test('shows the shell under the policy, within the screen, and accessibly', asyn
 }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1, name: 'HollerKey' })).toBeVisible();
-	await expect(page).toHaveTitle('HollerKey');
+	await expect(page).toHaveTitle('Free encrypted walkie-talkie and voice rooms · HollerKey');
 	await noOverflow(page);
 	// Voice and audio only (D-1): the shell has nowhere to type a message. Its one
 	// field takes a channel code or a link (P2.2), which goes nowhere but the address bar.

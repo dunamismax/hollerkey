@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import type { ServerMessage } from '../src/lib/protocol-v1.ts';
+import { PUBLIC_PAGES } from '../src/lib/site/pages.ts';
 import { expect, test } from './fixtures.ts';
 
 // Accessibility (P3.5): axe finds nothing serious or critical against WCAG 2.2
@@ -85,7 +86,7 @@ const send = (page: Page, message: unknown) =>
 
 test('every page and the room’s sheets have no serious or critical issue', async ({ page }) => {
 	test.setTimeout(90_000);
-	for (const path of ['/', '/settings', '/style']) {
+	for (const path of ['/', '/settings', '/style', '/offline', ...PUBLIC_PAGES.map((p) => p.path)]) {
 		await page.goto(path);
 		await page.waitForLoadState('networkidle');
 		await expect(page.locator('h1, h2').first()).toBeVisible();

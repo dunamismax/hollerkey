@@ -1,3 +1,5 @@
 # Crawl the public pages. Invite links (/r/*) answer with noindex.
 User-agent: *
 Disallow:
+
+Sitemap: https://hollerkey.com/sitemap.xml

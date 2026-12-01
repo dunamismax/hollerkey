@@ -24,6 +24,7 @@
 		keepHint,
 		type ConsoleAction
 	} from '#lib/room/words.ts';
+	import { fullTitle, PAGE_LINKS, publicPage } from '#lib/site/pages.ts';
 	import { fragmentOf, newLinkSecret } from '#lib/voice/psk.ts';
 
 	type Action = ConsoleAction;
@@ -189,12 +190,10 @@
 	}
 </script>
 
+<!-- The description and social card are the server's (hooks.server.ts): a link
+     preview never runs this page's script. -->
 <svelte:head>
-	<title>HollerKey</title>
-	<meta
-		name="description"
-		content="Anonymous, self-hosted, end-to-end encrypted walkie-talkie, voice calls and group audio meetings."
-	/>
+	<title>{fullTitle(publicPage('/'))}</title>
 </svelte:head>
 
 <svelte:window onkeydown={keydown} />
@@ -445,10 +444,19 @@
 		{failure ?? ''}
 	</p>
 
-	<footer class="mt-auto border-t border-raised pt-4 text-s text-haze">
-		No sign-up, no text chat, no tracking, and no server that can hear you. HollerKey is free
-		software on
-		<a href="https://github.com/dunamismax/hollerkey">GitHub</a> and
-		<a href="https://codeberg.org/dunamismax/hollerkey">Codeberg</a>.
+	<footer class="mt-auto flex flex-col gap-3 border-t border-raised pt-4 text-s text-haze">
+		<nav aria-label="About HollerKey">
+			<ul class="flex flex-wrap gap-x-4 gap-y-2">
+				{#each PAGE_LINKS as link (link.path)}
+					<li><a href={resolve(link.path)}>{link.link}</a></li>
+				{/each}
+			</ul>
+		</nav>
+		<p>
+			No sign-up, no text chat, no tracking, and no server that can hear you. HollerKey is free
+			software on
+			<a href="https://github.com/dunamismax/hollerkey">GitHub</a> and
+			<a href="https://codeberg.org/dunamismax/hollerkey">Codeberg</a>.
+		</p>
 	</footer>
 </main>
