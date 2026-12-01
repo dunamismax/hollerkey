@@ -94,7 +94,7 @@ public final class RoomScreen {
         earcons = settings.object(forKey: Self.earconsKey) as? Bool ?? true
         if let room = connection.room { heard(.room(RoomMessage(room: room))) }
         // A call or another app took the audio: the key goes up, and the floor with it.
-        (voice as? NativeVoice)?.onInterrupted = { [weak self] in self?.socketLost() }
+        (voice as? NativeVoice)?.onInterrupted = { [weak self] in self?.interrupted() }
     }
 
     // MARK: - What the screen shows
@@ -238,10 +238,16 @@ public final class RoomScreen {
 
     // MARK: - Voice
 
-    /// Joins the room's voice; the join keys stay disabled while it is under way.
+    /// Joins the room's voice; the join keys stay disabled while it is under way. A Call or
+    /// a Meeting has no key: its microphone sends whenever it is not muted, as the page's
+    /// (`#sendingNow`), so the engine is told to send before the join (the native session
+    /// starts its producer so) and again once in, for an engine that only sends in voice.
+    /// A Walkie-Talkie channel sends only while its key holds the floor (`TalkKey`).
     public func joinVoice(microphone: Bool) async {
         guard let room, voice.phase == .out else { return }
+        voice.setSending(!walkie)
         await voice.join(room: room.id, microphone: microphone)
+        if !walkie, inVoice { voice.setSending(true) }
     }
 
     public func leaveVoice() {
@@ -344,6 +350,14 @@ public final class RoomScreen {
         case .room, .floorState, .floorGranted, .floorRevoked: floorChanged()
         default: break
         }
+    }
+
+    /// A call or another app took the audio (P5.3): the key goes up, even latched, and
+    /// the floor is released, as docs/ios.md says. Not `socketLost()`: the room's socket
+    /// is still there, so the server would keep the floor for this guest and the key,
+    /// its floor forgotten, could never be keyed again (the cross-play's `interruption`).
+    public func interrupted() {
+        lift()
     }
 
     /// The socket dropped, or the app left the foreground: the key goes up, even latched.

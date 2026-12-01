@@ -61,6 +61,25 @@ extension XCUIApplication {
             wait(for: .runningForeground, timeout: UIWait.screen), "the app is not in front", file: file, line: line)
     }
 
+    /// Hands the running app what the system would say of its audio session (`began`,
+    /// `ended`, `resume`, `reset`, `gone`), through the debug build's Darwin notification
+    /// hook: no “Open in HollerKey?” dialog to wait on, which never came while the app
+    /// was in voice (ios/voice-crossplay.sh's `interruption`).
+    func audioEvent(_ event: String) {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName("com.hollerkey.test.audio.\(event)" as CFString), nil, nil, true)
+    }
+
+    /// Answers the system's microphone question with Allow, if it asks: a fresh install
+    /// (ios/voice-crossplay.sh uninstalls the app each run) asks on its first Join voice,
+    /// and the join waits on the answer, so the screen would never show the Code key.
+    func allowMicrophone() {
+        // The alert's button and its label both match "Allow" on iOS 26: take the first.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+    }
+
     /// Waits, at most 15 s, while the system shows a notification banner.
     func waitOutBanners() {
         let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")

@@ -1,6 +1,7 @@
 import Foundation
 import HollerKeyMLS
 import Observation
+import os
 
 /// The app's voice (P5.3): the port of room.ts's `VoiceRoom` over `VoiceSession`, the
 /// native engine. It asks the room server for a voice token (`POST /api/rooms/{id}/voice`),
@@ -30,7 +31,10 @@ public final class NativeVoice: VoiceEngine {
     public var heardSummary: String {
         hearing.map { heard in
             let refused = heard.tally.refused.values.reduce(0, +)
-            return "\(heard.member.map(String.init) ?? "?"):\(heard.tally.frames):\(refused)"
+            // Why each refused frame was, for ios/voice-crossplay.sh: `unknown-key=3`.
+            let why = heard.tally.refused.filter { $0.value > 0 }.map { "\($0.key.rawValue)=\($0.value)" }.sorted()
+            let reasons = why.isEmpty ? "" : ":" + why.joined(separator: "+")
+            return "\(heard.member.map(String.init) ?? "?"):\(heard.tally.frames):\(refused)\(reasons)"
         }.joined(separator: " ")
     }
 
@@ -90,6 +94,14 @@ public final class NativeVoice: VoiceEngine {
         makeSocket = socket
         self.secret = secret
         self.diary = diary
+    }
+
+    /// Takes the audio session owner's word (an interruption, its end, a reset, too long
+    /// away) for this engine. Done on joining, never on making: SwiftUI makes a room view's
+    /// engine again each time it rebuilds the view and keeps only the first, so an engine
+    /// that claimed the owner when made left it telling one nobody used, and a phone call
+    /// never let go of the key (ios/voice-crossplay.sh's `interruption`).
+    private func claimOwner() {
         owner?.onPause = { [weak self] in self?.interrupted() }
         owner?.onResume = { [weak self] in self?.resumed() }
         owner?.onRebuild = { [weak self] in self?.rebuild() }
@@ -118,6 +130,7 @@ public final class NativeVoice: VoiceEngine {
         tries = 0
         unreached = 0
         do {
+            claimOwner()
             try owner?.enterVoice(microphone: microphone)
             try audio.start(microphone: microphone)
             try await connect()
@@ -265,6 +278,18 @@ public final class NativeVoice: VoiceEngine {
 
     // MARK: - Connecting and coming back
 
+    /// The session's own account of what went wrong (a transport connected or lost, the
+    /// service closing): in the system log, as the page's goes to its console. Its words
+    /// never hold a room id, token or key; a release keeps them private all the same.
+    private static let logger = Logger(subsystem: "com.hollerkey.app", category: "voice")
+    private static let log: @MainActor (String) -> Void = { message in
+        #if DEBUG
+            logger.notice("\(message, privacy: .public)")
+        #else
+            logger.notice("\(message, privacy: .private)")
+        #endif
+    }
+
     private func connect() async throws {
         guard let room else { return }
         let psk: VoiceRoomPsk?
@@ -274,10 +299,11 @@ public final class NativeVoice: VoiceEngine {
         case let .secret(bytes): psk = try VoiceRoomPsk.link(room: room, secret: Data(bytes))
         }
         let grant = try await api.voiceGrant(room: room)
-        let options = VoiceSession.Options(
+        var options = VoiceSession.Options(
             request: api.webSocketRequest(grant.url), room: grant.room, token: grant.token, psk: psk,
             members: members, microphone: microphone, sending: sending && !muted && !listening, status: status,
             deafened: deafened, bitrate: bitrate)
+        options.log = Self.log
         let session = try await VoiceSession.join(options, socket: makeSocket(options.request), audio: audio)
         guard self.room == room else {
             session.close()

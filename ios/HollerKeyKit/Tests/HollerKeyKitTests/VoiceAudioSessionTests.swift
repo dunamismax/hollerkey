@@ -57,6 +57,35 @@ struct VoiceAudioSessionTests {
             ])
     }
 
+    final class QuietAudio: VoiceAudio, @unchecked Sendable {
+        func startCapture(_ frame: @escaping @Sendable ([Float]) -> Void) throws {}
+        func stopCapture() {}
+        func play(_ samples: [Float], stream: String) {}
+        func endStream(_ stream: String) {}
+    }
+
+    /// The engine that joins hears the owner, not the last one made: SwiftUI makes a room
+    /// view's engine again on each rebuild and keeps the first, and ios/voice-crossplay.sh's
+    /// `interruption` found a phone call never let go of the key.
+    @Test func theEngineThatJoinsHearsTheOwnerNotTheLastOneMade() async throws {
+        let owner = VoiceAudioSession(control: FakeSession())
+        let api = APIClient(server: Server(origin: "https://example.org")!) { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        let joined = NativeVoice(api: api, audio: QuietAudio(), owner: owner)
+        let made = NativeVoice(api: api, audio: QuietAudio(), owner: owner)
+        let told = Told()
+        joined.onInterrupted = { told.paused += 1 }
+        made.onInterrupted = { told.gaveUp.append("made") }
+        owner.onPause?()
+        #expect(told.paused == 0)
+        // The join fails here (no server), but the engine has claimed the owner by then.
+        await joined.join(room: "r_one", microphone: false)
+        owner.onPause?()
+        #expect(told.paused == 1)
+        #expect(told.gaveUp.isEmpty)
+    }
+
     @Test func anInterruptionPausesAndResumesWithoutLeaving() throws {
         let (owner, fake, told) = owner()
         try owner.enterVoice(microphone: true)

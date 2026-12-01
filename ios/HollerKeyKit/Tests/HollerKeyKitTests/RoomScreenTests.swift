@@ -140,6 +140,28 @@ import Testing
         #expect(!s.voice.sending)
     }
 
+    /// A call takes the audio: the latched key goes up and the floor is released, and once
+    /// the call is over the key keys up again (the cross-play's `interruption` found it
+    /// stuck waiting, its floor forgotten as if the socket had dropped).
+    @Test func anInterruptionReleasesTheFloorAndTheKeyWorksAfter() async {
+        let s = await setUp()
+        s.screen.latch()
+        await s.h.say(["type": "floor.granted", "room": "r_one", "left_ms": 60_000])
+        await s.h.say(floorState(0))
+        #expect(s.voice.sending)
+        s.screen.interrupted()
+        await eventually { s.h.socket.types.last == "floor.release" }
+        #expect(!s.screen.latched)
+        #expect(!s.voice.sending)
+        await s.h.say(floorState(nil))
+        s.screen.latch()
+        await eventually { s.h.socket.types.last == "floor.claim" }
+        await s.h.say(["type": "floor.granted", "room": "r_one", "left_ms": 60_000])
+        await s.h.say(floorState(0))
+        #expect(s.screen.transmitting)
+        #expect(s.screen.keyLabel.small == "Latched · tap")
+    }
+
     @Test func tapModeIsKeptAndTapsOnAndOff() async {
         let s = await setUp()
         s.screen.toggle = true

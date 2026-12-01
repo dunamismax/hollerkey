@@ -90,7 +90,7 @@ final class SettingsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchToConsole()
         // Out of voice the owner ignores an interruption, but a lost route is noted.
-        app.hand(URL(string: "hollerkey-test://audio?event=gone")!)
+        app.audioEvent("gone")
         app.tap(app.buttons["console.settings"], until: app.descendants(matching: .any)["settings.ready"].firstMatch)
         let noted = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "route lost")).firstMatch
         XCTAssertTrue(noted.waitForExistence(timeout: UIWait.sheet), "the hook's event is not in the log")

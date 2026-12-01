@@ -529,6 +529,7 @@ final class VoiceSession {
             VoiceProduceRequest(transport: send.id, rtpParameters: parameters, paused: paused))
         producer = answer.producer
         producerPaused = paused
+        options.log?("voice: producing\(paused ? ", paused" : "")")
         self.sender = sender
         sender.sending = !paused
         try audio.startCapture { [weak sender] samples in sender?.push(samples) }
@@ -568,6 +569,7 @@ final class VoiceSession {
         listeners[peer.peer] = (answer.consumer, listener)
         routes.add(listener)
         recv.transport.addReceiver(ssrc: UInt32(ssrc))
+        options.log?("voice: hearing someone")
         if !options.deafened {
             _ = try await signals.request(VoiceConsumerResumeRequest(consumer: answer.consumer))
         }

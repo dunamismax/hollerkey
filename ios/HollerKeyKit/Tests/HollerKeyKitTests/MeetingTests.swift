@@ -37,6 +37,26 @@ import Testing
         return (h, screen, voice)
     }
 
+    /// A Call or a Meeting has no key: in voice, its microphone sends at once, as the
+    /// page's (ios/voice-crossplay.sh's `call` found the app's producer paused for good).
+    @Test func aCallAndAMeetingSendOnceInVoiceWithoutAKey() async {
+        var call = meeting()
+        var state = call["room"] as! [String: Any]
+        state["mode"] = "call"
+        call["room"] = state
+        for first in [meeting(), call] {
+            let (_, screen, voice) = await setUp(first)
+            #expect(!screen.walkie)
+            await screen.joinVoice(microphone: true)
+            #expect(screen.inVoice)
+            #expect(voice.sending)
+            // Listening only sends nothing.
+            screen.leaveVoice()
+            await screen.joinVoice(microphone: false)
+            #expect(!voice.sending)
+        }
+    }
+
     @Test func handsGoUpAndDownInOrderAndHFromAKeyboardRaisesOne() async {
         let (h, screen, _) = await setUp(meeting(hands: [2]))
         #expect(KeyboardKey("h") == .hand)

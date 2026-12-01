@@ -19,7 +19,7 @@ import XCTest
 /// - `unreachable`: the voice service announces an address nothing answers at. The app
 ///   says why in words, and the channel works on without voice: its key takes the floor.
 /// - `interruption`: on the air, the app is handed the system's interruption (the debug
-///   build's `hollerkey-test://audio?event=began`): the key lets go and nothing is sent,
+///   build's audio hook, `audioEvent("began")`): the key lets go and nothing is sent,
 ///   and the app stays in the room and its voice; after `resume` (ended, may resume) it keys up
 ///   again and is heard. Then the app goes to the background and leaves voice, and says so
 ///   on its return (until `P5.4`'s background audio).
@@ -69,6 +69,7 @@ final class VoiceCrossPlayUITests: XCTestCase {
         let join = app.buttons["voice.join"]
         XCTAssertTrue(join.waitForExistence(timeout: UIWait.screen))
         join.tap()
+        app.allowMicrophone()
         let code = app.buttons["voice.code"]
         XCTAssertTrue(code.waitForExistence(timeout: UIWait.screen), "not in voice: \(problem(app))")
         print("VOICE-JOINED \(now())")
@@ -86,14 +87,14 @@ final class VoiceCrossPlayUITests: XCTestCase {
         return value
     }
 
-    /// Each stream the app hears: member, frames opened, frames refused.
-    func heard(_ app: XCUIApplication) -> [(member: String, frames: Int, refused: Int)] {
-        let heard = app.staticTexts["voice.heard"]
+    /// Each stream the app hears: member, frames opened, frames refused, and why (`unknown-key=3`).
+    func heard(_ app: XCUIApplication) -> [(member: String, frames: Int, refused: Int, why: String)] {
+        let heard = app.descendants(matching: .any)["voice.heard"]
         guard heard.exists, heard.label != "none" else { return [] }
         return heard.label.split(separator: " ").compactMap { one in
             let parts = one.split(separator: ":").map(String.init)
-            guard parts.count == 3, let frames = Int(parts[1]), let refused = Int(parts[2]) else { return nil }
-            return (parts[0], frames, refused)
+            guard parts.count >= 3, let frames = Int(parts[1]), let refused = Int(parts[2]) else { return nil }
+            return (parts[0], frames, refused, parts.count > 3 ? parts[3] : "")
         }
     }
 
@@ -167,7 +168,7 @@ final class VoiceCrossPlayUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(codes.count, 2, "the code never changed: \(codes)")
         XCTAssertTrue(hears(app, frames: 200, within: 30), "the app heard nobody: \(heard(app))")
         let streams = heard(app)
-        print("VOICE-HEARD " + json(streams.map { ["member": $0.member, "frames": $0.frames, "refused": $0.refused] }))
+        print("VOICE-HEARD " + json(streams.map { ["member": $0.member, "frames": $0.frames, "refused": $0.refused, "why": $0.why] }))
         XCTAssertTrue(streams.allSatisfy { $0.refused == 0 }, "the app refused frames: \(streams)")
         leave(app)
     }
@@ -199,7 +200,7 @@ final class VoiceCrossPlayUITests: XCTestCase {
         print("VOICE-BUSY \(key.label)")
         XCTAssertTrue(hears(app, frames: 150, within: 30), "the app did not hear Chromium: \(heard(app))")
         let streams = heard(app)
-        print("VOICE-HEARD " + json(streams.map { ["member": $0.member, "frames": $0.frames, "refused": $0.refused] }))
+        print("VOICE-HEARD " + json(streams.map { ["member": $0.member, "frames": $0.frames, "refused": $0.refused, "why": $0.why] }))
         XCTAssertTrue(streams.allSatisfy { $0.refused == 0 }, "the app refused frames: \(streams)")
         expect(callout, "label == %@", "Channel clear.", timeout: 60)
         leave(app)
@@ -226,6 +227,7 @@ final class VoiceCrossPlayUITests: XCTestCase {
         let run = try run("unreachable")
         let app = enter(run)
         app.buttons["voice.join"].tap()
+        app.allowMicrophone()
         // Two tries whose audio never reaches the media server, then voice ends (4504) and
         // the screen says why, in the room still.
         let problem = app.staticTexts["room.problem"]
@@ -250,13 +252,13 @@ final class VoiceCrossPlayUITests: XCTestCase {
 
         // A phone call, as the system tells the app: the key lets go, the floor is freed,
         // and the app stays in the room and in voice.
-        app.hand(URL(string: "hollerkey-test://audio?event=began")!)
+        app.audioEvent("began")
         print("VOICE-STEP interrupted \(now())")
         expect(key, "label == %@", "Talk key: Key, Hold to talk", timeout: UIWait.sheet)
         sleep(8)
         XCTAssertTrue(app.buttons["voice.code"].exists, "the interruption left voice: \(problem(app))")
         // The interruption ends, and the system says the app may resume.
-        app.hand(URL(string: "hollerkey-test://audio?event=resume")!)
+        app.audioEvent("resume")
         print("VOICE-STEP resumed \(now())")
         latch(app)
         expect(key, "label == %@", "Talk key: TX, Latched · tap", timeout: UIWait.sheet)

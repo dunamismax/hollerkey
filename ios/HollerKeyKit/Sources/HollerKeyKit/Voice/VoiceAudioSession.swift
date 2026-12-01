@@ -287,6 +287,33 @@ public final class VoiceAudioSession {
                 }
                 return true
             }
+
+            /// The prefix of the same hook as a Darwin notification,
+            /// `com.hollerkey.test.audio.<event>`, which a UI test posts with no system dialog
+            /// in between: the link's “Open in HollerKey?” never came while the app was in
+            /// voice in ios/voice-crossplay.sh's `interruption` run.
+            public static let testEventPrefix = "com.hollerkey.test.audio."
+
+            @MainActor private static var watching = false
+
+            /// Starts listening for the hook's Darwin notifications, once.
+            @MainActor public static func watchTestEvents() {
+                guard !watching else { return }
+                watching = true
+                let center = CFNotificationCenterGetDarwinNotifyCenter()
+                for event in ["began", "ended", "resume", "reset", "gone"] {
+                    CFNotificationCenterAddObserver(
+                        center, nil,
+                        { _, _, name, _, _ in
+                            guard let name = name?.rawValue as String?,
+                                  name.hasPrefix(SystemAudioSession.testEventPrefix)
+                            else { return }
+                            let event = String(name.dropFirst(SystemAudioSession.testEventPrefix.count))
+                            DispatchQueue.main.async { SystemAudioSession.post(event) }
+                        },
+                        "\(testEventPrefix)\(event)" as CFString, nil, .deliverImmediately)
+                }
+            }
         #endif
 
         /// Asks for the microphone once; true when allowed.

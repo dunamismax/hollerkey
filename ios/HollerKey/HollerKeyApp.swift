@@ -69,6 +69,7 @@ struct HollerKeyApp: App {
                     // what the system says of the session (noted in the diagnostics log).
                     _ = HollerKeyApp.audioSession
                     #if DEBUG
+                        SystemAudioSession.watchTestEvents()
                         // `HOLLERKEY_OPEN=<link>` opens a link at launch, for a check by hand in the
                         // Simulator, whose `simctl openurl` asks first in a dialog.
                         if let text = ProcessInfo.processInfo.environment["HOLLERKEY_OPEN"], let url = URL(string: text) {

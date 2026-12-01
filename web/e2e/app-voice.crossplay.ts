@@ -166,9 +166,9 @@ test(`the app and three browsers in one room: ${mode}`, async () => {
 			names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
 		);
 		const appRow = (page: Page) => page.getByTestId('member').filter({ hasNotText: others });
-		const appName = (
-			(await appRow(chrome.page).locator('span.font-semibold').textContent()) ?? ''
-		).trim();
+		const appName =
+			// Someone else's callsign is a button that opens their sheet (P3.3a), not a span.
+			((await appRow(chrome.page).getByTestId('member-open').textContent()) ?? '').trim();
 		results.appName = appName;
 
 		if (mode !== 'unreachable') {
@@ -185,6 +185,9 @@ test(`the app and three browsers in one room: ${mode}`, async () => {
 		}
 
 		if (mode === 'call') {
+			// Time for the app to show the group's code first: it works its code out
+			// after it is heard, and a WebKit gone sooner leaves it only the next one.
+			await sleep(10_000);
 			// WebKit leaves voice: the group moves on without it, the app with it.
 			await kit.page.getByTestId('leave-voice').click();
 			await expect(kit.page.locator('main')).toHaveAttribute('data-phase', 'out');
