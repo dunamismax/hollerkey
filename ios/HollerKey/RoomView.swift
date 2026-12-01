@@ -299,7 +299,16 @@ struct RoomView: View {
                     Button("Code") { showCode = true }
                         .buttonStyle(SmallKey(on: screen.voice.strangers))
                         .accessibilityLabel("Safety code")
+                        .accessibilityValue(screen.voice.code.joined(separator: " "))
                         .accessibilityIdentifier("voice.code")
+                    #if DEBUG
+                        // Who the app hears, for ios/voice-crossplay.sh (P5.6a): not drawn.
+                        Text(screen.voice.heardSummary.isEmpty ? "none" : screen.voice.heardSummary)
+                            .font(.system(size: 1))
+                            .foregroundStyle(.clear)
+                            .frame(width: 1, height: 1)
+                            .accessibilityIdentifier("voice.heard")
+                    #endif
                     Button(copied ? "Copied" : "Copy link") {
                         UIPasteboard.general.url = link.url()
                         copied = true

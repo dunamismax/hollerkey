@@ -46,12 +46,16 @@ public protocol VoiceEngine: AnyObject {
     /// The room's members changed (the room server's list): the group's leaves are
     /// checked against them, and a stranger stops the app sending.
     func members(_ members: [LeafIdentity])
+    /// Who this device hears, for the checks (`ios/voice-crossplay.sh`, P5.6a): each stream
+    /// as `member:frames:refused`, frames being those opened and played; empty out of voice.
+    var heardSummary: String { get }
 }
 
 public extension VoiceEngine {
     func members(_ members: [LeafIdentity]) {}
     var code: [String] { [] }
     var strangers: Bool { false }
+    var heardSummary: String { "" }
 }
 
 /// The voice of a build without the native engine (until `P5.3`): joining fails, in words.

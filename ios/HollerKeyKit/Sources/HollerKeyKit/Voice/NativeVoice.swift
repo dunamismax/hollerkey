@@ -27,6 +27,12 @@ public final class NativeVoice: VoiceEngine {
     public var strangers: Bool { epoch.map { !$0.check.ok } ?? false }
     /// How many people this app hears, and how many of them it has opened a frame from.
     public private(set) var hearing: [(member: Int?, level: Float, tally: SFrameTally)] = []
+    public var heardSummary: String {
+        hearing.map { heard in
+            let refused = heard.tally.refused.values.reduce(0, +)
+            return "\(heard.member.map(String.init) ?? "?"):\(heard.tally.frames):\(refused)"
+        }.joined(separator: " ")
+    }
 
     /// Called when something takes the audio away (a phone call): the room screen lets go
     /// of the talk key, and with it the floor.

@@ -25,6 +25,19 @@ export const voicePorts = (parallelIndex: number) => {
 	return { proxy: base, web: base + 1, voice: base + 2 };
 };
 
+/** What the app's voice cross-play changes (ios/voice-crossplay.sh, P5.6a). */
+export interface VoiceSiteOptions {
+	/** The three ports, in place of a Playwright worker's. */
+	ports?: ReturnType<typeof voicePorts>;
+	/**
+	 * Run the voice service from the source with the listener at the SFU that holds
+	 * no key (voice/check/tap-server.ts), which answers what it kept on this port.
+	 */
+	tapPort?: number;
+	/** More of the voice service's environment, such as an announced address. */
+	voiceEnv?: Record<string, string>;
+}
+
 export class VoiceSite {
 	/** The page's origin: the proxy. */
 	readonly url: string;
@@ -33,14 +46,14 @@ export class VoiceSite {
 	readonly #ports: ReturnType<typeof voicePorts>;
 	#proxy: Server | null = null;
 
-	constructor(parallelIndex: number) {
-		this.#ports = voicePorts(parallelIndex);
+	constructor(parallelIndex: number, options: VoiceSiteOptions = {}) {
+		this.#ports = options.ports ?? voicePorts(parallelIndex);
 		this.url = `http://127.0.0.1:${this.#ports.proxy}`;
 		this.voice = new Child(
 			'the voice service',
 			`http://127.0.0.1:${this.#ports.voice}/healthz`,
 			process.execPath,
-			['build/voice/voice.js'],
+			options.tapPort === undefined ? ['build/voice/voice.js'] : ['voice/check/tap-server.ts'],
 			WEB,
 			{
 				...process.env,
@@ -50,7 +63,9 @@ export class VoiceSite {
 				VOICE_ORIGINS: this.url,
 				VOICE_MEDIA_PORT: '0',
 				VOICE_WORKERS: '1',
-				VOICE_LISTEN_IPS: ['127.0.0.1', ...(lan ? [lan] : [])].join(',')
+				VOICE_LISTEN_IPS: ['127.0.0.1', ...(lan ? [lan] : [])].join(','),
+				...(options.tapPort === undefined ? {} : { TAP_PORT: String(options.tapPort) }),
+				...options.voiceEnv
 			}
 		);
 		this.web = new Child(

@@ -216,7 +216,7 @@ ios/test.sh                      # (coordinator) HollerKeyKit swift test (warnin
 ios/test.sh package              # swift test alone (build runs: about a minute)
 ios/test.sh app                  # (coordinator) xcodebuild test alone in simulator "HollerKey Test"
 ios/voice-crossplay.sh           # (coordinator) app + Chromium/Firefox/WebKit in one E2EE room through keyless tap listener
-                                 # modes: call | unreachable | controls | network | full | ptt | psk
+                                 # modes: call | ptt | psk | unreachable | interruption (P5.6a); controls | network | full come with P5.6
 ios/mls/build-apple.sh           # builds HollerKeyMLS.xcframework for iOS, Simulator, and macOS (--locked)
 (cd ios/mls/swift && swift test -Xswiftc -warnings-as-errors)
 ios/screenshots.sh               # (coordinator) App Store screenshots into ios/AppStore/screenshots
