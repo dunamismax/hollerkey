@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `0748867` (2026-11-30, "Record the deploy of 20efc8b (P7.7 notices, P6A.12)").
+**Last reviewed:** `8571c36` (2026-12-01, "Rank every pair against every runout from additive keys (P9.1)").
 
 ## How to check
 
