@@ -31,6 +31,7 @@ expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' 
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/scripts/mls-native.ts
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=false' web/src/lib/voice/room.ts
 expect 'quick=true e2e=true voice=true ios_package=true ios_ui=false mls=false' web/src/lib/voice/sframe.ts
+expect 'quick=true e2e=true voice=true ios_package=true ios_ui=false mls=false' web/src/lib/voice/voice-code-ios.spec.ts
 expect 'quick=true e2e=true voice=true ios_package=true ios_ui=false mls=false' web/src/lib/voice/signalling.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/protocol-v1.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/server/api.ts

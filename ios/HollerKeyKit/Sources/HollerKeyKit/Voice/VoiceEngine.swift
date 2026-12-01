@@ -29,6 +29,11 @@ public protocol VoiceEngine: AnyObject {
     var muted: Bool { get }
     /// The microphone's level, 0 to 12, for the meter.
     var level: Int { get }
+    /// The room's 4-word safety code in this epoch (P4.3a), empty until worked out.
+    var code: [String] { get }
+    /// The group holds someone the room does not: the app's microphone is held, and the
+    /// screen says so (the stranger alert).
+    var strangers: Bool { get }
     /// Joins the room's voice, with the microphone or listening only.
     func join(room: String, microphone: Bool) async
     func leave()
@@ -45,6 +50,8 @@ public protocol VoiceEngine: AnyObject {
 
 public extension VoiceEngine {
     func members(_ members: [LeafIdentity]) {}
+    var code: [String] { [] }
+    var strangers: Bool { false }
 }
 
 /// The voice of a build without the native engine (until `P5.3`): joining fails, in words.

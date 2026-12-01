@@ -20,6 +20,7 @@ struct HollerKeyApp: App {
         .app(server: server, timeout: HollerKeyApp.requestTimeout(for: server))
     })
     @State private var addingServer = false
+    @State private var showSettings = false
     @State private var serverList = DefaultsServerList()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -45,8 +46,23 @@ struct HollerKeyApp: App {
             root
                 .preferredColorScheme(.dark)
                 .tint(Palette.amber.color)
-                .onOpenURL { url in opener.open(url) }
+                .onOpenURL { url in
+                    #if DEBUG
+                        // `hollerkey-test://audio?event=…` posts what the system would say of
+                        // the audio session, for the Simulator, which never interrupts (P5.3).
+                        if url.scheme == "hollerkey-test", url.host == "audio" {
+                            let event = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                                .first { $0.name == "event" }?.value
+                            SystemAudioSession.post(event ?? "")
+                            return
+                        }
+                    #endif
+                    opener.open(url)
+                }
                 .task {
+                    // The one owner of the audio session from launch: ambient, and watching
+                    // what the system says of the session (noted in the diagnostics log).
+                    _ = HollerKeyApp.audioSession
                     #if DEBUG
                         // `HOLLERKEY_OPEN=<link>` opens a link at launch, for a check by hand in the
                         // Simulator, whose `simctl openurl` asks first in a dialog.
@@ -88,8 +104,13 @@ struct HollerKeyApp: App {
         } else {
             ConsoleView(
                 console: console, servers: [.live] + serverList.load().filter { $0 != .live },
-                open: { opener.open($0) }, addServer: { addingServer = true }
+                open: { opener.open($0) }, addServer: { addingServer = true }, settings: { showSettings = true }
             )
+            .sheet(isPresented: $showSettings) {
+                SettingsView(preferences: HollerKeyApp.preferences, diary: HollerKeyApp.diary) {
+                    showSettings = false
+                }
+            }
             .sheet(isPresented: $addingServer) {
                 AddServerSheet { server in
                     serverList.trust(server)
@@ -108,10 +129,17 @@ struct HollerKeyApp: App {
     @MainActor static let audioSession: VoiceAudioSession = {
         let system = SystemAudioSession()
         let owner = VoiceAudioSession(control: system)
+        owner.diary = diary
         system.watch(for: owner)
         owner.start()
         return owner
     }()
+
+    /// The device's own voice diagnostics log (P5.3), kept between launches, never uploaded.
+    @MainActor static let diary = VoiceDiary(store: DefaultsDiaryStore())
+
+    /// The voice quality preset and the volume given each person, kept on the device.
+    @MainActor static let preferences = VoicePreferences(defaults: .standard)
 
     /// The room's voice: the native engine (P5.3), on the device's own audio. A debug build
     /// given `HOLLERKEY_VOICE=silent` joins a voice that sends nothing, for the UI tests and
@@ -126,9 +154,11 @@ struct HollerKeyApp: App {
             // A pulsed tone in place of the Simulator's silent microphone.
             tone = environment["HOLLERKEY_VOICE_TONE"].flatMap(Double.init)
         #endif
-        return NativeVoice(
+        let voice = NativeVoice(
             api: client, audio: EngineAudio(tone: tone), owner: audioSession,
-            microphoneAllowed: { await SystemAudioSession.microphoneAllowed() }, secret: secret)
+            microphoneAllowed: { await SystemAudioSession.microphoneAllowed() }, secret: secret, diary: diary)
+        voice.volumeOf = { preferences.volume(for: $0) }
+        return voice
     }
 
     /// The server prompt as a sheet's item.

@@ -1,0 +1,79 @@
+{
+	"words": 4,
+	"rounds": 60,
+	"iterations": 10000,
+	"cases": [
+		{
+			"authenticator": "0000000000000000000000000000000000000000000000000000000000000000",
+			"code": [
+				"boring",
+				"cry",
+				"ask",
+				"setup"
+			]
+		},
+		{
+			"authenticator": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+			"code": [
+				"girl",
+				"avocado",
+				"category",
+				"goat"
+			]
+		},
+		{
+			"authenticator": "0707070707070707070707070707070707070707070707070707070707070707",
+			"code": [
+				"virus",
+				"stomach",
+				"entry",
+				"slice"
+			]
+		},
+		{
+			"authenticator": "6537ec8b6a52c1b287da6ca003be96626d8a737e64c21ca3865ad67ae3527c5a",
+			"code": [
+				"security",
+				"glory",
+				"erupt",
+				"grape"
+			]
+		},
+		{
+			"authenticator": "bd816c27116e18998bcee730c989ae230b108fd2a036d71540a9e674104a0525",
+			"code": [
+				"pluck",
+				"hedgehog",
+				"brush",
+				"opinion"
+			]
+		},
+		{
+			"authenticator": "01a25ca5de2c936fe5440910a82507bc4fbe10d00c69110bbe2ef2e2f257dcae",
+			"code": [
+				"excuse",
+				"trim",
+				"spend",
+				"client"
+			]
+		},
+		{
+			"authenticator": "84676a0ec68879adb8946618b2a8592ebc8b443f29285f9624f9ab0203e0a413",
+			"code": [
+				"affair",
+				"insect",
+				"summer",
+				"small"
+			]
+		},
+		{
+			"authenticator": "f6802044a29c4ea491f00375048993d8671e11483e0989d5ea3767f009cccba8",
+			"code": [
+				"foam",
+				"prison",
+				"pond",
+				"effort"
+			]
+		}
+	]
+}

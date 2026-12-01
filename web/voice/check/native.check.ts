@@ -33,6 +33,7 @@ type NativeReport = {
 	leaf: number;
 	epoch: number;
 	membersOk: boolean;
+	code: string[];
 	reached: boolean;
 	sent: { frames: number; unsent: number };
 	heard: NativeHeard[];
@@ -129,6 +130,7 @@ for (const order of ['the page makes the group', 'the app makes the group'] as c
 					);
 				}
 				expect(page.membersOk).toBe(true);
+				expect(page.code).toHaveLength(4);
 				expect(page.connection).toEqual({ send: 'connected', recv: 'connected' });
 				expect(page.heard).toHaveLength(1);
 				const [heard] = page.heard;
@@ -147,6 +149,9 @@ for (const order of ['the page makes the group', 'the app makes the group'] as c
 			expect(done.membersOk).toBe(true);
 			expect(done.reached).toBe(true);
 			expect(done.epoch).toBe(page!.epoch);
+			// One safety code, word for word, in the app and the page (P4.3a).
+			expect(done.code).toHaveLength(4);
+			expect(done.code).toEqual(page!.code);
 			expect(done.leaf).toBe(order === 'the app makes the group' ? 0 : 1);
 			expect(done.sent.frames).toBeGreaterThan(100);
 			expect(done.sent.unsent).toBe(0);
@@ -155,7 +160,8 @@ for (const order of ['the page makes the group', 'the app makes the group'] as c
 			expect(heard.member).toBe(0);
 			expect(heard.frames).toBeGreaterThan(100);
 			expect(heard.decoded).toBe(heard.frames);
-			expect(Object.values(heard.refused).every((count) => count === 0)).toBe(true);
+			// Named, so a refusal says which (once at load 160, Firefox, build run 14).
+			expect(Object.entries(heard.refused).filter(([, count]) => count > 0)).toEqual([]);
 			expect(heard.rms).toBeGreaterThan(0.005);
 			if (browserName === 'chromium' && process.platform === 'darwin') {
 				// Chromium here sends the check page's tone, at the page's frequency.

@@ -11,6 +11,7 @@ struct ConsoleView: View {
     let servers: [Server]
     let open: (RoomLink) -> Void
     let addServer: () -> Void
+    let settings: () -> Void
 
     @State private var editing = false
     @State private var draft = ""
@@ -85,6 +86,14 @@ struct ConsoleView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(console.status)
             .accessibilityIdentifier("console.status")
+            Button(action: settings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: Metrics.textL))
+                    .foregroundStyle(Palette.haze.text)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("console.settings")
         }
     }
 

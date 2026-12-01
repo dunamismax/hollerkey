@@ -117,6 +117,19 @@ struct VoiceAudioSessionTests {
         #expect(owner.mode == .listening)
     }
 
+    @Test func cuesOutOfVoiceAskTheOwnerToActivateAmbient() throws {
+        let (owner, fake, _) = owner()
+        owner.start()
+        fake.calls = []
+        #expect(owner.readyForCues())
+        #expect(fake.calls == ["active true"])
+        // In voice the cues play through the voice: the session is left as it is.
+        try owner.enterVoice(microphone: true)
+        fake.calls = []
+        #expect(!owner.readyForCues())
+        #expect(fake.calls.isEmpty)
+    }
+
     @Test func aJitterBufferFillsPlaysAndNeverGrowsPastItsMost() {
         let buffer = JitterBuffer(start: 4, most: 8)
         var out = [Float](repeating: 9, count: 3)

@@ -20,6 +20,11 @@ public final class NativeVoice: VoiceEngine {
     public private(set) var level = 0
     /// The group's epoch, its leaf, and whether it holds anyone the room does not.
     public private(set) var epoch: SFrameEpochs.Epoch?
+    /// The room's 4-word safety code in this epoch, as the page shows it; empty while it
+    /// is worked out.
+    public private(set) var code: [String] = []
+    /// The group holds someone the room does not: everything the app sends is held.
+    public var strangers: Bool { epoch.map { !$0.check.ok } ?? false }
     /// How many people this app hears, and how many of them it has opened a frame from.
     public private(set) var hearing: [(member: Int?, level: Float, tally: SFrameTally)] = []
 
@@ -27,12 +32,19 @@ public final class NativeVoice: VoiceEngine {
     /// of the talk key, and with it the floor.
     @ObservationIgnored public var onInterrupted: (@MainActor () -> Void)?
 
+    /// The volume this person gave someone, 0 to 2, by their public reference (P5.3):
+    /// applied to that person's stream whenever who is heard changes.
+    @ObservationIgnored public var volumeOf: (@MainActor (String) -> Double)? {
+        didSet { applyVolumes() }
+    }
+
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private let audio: any VoiceAudio
     @ObservationIgnored private let owner: VoiceAudioSession?
     @ObservationIgnored private let microphoneAllowed: @MainActor () async -> Bool
     @ObservationIgnored private let makeSocket: SocketMaker
     @ObservationIgnored private let secret: @MainActor () -> RoomSecretFragment
+    @ObservationIgnored private let diary: VoiceDiary?
     @ObservationIgnored private var session: VoiceSession?
     @ObservationIgnored private var room: String?
     @ObservationIgnored private var microphone = true
@@ -44,6 +56,7 @@ public final class NativeVoice: VoiceEngine {
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var meter: Task<Void, Never>?
     @ObservationIgnored private var bitrate = Opus.defaultBitrate
+    @ObservationIgnored private var codeOf: [UInt8]?
 
     /// Close codes after which a room comes back by itself (room.ts's `COME_BACK`).
     static let comeBack: Set<Int> = [1001, 1005, 1006, 1011, 1012, 1013]
@@ -57,7 +70,8 @@ public final class NativeVoice: VoiceEngine {
         api: APIClient, audio: any VoiceAudio, owner: VoiceAudioSession? = nil,
         microphoneAllowed: @escaping @MainActor () async -> Bool = { true },
         socket: @escaping SocketMaker = URLSessionRoomSocket.maker,
-        secret: @escaping @MainActor () -> RoomSecretFragment = { .none }
+        secret: @escaping @MainActor () -> RoomSecretFragment = { .none },
+        diary: VoiceDiary? = nil
     ) {
         self.api = api
         self.audio = audio
@@ -65,6 +79,7 @@ public final class NativeVoice: VoiceEngine {
         self.microphoneAllowed = microphoneAllowed
         makeSocket = socket
         self.secret = secret
+        self.diary = diary
         owner?.onPause = { [weak self] in self?.interrupted() }
         owner?.onResume = { [weak self] in self?.resumed() }
         owner?.onRebuild = { [weak self] in self?.rebuild() }
@@ -80,10 +95,12 @@ public final class NativeVoice: VoiceEngine {
         guard phase == .out else { return }
         failure = nil
         phase = .joining
+        diary?.note(.joining(microphone: microphone))
         var microphone = microphone
         if microphone, !(await microphoneAllowed()) {
             microphone = false
             failure = Self.noMicrophone
+            diary?.note(.failure(Self.noMicrophone))
         }
         self.room = room
         self.microphone = microphone
@@ -96,12 +113,15 @@ public final class NativeVoice: VoiceEngine {
             try await connect()
             guard self.room == room else { return }
             phase = .inVoice
+            diary?.note(.joined)
             startMeter()
         } catch {
             stopAudio()
             phase = .out
             self.room = nil
             failure = Self.words(for: error)
+            if let closed = error as? VoiceSignalsClosed { diary?.note(.closed(closed.code)) }
+            diary?.note(.failure(Self.words(for: error)))
         }
     }
 
@@ -109,12 +129,14 @@ public final class NativeVoice: VoiceEngine {
     public func leave(because reason: String) {
         leave()
         failure = reason
+        diary?.note(.failure(reason))
     }
 
     /// The app went to the background. Until it has background audio (P5.4), it leaves
     /// voice cleanly rather than sit in a room the system has silenced (RiverMind Q-16).
     public func backgrounded() {
         guard phase != .out else { return }
+        diary?.note(.backgrounded)
         leave(because: Self.backgrounded)
     }
 
@@ -142,6 +164,7 @@ public final class NativeVoice: VoiceEngine {
     }
 
     public func leave() {
+        if phase != .out { diary?.note(.left) }
         retry?.cancel()
         retry = nil
         meter?.cancel()
@@ -153,6 +176,8 @@ public final class NativeVoice: VoiceEngine {
         level = 0
         epoch = nil
         hearing = []
+        code = []
+        codeOf = nil
     }
 
     public func setSending(_ on: Bool) {
@@ -192,6 +217,13 @@ public final class NativeVoice: VoiceEngine {
         epoch = session?.epoch
     }
 
+    /// Plays a radio cue through the voice's output; false out of voice, when the cue is
+    /// the caller's to play (`RadioSounds`, under the ambient session).
+    public func playCue(_ samples: [Float]) -> Bool {
+        guard phase == .inVoice else { return false }
+        return audio.playCue(samples)
+    }
+
     public func setBitrate(_ bitrate: Int) {
         self.bitrate = bitrate
         session?.setBitrate(bitrate)
@@ -199,6 +231,7 @@ public final class NativeVoice: VoiceEngine {
 
     /// The device moved to another network.
     public func networkChanged() {
+        if phase != .out { diary?.note(.networkChanged) }
         if let session {
             session.networkChanged()
         } else if retry != nil {
@@ -242,6 +275,8 @@ public final class NativeVoice: VoiceEngine {
         session.onChange = { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
             self.epoch = session.epoch
+            self.applyVolumes()
+            self.workOutCode(session.authenticator)
         }
         session.onCheck = { [weak self, weak session] _ in
             guard let self, let session, self.session === session else { return }
@@ -250,12 +285,37 @@ public final class NativeVoice: VoiceEngine {
         self.session = session
         epoch = session.epoch
         tries = 0
+        applyVolumes()
+        workOutCode(session.authenticator)
+    }
+
+    /// Works out the safety code of a new epoch's authenticator, off the main actor; an
+    /// epoch passed meanwhile wins.
+    private func workOutCode(_ authenticator: [UInt8]?) {
+        guard authenticator != codeOf else { return }
+        codeOf = authenticator
+        code = []
+        guard let authenticator else { return }
+        Task { [weak self] in
+            let words = await VoiceCode.code(for: authenticator)
+            guard let self, self.codeOf == authenticator else { return }
+            self.code = words
+        }
+    }
+
+    /// Gives each person's stream the volume this person gave them.
+    public func applyVolumes() {
+        guard let session, let volumeOf else { return }
+        for person in session.people where !person.peer.isEmpty {
+            audio.setGain(Float(volumeOf(person.publicRef)), stream: person.peer)
+        }
     }
 
     private func lost(_ session: VoiceSession, code: Int) {
         guard self.session === session else { return }
         self.session = nil
         guard room != nil else { return }
+        diary?.note(.closed(code))
         guard Self.comeBack.contains(code) else {
             end(code)
             return
@@ -273,6 +333,7 @@ public final class NativeVoice: VoiceEngine {
     private func again(now: Bool) {
         let wait = now ? .zero : Self.retryWaits[min(tries, Self.retryWaits.count - 1)]
         tries += 1
+        diary?.note(.rejoining(tries))
         retry = Task { [weak self] in
             try? await Task.sleep(for: wait)
             guard let self, !Task.isCancelled, self.room != nil else { return }
@@ -280,6 +341,7 @@ public final class NativeVoice: VoiceEngine {
             do {
                 try await self.connect()
                 self.phase = .inVoice
+                self.diary?.note(.joined)
             } catch {
                 if let closed = error as? VoiceSignalsClosed, !Self.comeBack.contains(closed.code) {
                     self.end(closed.code)
@@ -297,6 +359,7 @@ public final class NativeVoice: VoiceEngine {
     private func end(_ code: Int) {
         leave()
         failure = Self.words(closed: code)
+        diary?.note(.failure(Self.words(closed: code)))
     }
 
     private func startMeter() {

@@ -155,6 +155,8 @@ print(
         "leaf": session.leaf ?? -1,
         "epoch": Int(session.epoch?.epoch ?? 0),
         "membersOk": session.epoch?.check.ok ?? false,
+        // The safety code the app shows for this epoch (P4.3a).
+        "code": session.authenticator.map { VoiceCode.code(for: $0) } ?? [],
         "reached": session.reached,
         "iceRestarts": session.iceRestarts,
         "closed": closedWith ?? 0,

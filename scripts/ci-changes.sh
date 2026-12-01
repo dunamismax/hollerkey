@@ -77,9 +77,10 @@ while IFS= read -r file; do
 					web/scripts/sframe-vectors.ts | web/scripts/mls-native.ts | web/scripts/voice-*)
 					voice=true ;;
 			esac
-			# Voice signalling and SFrame are ported to Swift.
+			# Voice signalling, SFrame and the safety code are ported to Swift.
 			case $file in
-				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe*) ios_package=true ;;
+				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe* | \
+					web/src/lib/voice/voice-code* | web/src/lib/voice/voice-words.json) ios_package=true ;;
 			esac
 			# The MLS design the app's Rust member is held to, and the media
 			# server its transport is (P5.3).

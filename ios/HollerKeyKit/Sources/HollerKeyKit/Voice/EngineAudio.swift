@@ -21,6 +21,8 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     private let lock = NSLock()
     private var engine = AVAudioEngine()
     private var players: [String: Player] = [:]
+    private var gains: [String: Float] = [:]
+    private var cues: AVAudioPlayerNode?
     private var microphone = false
     private var running = false
     private var frame: (@Sendable ([Float]) -> Void)?
@@ -51,10 +53,24 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
             // speaker plays is cancelled from what the microphone hears.
             try engine.inputNode.setVoiceProcessingEnabled(true)
         }
-        _ = engine.mainMixerNode
+        // The radio's cues play through the voice's own output (P4.3a): the voice
+        // processing cancels them from what the microphone hears, so none is sent.
+        let cues = AVAudioPlayerNode()
+        engine.attach(cues)
+        engine.connect(cues, to: engine.mainMixerNode, format: format)
+        self.cues = cues
         engine.prepare()
         try engine.start()
         running = true
+    }
+
+    public func playCue(_ samples: [Float]) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running, let cues, let buffer = AVAudioPCMBuffer(samples, format: format) else { return false }
+        cues.scheduleBuffer(buffer, at: nil, options: .interrupts)
+        if !cues.isPlaying { cues.play() }
+        return true
     }
 
     /// Stops the engine and forgets every stream.
@@ -64,16 +80,19 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
         stopTapLocked()
         for player in players.values { engine.detach(player.node) }
         players = [:]
+        gains = [:]
         if running { engine.stop() }
         running = false
+        cues = nil
         engine = AVAudioEngine()
     }
 
     /// The media services reset: a new engine, the same streams and the microphone again.
     public func rebuild() throws {
-        let (wasRunning, hadMicrophone, capture) = lock.withLock { (running, microphone, frame) }
+        let (wasRunning, hadMicrophone, capture, kept) = lock.withLock { (running, microphone, frame, gains) }
         stop()
         guard wasRunning else { return }
+        lock.withLock { gains = kept }
         try start(microphone: hadMicrophone)
         if let capture { try startCapture(capture) }
     }
@@ -177,6 +196,7 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
             return
         }
         let buffer = JitterBuffer(start: Self.startSamples, most: Self.mostSamples)
+        buffer.gain = gains[stream] ?? 1
         let node = AVAudioSourceNode(format: format) { _, _, count, list in
             let buffers = UnsafeMutableAudioBufferListPointer(list)
             guard let first = buffers.first, let data = first.mData?.assumingMemoryBound(to: Float.self) else {
@@ -191,11 +211,28 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
         players[stream] = Player(node: node, buffer: buffer)
     }
 
+    public func setGain(_ gain: Float, stream: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        gains[stream] = gain
+        players[stream]?.buffer.gain = gain
+    }
+
     public func endStream(_ stream: String) {
         lock.lock()
         defer { lock.unlock() }
         guard let player = players.removeValue(forKey: stream) else { return }
         engine.detach(player.node)
+    }
+}
+
+extension AVAudioPCMBuffer {
+    /// Mono samples as a buffer of `format`.
+    convenience init?(_ samples: [Float], format: AVAudioFormat) {
+        self.init(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+        guard let channel = floatChannelData?[0] else { return nil }
+        frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
     }
 }
 
@@ -206,6 +243,7 @@ final class JitterBuffer: Sendable {
     private struct State {
         var samples: [Float] = []
         var playing = false
+        var gain: Float = 1
     }
 
     private let state = Mutex(State())
@@ -218,6 +256,12 @@ final class JitterBuffer: Sendable {
     }
 
     var count: Int { state.withLock { $0.samples.count } }
+
+    /// The volume the person gave this stream, 0 to 2, applied as it plays.
+    var gain: Float {
+        get { state.withLock { $0.gain } }
+        set { state.withLock { $0.gain = max(0, min(2, newValue)) } }
+    }
 
     func append(_ samples: [Float]) {
         state.withLock { state in
@@ -235,7 +279,8 @@ final class JitterBuffer: Sendable {
                 return
             }
             let taken = min(out.count, state.samples.count)
-            for n in 0..<taken { out[n] = state.samples[n] }
+            let gain = state.gain
+            for n in 0..<taken { out[n] = state.samples[n] * gain }
             if taken < out.count {
                 for n in taken..<out.count { out[n] = 0 }
                 state.playing = false

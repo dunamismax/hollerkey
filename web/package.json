@@ -35,7 +35,7 @@
 		"voice:mls": "node scripts/mls-native.ts",
 		"voice:transport": "node scripts/transport-native.ts",
 		"protocol:swift": "node scripts/protocol-swift.ts",
-		"ios:fixtures": "IOS_FIXTURES=write vitest --run src/lib/art/ios-art.spec.ts src/lib/room/ios-display.spec.ts src/lib/room/ios-links.spec.ts src/lib/room/ios-talk-key.spec.ts src/lib/server/api/ios-fixtures.spec.ts src/lib/voice/sframe-ios.spec.ts",
+		"ios:fixtures": "IOS_FIXTURES=write vitest --run src/lib/art/ios-art.spec.ts src/lib/room/ios-display.spec.ts src/lib/room/ios-links.spec.ts src/lib/room/ios-talk-key.spec.ts src/lib/server/api/ios-fixtures.spec.ts src/lib/voice/sframe-ios.spec.ts src/lib/voice/voice-code-ios.spec.ts src/lib/voice/earcons-ios.spec.ts",
 		"voice:measure": "playwright test --config playwright.voice-measure.config.ts"
 	},
 	"devDependencies": {

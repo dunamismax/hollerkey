@@ -27,15 +27,20 @@ struct RoomView: View {
         self.connection = connection
         self.leave = leave
         self.done = done
+        let engine = voice()
         _screen = State(
             initialValue: RoomScreen(
-                connection: connection, voice: voice(), cue: { RadioCues.shared.play($0) },
+                connection: connection, voice: engine, cue: { RadioCues.shared.play($0, voice: engine) },
                 feel: { Haptics.shared.play($0) }))
     }
 
     @State private var reader = TalkKeyReader()
     @State private var copied = false
+    /// The person whose volume is being set, from the member strip.
+    @State private var tuning: RoomMember?
+    @State private var showCode = false
     @Environment(\.scenePhase) private var scenePhase
+    private let preferences = HollerKeyApp.preferences
 
     var body: some View {
         Group {
@@ -103,6 +108,28 @@ struct RoomView: View {
             // Until the app has background audio (P5.4) it leaves voice in the background,
             // and says so on return, rather than sit in a room the system has silenced.
             if phase == .background { (screen.voice as? NativeVoice)?.backgrounded() }
+        }
+        // The preset's bitrate, a Walkie-Talkie channel's standard lower than a call's.
+        .task(id: "\(preferences.preset.rawValue) \(screen.walkie)") {
+            (screen.voice as? NativeVoice)?.setBitrate(preferences.preset.bitrate(walkie: screen.walkie))
+        }
+        // A stranger in the group: the key lets go, as the page's does, and the code opens.
+        .onChange(of: screen.voice.strangers) { _, strangers in
+            if strangers {
+                screen.lift()
+                showCode = true
+            }
+        }
+        .sheet(isPresented: $showCode) {
+            SafetyCodeSheet(code: screen.voice.code, strangers: screen.voice.strangers) { showCode = false }
+                .presentationDetents([.height(320)])
+        }
+        .sheet(item: $tuning) { member in
+            VolumeSheet(
+                callsign: member.callsign, ref: member.ref, preferences: preferences,
+                changed: { (screen.voice as? NativeVoice)?.applyVolumes() }, close: { tuning = nil }
+            )
+            .presentationDetents([.height(300)])
         }
     }
 
@@ -182,9 +209,14 @@ struct RoomView: View {
         .accessibilityLabel("Status")
     }
 
+    /// The stranger alert, as the page says it.
+    static let strangers =
+        "Someone in this room’s encryption is not in the room. Your microphone is held. Check the safety code aloud."
+
     /// A voice failure, or the connection lost: said in words on the screen, never only logged.
     private var problem: String? {
         if connection.status == .closed { return "Connection lost. Trying again…" }
+        if screen.voice.strangers { return Self.strangers }
         return screen.voice.failure
     }
 
@@ -264,6 +296,10 @@ struct RoomView: View {
                             .accessibilityAddTraits(screen.toggle ? .isSelected : [])
                             .accessibilityIdentifier("voice.talkMode")
                     }
+                    Button("Code") { showCode = true }
+                        .buttonStyle(SmallKey(on: screen.voice.strangers))
+                        .accessibilityLabel("Safety code")
+                        .accessibilityIdentifier("voice.code")
                     Button(copied ? "Copied" : "Copy link") {
                         UIPasteboard.general.url = link.url()
                         copied = true
@@ -317,10 +353,16 @@ struct RoomView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Metrics.step * 2) {
                     ForEach(room.members) { member in
+                        let you = member.ref == connection.guest?.ref
                         MemberChip(
-                            member: member, you: member.ref == connection.guest?.ref, host: member.member == room.host,
+                            member: member, you: you, host: member.member == room.host,
                             holder: room.floor?.holder == member.member,
-                            badge: RoomWords.memberBadge(screen.voiceState(of: member)))
+                            badge: RoomWords.memberBadge(screen.voiceState(of: member)),
+                            volume: you ? nil : preferences.volume(for: member.ref)
+                        )
+                        .onTapGesture { if !you { tuning = member } }
+                        .accessibilityAddTraits(you ? [] : .isButton)
+                        .accessibilityHint(you ? "" : "Sets how loud you hear them.")
                     }
                 }
             }
@@ -501,6 +543,8 @@ struct MemberChip: View {
     let host: Bool
     let holder: Bool
     let badge: String?
+    /// The volume this person gave them, shown when it is not 100%.
+    var volume: Double?
 
     var body: some View {
         HStack(spacing: Metrics.step * 2) {
@@ -513,6 +557,7 @@ struct MemberChip: View {
             if host { Tag("Host", colour: Palette.amber) }
             if holder { Tag("TX", colour: Palette.transmit) }
             if let badge { Tag(badge, colour: Palette.blueLight) }
+            if let volume, volume != 1 { Tag("\(Int((volume * 100).rounded()))%", colour: Palette.amber) }
         }
         .padding(.horizontal, Metrics.step * 3)
         .frame(minHeight: 44)

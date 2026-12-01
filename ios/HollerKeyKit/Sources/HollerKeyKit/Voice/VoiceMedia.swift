@@ -17,11 +17,19 @@ public protocol VoiceAudio: AnyObject, Sendable {
     /// Starts the device's audio for a room's voice, and stops it after.
     func start(microphone: Bool) throws
     func stop()
+    /// The volume this person gave a stream, 0 to 2 (P5.3), kept for the stream until
+    /// the audio stops.
+    func setGain(_ gain: Float, stream: String)
+    /// Plays a radio cue through the voice's own output, where the voice processing keeps
+    /// it out of what the microphone sends; false when the audio is not running.
+    func playCue(_ samples: [Float]) -> Bool
 }
 
 public extension VoiceAudio {
     func start(microphone: Bool) throws {}
     func stop() {}
+    func setGain(_ gain: Float, stream: String) {}
+    func playCue(_ samples: [Float]) -> Bool { false }
 }
 
 /// The level of a frame, 0 to 1: its RMS, scaled so ordinary speech fills most of a meter.

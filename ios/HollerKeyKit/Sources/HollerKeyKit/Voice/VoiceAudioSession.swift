@@ -50,6 +50,8 @@ public final class VoiceAudioSession {
         case interruptionEnded(shouldResume: Bool)
         case mediaServicesReset
         case routeLost
+        /// The route changed, for a reason, to an output of a kind: noted, nothing more.
+        case routeChanged(reason: String, output: String)
     }
 
     /// How long an interruption may last before the app leaves voice.
@@ -67,6 +69,8 @@ public final class VoiceAudioSession {
     /// The interruption outlasted the hold: leave voice, saying this.
     public var onGiveUp: ((String) -> Void)?
     public var onRouteLost: (() -> Void)?
+    /// The device's voice diagnostics log (P5.3): every mode set and event, noted.
+    public var diary: VoiceDiary?
 
     private let control: any AudioSessionControl
     private let hold: Duration
@@ -89,6 +93,15 @@ public final class VoiceAudioSession {
         try control.setActive(true)
         mode = wanted
         interrupted = false
+        diary?.note(.session(Self.name(wanted)))
+    }
+
+    /// Out of voice, before a radio cue plays: the ambient session made active, by this
+    /// owner, never by the cue's player. False in voice, where cues play through the voice.
+    @discardableResult
+    public func readyForCues() -> Bool {
+        guard mode == .ambient else { return false }
+        return (try? control.setActive(true)) != nil
     }
 
     /// Leaving voice: back to ambient, and the session let go so other apps' audio
@@ -101,6 +114,15 @@ public final class VoiceAudioSession {
         mode = .ambient
         try? control.setActive(false)
         try? control.set(.ambient)
+        diary?.note(.session(Self.name(.ambient)))
+    }
+
+    static func name(_ mode: AudioMode) -> String {
+        switch mode {
+        case .ambient: "ambient"
+        case .voice: "voice (play and record)"
+        case .listening: "listening (playback)"
+        }
     }
 
     public static let interruptedTooLong =
@@ -110,6 +132,7 @@ public final class VoiceAudioSession {
         switch event {
         case .interruptionBegan:
             guard mode != .ambient, !interrupted else { return }
+            diary?.note(.interruptionBegan)
             interrupted = true
             onPause?()
             let hold = self.hold
@@ -117,9 +140,11 @@ public final class VoiceAudioSession {
                 try? await Task.sleep(for: hold)
                 guard !Task.isCancelled, let self, self.interrupted else { return }
                 self.timer = nil
+                self.diary?.note(.interruptionTooLong)
                 self.onGiveUp?(Self.interruptedTooLong)
             }
         case let .interruptionEnded(shouldResume):
+            if interrupted { diary?.note(.interruptionEnded(shouldResume: shouldResume)) }
             guard interrupted, shouldResume else { return }
             timer?.cancel()
             timer = nil
@@ -132,6 +157,7 @@ public final class VoiceAudioSession {
                 // hold runs out or the person acts.
             }
         case .mediaServicesReset:
+            diary?.note(.mediaServicesReset)
             guard mode != .ambient else {
                 try? control.set(.ambient)
                 return
@@ -141,7 +167,10 @@ public final class VoiceAudioSession {
             try? control.setActive(true)
             onRebuild?()
         case .routeLost:
+            diary?.note(.routeLost)
             onRouteLost?()
+        case let .routeChanged(reason, output):
+            diary?.note(.route(reason: reason, output: output))
         }
     }
 }
@@ -201,11 +230,64 @@ public final class VoiceAudioSession {
                     note in
                     let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(
                         AVAudioSession.RouteChangeReason.init(rawValue:))
-                    if reason == .oldDeviceUnavailable {
-                        MainActor.assumeIsolated { owner.handle(.routeLost) }
+                    MainActor.assumeIsolated {
+                        let output =
+                            AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType.rawValue ?? "none"
+                        owner.handle(.routeChanged(reason: Self.words(reason), output: output))
+                        if reason == .oldDeviceUnavailable { owner.handle(.routeLost) }
                     }
                 })
         }
+
+        private nonisolated static func words(_ reason: AVAudioSession.RouteChangeReason?) -> String {
+            switch reason {
+            case .newDeviceAvailable: "new device"
+            case .oldDeviceUnavailable: "device gone"
+            case .categoryChange: "category change"
+            case .override: "override"
+            case .wakeFromSleep: "wake from sleep"
+            case .noSuitableRouteForCategory: "no suitable route"
+            case .routeConfigurationChange: "configuration change"
+            default: "unknown"
+            }
+        }
+
+        #if DEBUG
+            /// A debug build's hook (P5.3): posts the notification the system would for
+            /// `event` (`began`, `ended`, `resume`, `reset`, `gone`), so the Simulator, which
+            /// never interrupts, drives the same path a phone call does. Opened as
+            /// `hollerkey-test://audio?event=<event>`. False for an unknown event.
+            @discardableResult
+            public static func post(_ event: String) -> Bool {
+                let session = AVAudioSession.sharedInstance()
+                let center = NotificationCenter.default
+                switch event {
+                case "began":
+                    center.post(
+                        name: AVAudioSession.interruptionNotification, object: session,
+                        userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+                case "ended", "resume":
+                    let options: AVAudioSession.InterruptionOptions = event == "resume" ? .shouldResume : []
+                    center.post(
+                        name: AVAudioSession.interruptionNotification, object: session,
+                        userInfo: [
+                            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+                            AVAudioSessionInterruptionOptionKey: options.rawValue,
+                        ])
+                case "reset":
+                    center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: session)
+                case "gone":
+                    center.post(
+                        name: AVAudioSession.routeChangeNotification, object: session,
+                        userInfo: [
+                            AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+                        ])
+                default:
+                    return false
+                }
+                return true
+            }
+        #endif
 
         /// Asks for the microphone once; true when allowed.
         public static func microphoneAllowed() async -> Bool {
