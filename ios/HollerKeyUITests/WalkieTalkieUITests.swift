@@ -104,6 +104,11 @@ final class WalkieTalkieUITests: XCTestCase {
 
 /// A guest of the test's own on the local server: a session, a channel, and a room socket
 /// that claims and releases the floor.
+///
+/// The socket always has a read pending, as the app's own `RoomConnection` does, and what it
+/// reads waits in an inbox for `waitFor`. A guest that read only inside `waitFor` left the
+/// room about 37 s after joining on CI's runner (run 46562410446's recording: the app was
+/// promoted host and the chip a test was about to tap had gone).
 final class Guest: @unchecked Sendable {
     let server: String
     let session: URLSession
@@ -111,6 +116,9 @@ final class Guest: @unchecked Sendable {
     let callsign: String
     private var socket: URLSessionWebSocketTask?
     private var room: String?
+    private let lock = NSLock()
+    private var inbox: [String] = []
+    private var reader: Task<Void, Never>?
 
     private init(server: String, session: URLSession, cookie: String, callsign: String) {
         self.server = server
@@ -152,6 +160,12 @@ final class Guest: @unchecked Sendable {
         let socket = session.webSocketTask(with: request)
         socket.resume()
         self.socket = socket
+        reader = Task.detached { [weak self] in
+            while !Task.isCancelled {
+                guard let message = try? await socket.receive() else { return }
+                if case let .string(text) = message { self?.lock.withLock { self?.inbox.append(text) } }
+            }
+        }
         try await send(["type": "hello", "protocol": 1])
         try await send(["type": "join", "room": NSNull(), "invite": invite])
         room = try await waitFor("room")["room"].flatMap { ($0 as? [String: Any])?["id"] as? String }
@@ -167,21 +181,26 @@ final class Guest: @unchecked Sendable {
         try await send(["type": "floor.release", "room": try XCTUnwrap(room)])
     }
 
-    func close() { socket?.cancel(with: .goingAway, reason: nil) }
+    func close() {
+        reader?.cancel()
+        socket?.cancel(with: .goingAway, reason: nil)
+    }
 
     private func send(_ message: [String: Any]) async throws {
         let text = String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
         try await XCTUnwrap(socket).send(.string(text))
     }
 
-    /// Reads messages until one of `type`, for at most 30 s.
+    /// Takes messages from the inbox until one of `type`, for at most 30 s.
     private func waitFor(_ type: String) async throws -> [String: Any] {
-        let socket = try XCTUnwrap(self.socket)
         let end = Date().addingTimeInterval(UIWait.sheet)
         while Date() < end {
-            guard case let .string(text) = try await socket.receive(),
-                let message = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
-            else { continue }
+            let next = lock.withLock { inbox.isEmpty ? nil : inbox.removeFirst() }
+            guard let text = next else {
+                try await Task.sleep(for: .milliseconds(50))
+                continue
+            }
+            guard let message = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
             if message["type"] as? String == type { return message }
         }
         throw URLError(.timedOut)
