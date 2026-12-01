@@ -101,7 +101,7 @@ test('a page opens the room socket, hears its new callsign, and is cut off when 
 		.toEqual([{ type: 'welcome', protocol: 1, ref: guest.ref, callsign: guest.callsign }]);
 
 	// A message the server does not serve is refused, and the socket stays open.
-	await page.evaluate(() => window.__socket.send(JSON.stringify({ type: 'hand.raise' })));
+	await page.evaluate(() => window.__socket.send(JSON.stringify({ type: 'chat.send' })));
 	await expect
 		.poll(async () => (await heard()).messages.at(-1))
 		.toEqual({
