@@ -4,8 +4,9 @@
  *
  * {@link RateLimiter} is a token bucket per key, and {@link Limits} holds the
  * limits: unsafe HTTP requests per guest (or per network without a session),
- * new guests per network, new rooms per guest, messages per socket and sockets
- * per guest. Keys that
+ * new guests per network, new rooms and invites per guest, spoken codes tried
+ * per guest and per network (P2.2), messages per socket and sockets per guest.
+ * Keys that
  * stand for a network are keyed hashes (`networkTag`), never an address.
  */
 
@@ -77,6 +78,14 @@ export interface Limits {
 	/** Rooms made per guest (`POST /api/rooms`, `POST /api/rooms/quick`). */
 	newRoomRate: number;
 	newRoomBurst: number;
+	/** Invites made per guest (`POST /api/rooms/{id}/invites`, and rotations). */
+	newInviteRate: number;
+	newInviteBurst: number;
+	/** Joins tried with a spoken code, per guest and per network: a spoken code is short. */
+	spokenRate: number;
+	spokenBurst: number;
+	spokenNetworkRate: number;
+	spokenNetworkBurst: number;
 	/** Messages per socket after the hello. */
 	socketRate: number;
 	socketBurst: number;
@@ -96,6 +105,14 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
 	// A few rooms at once, then one every half minute.
 	newRoomRate: 1 / 30,
 	newRoomBurst: 10,
+	newInviteRate: 1 / 10,
+	newInviteBurst: 20,
+	// About 39 bits a code: ten tries, then one a minute; a network that many
+	// guests share gets a few more.
+	spokenRate: 1 / 60,
+	spokenBurst: 10,
+	spokenNetworkRate: 1 / 20,
+	spokenNetworkBurst: 30,
 	socketRate: 10,
 	socketBurst: 60,
 	socketStrikes: 50,
@@ -112,6 +129,12 @@ export const UNLIMITED: Readonly<Limits> = Object.freeze({
 	newGuestBurst: 1e9,
 	newRoomRate: 1e9,
 	newRoomBurst: 1e9,
+	newInviteRate: 1e9,
+	newInviteBurst: 1e9,
+	spokenRate: 1e9,
+	spokenBurst: 1e9,
+	spokenNetworkRate: 1e9,
+	spokenNetworkBurst: 1e9,
 	socketRate: 1e9,
 	socketBurst: 1e9,
 	socketsPerGuest: 1e9
@@ -123,12 +146,22 @@ export class Limiters {
 	readonly http: RateLimiter;
 	readonly newGuest: RateLimiter;
 	readonly newRoom: RateLimiter;
+	readonly newInvite: RateLimiter;
+	readonly spoken: RateLimiter;
+	readonly spokenNetwork: RateLimiter;
 
 	constructor(limits: Readonly<Limits> = DEFAULT_LIMITS) {
 		this.limits = limits;
 		this.http = new RateLimiter(limits.httpRate, limits.httpBurst, limits.clock);
 		this.newGuest = new RateLimiter(limits.newGuestRate, limits.newGuestBurst, limits.clock);
 		this.newRoom = new RateLimiter(limits.newRoomRate, limits.newRoomBurst, limits.clock);
+		this.newInvite = new RateLimiter(limits.newInviteRate, limits.newInviteBurst, limits.clock);
+		this.spoken = new RateLimiter(limits.spokenRate, limits.spokenBurst, limits.clock);
+		this.spokenNetwork = new RateLimiter(
+			limits.spokenNetworkRate,
+			limits.spokenNetworkBurst,
+			limits.clock
+		);
 	}
 
 	/** A bucket for one socket. */

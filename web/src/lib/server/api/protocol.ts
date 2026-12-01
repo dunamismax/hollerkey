@@ -21,7 +21,7 @@ import {
 	tagged,
 	type Infer
 } from './validate.ts';
-import { ROOM_MODES } from '../db/schema.ts';
+import { INVITE_KINDS, ROOM_MODES } from '../db/schema.ts';
 import { FLOOR_CONTROLS } from '../room/floor.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -51,6 +51,15 @@ export const CreateRoomRequest = object({
 	persistent: optional(bool(), false),
 	floor: optional(nullable(FloorPolicy), null)
 });
+
+/** An invite's lifetime and its count are checked against what may be chosen by the room server. */
+export const CreateInviteRequest = object({
+	expires_in: optional(nullable(int({ ge: 1, le: 86_400 })), null),
+	max_uses: optional(nullable(int({ ge: 1, le: 100 })), null),
+	spoken: optional(bool(), false)
+});
+
+export const RotateInvitesRequest = object({ spoken: optional(bool(), false) });
 
 // WebSocket, client to server
 
@@ -97,6 +106,9 @@ type Check<T extends true> = T;
 export type Checks = [
 	Check<Same<Infer<typeof RenameGuestRequest>, p.RenameGuestRequest>>,
 	Check<Same<Infer<typeof CreateRoomRequest>, p.CreateRoomRequest>>,
+	Check<Same<Infer<typeof CreateInviteRequest>, p.CreateInviteRequest>>,
+	Check<Same<(typeof INVITE_KINDS)[number], p.InviteKind>>,
+	Check<Same<Infer<typeof RotateInvitesRequest>, p.RotateInvitesRequest>>,
 	Check<Same<Infer<typeof HelloMessage>, p.HelloMessage>>,
 	Check<Same<Infer<typeof JoinMessage>, p.JoinMessage>>,
 	Check<Same<Infer<typeof LeaveMessage>, p.LeaveMessage>>,

@@ -71,6 +71,7 @@ export function setup(
 		guests: site.guests,
 		voice: options.voice === false ? null : voice,
 		clock: () => time.now,
+		limiters: site.limiters,
 		...options.rooms
 	});
 	site.watch(rooms);

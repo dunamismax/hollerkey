@@ -45,9 +45,13 @@ describe('making a room', () => {
 			expect(made.room.id).toMatch(/^r_[A-Za-z0-9_-]{16}$/);
 			expect(made.room.name).toMatch(/^Channel [A-Z][a-z]+ [1-9][0-9]$/);
 			expect(made.invite).toEqual({
+				id: expect.stringMatching(/^[A-Za-z0-9_-]{16}$/),
 				code: expect.stringMatching(/^[A-Za-z0-9_-]{16}$/),
 				path: `/r/${made.invite.code}`,
-				kind: 'permanent'
+				kind: 'permanent',
+				spoken: null,
+				expires_at: null,
+				max_uses: null
 			});
 
 			await maker.client.join({ room: made.room.id });

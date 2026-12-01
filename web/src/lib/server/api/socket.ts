@@ -16,6 +16,7 @@ import type * as p from '../../protocol-v1.ts';
 import { originAllowed, publicRef, COOKIE_NAME } from './auth.ts';
 import { parseCookies } from './api.ts';
 import { clientKind } from './clients.ts';
+import { clientAddress } from '../network.ts';
 import { RequestError } from './errors.ts';
 import type { GuestRecord } from './guests.ts';
 import { HelloMessage } from './protocol.ts';
@@ -70,6 +71,8 @@ export interface SocketServer {
 /** A guest's socket after its hello, as rooms see it. */
 export interface Connection extends Attached {
 	readonly guest: GuestRecord;
+	/** The network the socket came from, as the key its limits are kept under: a keyed hash, never the address. */
+	readonly network: string;
 }
 
 /**
@@ -172,6 +175,7 @@ export function createSocketServer(site: Site, options: SocketOptions = {}): Soc
 			site.counts.add('socket', clientKind(handshake.client));
 			const opened: Connection = {
 				guest,
+				network: site.network(clientAddress(handshake.peer, handshake.forwardedFor)),
 				send,
 				end: (message, code) => refuse(message, code)
 			};

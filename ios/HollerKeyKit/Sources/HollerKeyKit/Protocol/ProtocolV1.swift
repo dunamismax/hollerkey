@@ -110,6 +110,47 @@ public struct ConfigResponse: Codable, Sendable, Hashable {
     }
 }
 
+/// `POST /api/rooms/{id}/invites`: a member makes another way into the room.
+/// Neither limit given makes a permanent link; `max_uses` 1 a one-time one.
+public struct CreateInviteRequest: Codable, Sendable, Hashable {
+    /// How long it lasts in seconds: 900, 3600 or 86400; null for as long as the room.
+    public var expiresIn: Int?
+    /// How many people it lets in, 1 to 100; null for anyone.
+    public var maxUses: Int?
+    /// Give it a short spoken code too (`XXXX-XXXX`).
+    public var spoken: Bool
+
+    public init(
+        expiresIn: Int? = nil,
+        maxUses: Int? = nil,
+        spoken: Bool
+    ) {
+        self.expiresIn = expiresIn
+        self.maxUses = maxUses
+        self.spoken = spoken
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case expiresIn = "expires_in"
+        case maxUses = "max_uses"
+        case spoken
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        expiresIn = try container.decodeIfPresent(Int.self, forKey: .expiresIn)
+        maxUses = try container.decodeIfPresent(Int.self, forKey: .maxUses)
+        spoken = try container.decode(Bool.self, forKey: .spoken)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let expiresIn { try container.encode(expiresIn, forKey: .expiresIn) } else { try container.encodeNil(forKey: .expiresIn) }
+        if let maxUses { try container.encode(maxUses, forKey: .maxUses) } else { try container.encodeNil(forKey: .maxUses) }
+        try container.encode(spoken, forKey: .spoken)
+    }
+}
+
 /// `POST /api/rooms`: make a room in one of the three modes, ephemeral unless `persistent`.
 public struct CreateRoomRequest: Codable, Sendable, Hashable {
     public var mode: RoomMode
@@ -784,45 +825,73 @@ public struct HttpError: Codable, Sendable, Hashable {
 
 /// A way into a room: its code, and the path of its link on the server's own origin.
 public struct InviteLink: Codable, Sendable, Hashable {
+    /// The name the room's host revokes it by. It opens nothing.
+    public var id: String
     /// 16 characters of base64url: 96 random bits. Only its hash is kept.
     public var code: String
     /// `/r/<code>`. A Room Secret, when there is one, follows as `#k=…` and never reaches the server.
     public var path: String
-    /// Whether the link works until it is revoked, or once only (Drop a Line).
+    /// How it stops working.
     public var kind: InviteKind
+    /// Its short spoken code, `XXXX-XXXX`, which opens the same invite; null without one. Only its hash is kept.
+    public var spoken: String?
+    /// When it stops working, in seconds since the epoch; null when only a revocation (or its ephemeral room's end) stops it.
+    public var expiresAt: Int?
+    /// How many people it lets in: 1 for a one-time invite; null for anyone.
+    public var maxUses: Int?
 
     public init(
+        id: String,
         code: String,
         path: String,
-        kind: InviteKind
+        kind: InviteKind,
+        spoken: String? = nil,
+        expiresAt: Int? = nil,
+        maxUses: Int? = nil
     ) {
+        self.id = id
         self.code = code
         self.path = path
         self.kind = kind
+        self.spoken = spoken
+        self.expiresAt = expiresAt
+        self.maxUses = maxUses
     }
 
     enum CodingKeys: String, CodingKey {
+        case id
         case code
         case path
         case kind
+        case spoken
+        case expiresAt = "expires_at"
+        case maxUses = "max_uses"
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
         code = try container.decode(String.self, forKey: .code)
         path = try container.decode(String.self, forKey: .path)
         kind = try container.decode(InviteKind.self, forKey: .kind)
+        spoken = try container.decodeIfPresent(String.self, forKey: .spoken)
+        expiresAt = try container.decodeIfPresent(Int.self, forKey: .expiresAt)
+        maxUses = try container.decodeIfPresent(Int.self, forKey: .maxUses)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
         try container.encode(code, forKey: .code)
         try container.encode(path, forKey: .path)
         try container.encode(kind, forKey: .kind)
+        if let spoken { try container.encode(spoken, forKey: .spoken) } else { try container.encodeNil(forKey: .spoken) }
+        if let expiresAt { try container.encode(expiresAt, forKey: .expiresAt) } else { try container.encodeNil(forKey: .expiresAt) }
+        if let maxUses { try container.encode(maxUses, forKey: .maxUses) } else { try container.encodeNil(forKey: .maxUses) }
     }
 }
 
-/// How an invite stops working.
+/// How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th.
 ///
 /// A value this build does not know decodes as itself.
 public struct InviteKind: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
@@ -842,19 +911,23 @@ public struct InviteKind: RawRepresentable, Codable, Sendable, Hashable, CustomS
     public var description: String { rawValue }
 
     public static let permanent = InviteKind(rawValue: "permanent")
+    public static let expiring = InviteKind(rawValue: "expiring")
     public static let oneTime = InviteKind(rawValue: "one_time")
+    public static let maxUses = InviteKind(rawValue: "max_uses")
 
     /// The values this build knows, in the protocol's order.
     public static let known: [InviteKind] = [
         .permanent,
+        .expiring,
         .oneTime,
+        .maxUses,
     ]
 
     /// Whether this build knows the value.
     public var isKnown: Bool { Self.known.contains(self) }
 }
 
-/// Join a room, by an invite's code or, for a guest the room admitted before
+/// Join a room, by an invite's code (a link's, or a spoken `XXXX-XXXX`) or, for a guest the room admitted before
 /// (its maker, or someone who joined through an invite while it ran), by its
 /// id. Exactly one of the two is given.
 public struct JoinMessage: Codable, Sendable, Hashable {
@@ -1236,6 +1309,32 @@ public struct RoomStatus: RawRepresentable, Codable, Sendable, Hashable, CustomS
 
     /// Whether this build knows the value.
     public var isKnown: Bool { Self.known.contains(self) }
+}
+
+/// `POST /api/rooms/{id}/invites/rotate`: the host replaces every link of the room with a new permanent one, which answers. The body may be left out.
+public struct RotateInvitesRequest: Codable, Sendable, Hashable {
+    /// Give the new link a short spoken code too.
+    public var spoken: Bool
+
+    public init(
+        spoken: Bool
+    ) {
+        self.spoken = spoken
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case spoken
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        spoken = try container.decode(Bool.self, forKey: .spoken)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(spoken, forKey: .spoken)
+    }
 }
 
 /// Any message the server sends.

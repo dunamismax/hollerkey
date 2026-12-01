@@ -6,9 +6,10 @@
 //
 // It holds what the server serves so far: the configuration, guest sessions,
 // the socket's opening, rooms (P2.1: making one, Drop a Line, joining and
-// leaving, voice tokens) and a Walkie-Talkie channel's floor (P2.3). Each
-// later step adds the messages of what it builds (invites, moderation) here,
-// with the code that serves them.
+// leaving, voice tokens), a Walkie-Talkie channel's floor (P2.3) and invites
+// (P2.2: link policies, spoken codes, rotation and revocation). Each later
+// step adds the messages of what it builds (moderation) here, with the code
+// that serves them.
 //
 // Keep this layout: type declarations only, in alphabetical order, each union
 // on one line, and field names in snake_case as they are on the wire.
@@ -36,6 +37,19 @@ export interface ConfigResponse {
 	 * server still serves. An older build asks to be updated. Pages ignore it.
 	 */
 	oldest_app_build: number;
+}
+
+/**
+ * `POST /api/rooms/{id}/invites`: a member makes another way into the room.
+ * Neither limit given makes a permanent link; `max_uses` 1 a one-time one.
+ */
+export interface CreateInviteRequest {
+	/** How long it lasts in seconds: 900, 3600 or 86400; null for as long as the room. */
+	expires_in: number | null;
+	/** How many people it lets in, 1 to 100; null for anyone. */
+	max_uses: number | null;
+	/** Give it a short spoken code too (`XXXX-XXXX`). */
+	spoken: boolean;
 }
 
 /** `POST /api/rooms`: make a room in one of the three modes, ephemeral unless `persistent`. */
@@ -174,19 +188,27 @@ export interface HttpError {
 
 /** A way into a room: its code, and the path of its link on the server's own origin. */
 export interface InviteLink {
+	/** The name the room's host revokes it by. It opens nothing. */
+	id: string;
 	/** 16 characters of base64url: 96 random bits. Only its hash is kept. */
 	code: string;
 	/** `/r/<code>`. A Room Secret, when there is one, follows as `#k=…` and never reaches the server. */
 	path: string;
-	/** Whether the link works until it is revoked, or once only (Drop a Line). */
+	/** How it stops working. */
 	kind: InviteKind;
+	/** Its short spoken code, `XXXX-XXXX`, which opens the same invite; null without one. Only its hash is kept. */
+	spoken: string | null;
+	/** When it stops working, in seconds since the epoch; null when only a revocation (or its ephemeral room's end) stops it. */
+	expires_at: number | null;
+	/** How many people it lets in: 1 for a one-time invite; null for anyone. */
+	max_uses: number | null;
 }
 
-/** How an invite stops working. */
-export type InviteKind = 'permanent' | 'one_time';
+/** How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th. */
+export type InviteKind = 'permanent' | 'expiring' | 'one_time' | 'max_uses';
 
 /**
- * Join a room, by an invite's code or, for a guest the room admitted before
+ * Join a room, by an invite's code (a link's, or a spoken `XXXX-XXXX`) or, for a guest the room admitted before
  * (its maker, or someone who joined through an invite while it ran), by its
  * id. Exactly one of the two is given.
  */
@@ -259,6 +281,12 @@ export interface RoomState {
 
 /** A Drop a Line call rings until the second person joins, and is open from then. Every other room is open. */
 export type RoomStatus = 'ringing' | 'open';
+
+/** `POST /api/rooms/{id}/invites/rotate`: the host replaces every link of the room with a new permanent one, which answers. The body may be left out. */
+export interface RotateInvitesRequest {
+	/** Give the new link a short spoken code too. */
+	spoken: boolean;
+}
 
 /** Any message the server sends. */
 export type ServerMessage =

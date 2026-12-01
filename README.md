@@ -262,4 +262,5 @@ Third-party notices are kept in [`licenses/`](licenses/): the RFC 9605 test
 vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 or MIT), `str0m`
 (MIT or Apache-2.0), the BIP-39
 English word list (MIT), RNNoise through `@sapphi-red/web-noise-suppressor`
-(MIT, Apache-2.0 and BSD-3-Clause) and mediasoup (ISC).
+(MIT, Apache-2.0 and BSD-3-Clause), mediasoup (ISC) and the `uqr` QR code
+encoder (MIT).

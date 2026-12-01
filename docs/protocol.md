@@ -6,7 +6,7 @@ How a client talks to the room server: the HTTP API under `/api/` and the WebSoc
 
 Voice has its own protocol on `/voice`, spoken to the voice service: [voice signalling v1](#voice-signalling-v1), below, whose source is [`web/src/lib/voice/signalling.ts`](../web/src/lib/voice/signalling.ts).
 
-**What is served so far.** The configuration, guest sessions, the socket's opening, and rooms: making one, Drop a Line, joining and leaving, and voice tokens (`P2.1`). Spoken codes and the rest of the invite suite, floor control and moderation join this page with the Phase 2 step that builds each one. Nothing here describes a message the server does not yet answer.
+**What is served so far.** The configuration, guest sessions, the socket's opening, rooms: making one, Drop a Line, joining and leaving, and voice tokens (`P2.1`), the floor of a Walkie-Talkie channel (`P2.3`), and the invite suite: link policies, spoken codes, rotation and revocation (`P2.2`). Moderation joins this page with the step that builds it. Nothing here describes a message the server does not yet answer.
 
 ## Ground rules
 
@@ -109,9 +109,22 @@ Rooms carry no name a person typed (D-1). The server names each one, such as `Ch
 
 ### Invites
 
-An invite is a code of 16 base64url characters (96 random bits) and its link, `/r/<code>`. A Room Secret, when a room has one, is added by the client as `#k=…` and never reaches the server. The server keeps only `SHA-256("invite:v1:" + code)`, so a copy of its database or memory opens no room, and looks a code up by that hash. A code that is unknown, used up, expired or wrong in shape gets the same answer as a room that has closed: `not_found`.
+An invite is a code of 16 base64url characters (96 random bits) and its link, `/r/<code>`. A Room Secret, when a room has one, is added by the client as `#k=…` and never reaches the server. An invite may also carry a **spoken code**, `XXXX-XXXX` from `23456789ABCDEFGHJKMNPQRSTVWXYZ` (30 characters, none of `0 O 1 I L U`; about 39 bits), to read aloud or type: it opens the same invite as its link, and a join through either counts against it once. The server keeps only `SHA-256("invite:v1:" + code)`, and `SHA-256("invite:v1:spoken:" + spoken)` for a spoken code in its `XXXX-XXXX` form, so a copy of its database or memory opens no room, and looks a code up by that hash. A code that is unknown, used up, expired, revoked or wrong in shape gets the same answer as a room that has closed: `not_found`.
 
-`P2.1` makes two kinds. Each room gets a **permanent** invite when it is made. A Drop a Line call gets a **one-time** invite, used up by the first person who joins through it. An invite counts only for someone the room had not let in before: its maker opening their own link uses nothing up. Spoken codes, expiring and counted links, rotation and revocation come with `P2.2`.
+A client joins by a spoken code exactly as by a link's code: `join` with `invite` set to what was typed. Either case, a hyphen, a space or neither between the halves (`ab3d ef7h`) are all read. Because a spoken code is short, each guest may try ten, then one a minute, and each network thirty, then one every 20 seconds, whether they open anything or not (`rate_limited` beyond that). A link's code is not counted.
+
+An invite is one of four **kinds**:
+
+| Kind | Stops working |
+| --- | --- |
+| `permanent` | When it is revoked or rotated away, or its ephemeral room burns. Every room gets one when it is made. |
+| `expiring` | After 15 minutes, an hour or a day (`expires_at`). |
+| `one_time` | After the first person joins through it. Drop a Line's link is one. |
+| `max_uses` | After the n-th person joins through it (`max_uses`, up to 100). |
+
+A one-time or counted invite may expire as well. An invite counts only for someone the room had not let in before: its maker opening their own link uses nothing up. Each invite has an `id`, derived from its hash, that names it for revocation and opens nothing. A room holds at most 64 invites that still work.
+
+**Rotation and revocation.** The room's host may revoke one invite, or rotate: revoke every invite of the room and get one new permanent link. Either takes effect at once. Nobody already in the room leaves, and whoever the room admitted may still come back by its id. A revoked or rotated-away invite of a Persistent Channel leaves no row; the daily tidy removes rows of invites used up or expired.
 
 ### Who may join by the room's id
 
@@ -142,7 +155,15 @@ Make a room. The maker is admitted and joins it on the socket by its id.
     "floor": { "control": "single", "seconds": 60, "holder": null, "left_ms": null },
     "members": []
   },
-  "invite": { "code": "pQ7xT2mN9aBcDeF0", "path": "/r/pQ7xT2mN9aBcDeF0", "kind": "permanent" }
+  "invite": {
+    "id": "Hq0wq3mZ8cFtYb1x",
+    "code": "pQ7xT2mN9aBcDeF0",
+    "path": "/r/pQ7xT2mN9aBcDeF0",
+    "kind": "permanent",
+    "spoken": null,
+    "expires_at": null,
+    "max_uses": null
+  }
 }
 ```
 
@@ -161,6 +182,38 @@ A member's way into the room's voice. No body. Only a guest in the room, with a 
 ```
 
 The token is single-use and lasts 60 seconds. The client opens `url` on the server's own origin and speaks [voice signalling v1](#voice-signalling-v1) with it. Before it answers, the server sends the voice service the room's member list again, so a voice service that has just restarted knows the room's people before the token reaches it.
+
+### `POST /api/rooms/{id}/invites`
+
+A member of the room makes another way in. Every field may be left out.
+
+```json
+{ "expires_in": 3600, "max_uses": 5, "spoken": true }
+```
+
+`expires_in` is `900`, `3600` or `86400` seconds, or `null` for as long as the room; `max_uses` is `1` (a one-time link) to `100`, or `null` for anyone; `spoken` asks for a spoken code too. The answer, `201`, is the new invite, its codes shown this once:
+
+```json
+{
+  "id": "u2Vb8kQx0PzLm4Ra",
+  "code": "Zt5nR8wq2LxYb7cA",
+  "path": "/r/Zt5nR8wq2LxYb7cA",
+  "kind": "max_uses",
+  "spoken": "K7QM-4TZX",
+  "expires_at": 1800003600,
+  "max_uses": 5
+}
+```
+
+`404` says the guest is not in the room, `403` that it is a Drop a Line call (which has its one link), `409` that the room holds 64 invites that work already, `400` a lifetime or count it does not offer. A guest may make 20 invites at once, then one every 10 seconds (`429` with `Retry-After`).
+
+### `POST /api/rooms/{id}/invites/rotate`
+
+The room's host replaces every invite of the room with one new permanent link, answered as above (`200`). The body may be left out; `{ "spoken": true }` gives the new link a spoken code. Only the host may (`403`), and not in a Drop a Line call. It counts as a new invite against the same limit.
+
+### `DELETE /api/rooms/{id}/invites/{invite}`
+
+The room's host revokes one invite, by its `id`. `204`, or `404` when the room has no such invite (one revoked already, or of another room), `403` for anyone but the host.
 
 ### What the voice service is told
 
@@ -181,7 +234,7 @@ The server pings every socket every 15 seconds and ends one that has not answere
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `hello` | `protocol: 1` | The first message on every socket. |
-| `join` | `room` or `invite`, the other `null` or left out | Join a room through an invite's code, or by its id if the room admitted the guest before. |
+| `join` | `room` or `invite`, the other `null` or left out | Join a room through an invite's code (a link's, or a spoken `XXXX-XXXX`), or by its id if the room admitted the guest before. |
 | `leave` | `room` | Leave the room. Every socket of the guest leaves it with this one. |
 | `floor.claim` | `room` | The key went down: ask to transmit on a Walkie-Talkie channel. |
 | `floor.release` | `room` | The key came up. Ignored unless the guest holds the floor. |
@@ -275,6 +328,9 @@ The room server keeps these limits itself. Caddy, the voice service and the medi
 | Socket messages after the `hello` | 60 at once, then 10 a second, for each socket; 50 refusals in a row close it |
 | Open sockets | 8 for each guest |
 | New rooms | 10 at once, then 1 every 30 seconds, for each guest |
+| New invites and rotations | 20 at once, then 1 every 10 seconds, for each guest |
+| Spoken codes tried | 10 at once, then 1 a minute, for each guest; 30 at once, then 1 every 20 seconds, for each network |
+| Invites that work, in one room | 64 |
 | Rooms one guest is in | 4 at once |
 | Rooms in memory | 2,000 |
 

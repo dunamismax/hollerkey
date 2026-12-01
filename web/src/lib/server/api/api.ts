@@ -15,6 +15,9 @@
  *   POST   /api/rooms     make a room (P2.1)
  *   POST   /api/rooms/quick            Drop a Line: a call of two
  *   POST   /api/rooms/{id}/voice       a member's token for the room's voice
+ *   POST   /api/rooms/{id}/invites     a member makes another link (P2.2)
+ *   POST   /api/rooms/{id}/invites/rotate          the host replaces every link
+ *   DELETE /api/rooms/{id}/invites/{invite}        the host revokes one link
  */
 import type * as p from '../../protocol-v1.ts';
 import { clientAddress } from '../network.ts';
@@ -33,10 +36,12 @@ import { CLIENT_HEADER, clientKind } from './clients.ts';
 import { HttpError } from './errors.ts';
 import type { GuestRecord } from './guests.ts';
 import {
+	CreateInviteRequest,
 	CreateRoomRequest,
 	OLDEST_APP_BUILD,
 	PROTOCOL_VERSION,
-	RenameGuestRequest
+	RenameGuestRequest,
+	RotateInvitesRequest
 } from './protocol.ts';
 import { FLOOR_SECONDS_RULE, isFloorSeconds } from '../room/floor.ts';
 import type { Rooms } from '../room/rooms.ts';
@@ -268,13 +273,70 @@ export function createApi(site: Site, options: ApiOptions = {}): ApiHandler {
 		return json(await roomServer().voiceGrant(guest.guestId, id));
 	};
 
+	/** A guest may make a few invites at once, then one every ten seconds. */
+	function mayMakeInvite(guest: GuestRecord): void {
+		const key = `guest:${guest.guestId}`;
+		if (!limiters.newInvite.allow(key)) throw tooMany(limiters.newInvite.retryAfter(key));
+	}
+
+	/** The parts of a room route's path: the room's id, and an invite's id when there is one. */
+	function roomPath(request: Request): { room: string; invite: string } {
+		const parts = new URL(request.url).pathname.split('/');
+		return { room: parts[3], invite: parts[5] ?? '' };
+	}
+
+	/** A member makes another link into the room: expiring, counted or one-time, with a spoken code if asked. */
+	const createInvite: Route = async (request) => {
+		const asked = await body(request, CreateInviteRequest);
+		const guest = await guestOf(request);
+		const server = roomServer();
+		mayMakeInvite(guest);
+		return json(await server.invite(guest.guestId, roomPath(request).room, asked), 201);
+	};
+
+	/** The host replaces every link of the room with a new one. */
+	const rotateInvites: Route = async (request) => {
+		// The body may be left out: a new link without a spoken code.
+		const text = await request.text();
+		let spoken = false;
+		if (text) {
+			try {
+				spoken = parseJson(RotateInvitesRequest, text).spoken;
+			} catch (error) {
+				if (!(error instanceof Invalid)) throw error;
+				throw new HttpError(400, `Invalid request: ${describe(error.issues[0])}`);
+			}
+		}
+		const guest = await guestOf(request);
+		const server = roomServer();
+		mayMakeInvite(guest);
+		return json(await server.rotate(guest.guestId, roomPath(request).room, spoken));
+	};
+
+	/** The host revokes one link of the room. */
+	const revokeInvite: Route = async (request) => {
+		const guest = await guestOf(request);
+		const { room, invite } = roomPath(request);
+		await roomServer().revokeInvite(guest.guestId, room, invite);
+		return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+	};
+
 	const routes: Entry[] = [
 		{ pattern: /^\/api\/config$/, methods: { GET: config } },
 		{ pattern: /^\/api\/session$/, methods: { POST: session } },
 		{ pattern: /^\/api\/guest$/, methods: { PATCH: renameGuest, DELETE: burnGuest } },
 		{ pattern: /^\/api\/rooms$/, methods: { POST: createRoom } },
 		{ pattern: /^\/api\/rooms\/quick$/, methods: { POST: quickRoom } },
-		{ pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/voice$/, methods: { POST: roomVoice } }
+		{ pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/voice$/, methods: { POST: roomVoice } },
+		{ pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/invites$/, methods: { POST: createInvite } },
+		{
+			pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/invites\/rotate$/,
+			methods: { POST: rotateInvites }
+		},
+		{
+			pattern: /^\/api\/rooms\/[A-Za-z0-9_-]{1,64}\/invites\/[A-Za-z0-9_-]{1,64}$/,
+			methods: { DELETE: revokeInvite }
+		}
 	];
 
 	return async function handle(request, info) {

@@ -5,12 +5,14 @@
 	// options say how the next room is made: Ephemeral or Persistent (D-6),
 	// Single-Speaker Floor Control or Open PTT for a Walkie-Talkie channel
 	// (Q-18), and a Room Secret (`#k=`), made in this browser and carried only
-	// in the link's fragment, which never reaches the server (D-2).
+	// in the link's fragment, which never reaches the server (D-2). A channel
+	// code someone read out (`XXXX-XXXX`), or a link pasted, joins a room (P2.2).
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { burn, createRoom, dropALine, rename, session as openSession } from '#lib/room/client.ts';
+	import { enteredCode } from '#lib/room/codes.ts';
 	import {
 		CONSOLE_ACTIONS,
 		CONTROL_NAMES,
@@ -46,6 +48,9 @@
 	let draft = $state('');
 	let confirmBurn = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
+
+	// A channel code or a link typed in.
+	let typedCode = $state('');
 
 	onMount(() => {
 		void start();
@@ -84,6 +89,20 @@
 			failure = error instanceof Error ? error.message : 'The room could not be made.';
 			busy = null;
 		}
+	}
+
+	/** Join the room a spoken code or a pasted link opens: its page joins through it. */
+	async function joinByCode(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const entered = enteredCode(typedCode);
+		if (entered === null) {
+			failure = 'That is not a channel code or a link. A channel code looks like K7QM-4TZX.';
+			return;
+		}
+		failure = null;
+		const path = resolve('/r/[code]', { code: entered.code });
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved; a pasted link's fragment is its Room Secret
+		await goto(`${path}${entered.fragment}`);
 	}
 
 	function edit(): void {
@@ -236,6 +255,24 @@
 			</button>
 		{/each}
 	</section>
+
+	<form class="flex flex-wrap items-end gap-2" aria-label="Join with a code" onsubmit={joinByCode}>
+		<label class="flex grow flex-col gap-1 text-s text-mist">
+			Channel code or link
+			<input
+				class="ui-field font-mono"
+				bind:value={typedCode}
+				placeholder="K7QM-4TZX"
+				maxlength="512"
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+				required
+				data-testid="channel-code"
+			/>
+		</label>
+		<button class="ui-btn" type="submit" disabled={!guest}>Join</button>
+	</form>
 
 	<section class="flex flex-col gap-3" aria-label="Room options">
 		<button

@@ -136,7 +136,13 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 			})
 		: null;
 	const store = db ? new DatabaseRoomStore(db) : new MemoryRoomStore();
-	const rooms = new Rooms({ store, guests: site.guests, voice, clock: site.clock });
+	const rooms = new Rooms({
+		store,
+		guests: site.guests,
+		voice,
+		clock: site.clock,
+		limiters: site.limiters
+	});
 	site.watch(rooms);
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let closed = false;

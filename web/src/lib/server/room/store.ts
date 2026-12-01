@@ -4,7 +4,7 @@
  * and leave no row anywhere.
  *
  * {@link DatabaseRoomStore} keeps a channel as a row of `rooms` and its
- * invites as rows of `room_invites` (only the hash of each code), so it
+ * invites as rows of `room_invites` (only the hashes of its codes), so it
  * survives a restart of `hollerkey-web`: the first join through one of its
  * invites after a restart loads it again. {@link MemoryRoomStore} does the
  * same for a server without a database, for as long as the process runs.
@@ -13,12 +13,12 @@
  * every join moves `expires_at` on, and the daily tidy removes channels past
  * theirs.
  */
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/pool.ts';
 import { ROOM_MODES, roomInvites, rooms, type RoomMode } from '../db/schema.ts';
 import { epochOf } from '../db/time.ts';
 import { sameText } from '../api/auth.ts';
-import { usable, type InviteRecord } from '../api/invites.ts';
+import { inviteId, usable, type InviteRecord } from '../api/invites.ts';
 import type * as p from '../../protocol-v1.ts';
 import { floorPolicyOf } from './floor.ts';
 import { isRoomId, type RoomSettings } from './room.ts';
@@ -35,21 +35,38 @@ export interface StoredInvite extends InviteRecord {
 export interface RoomStore {
 	/** Keep a new channel and its first invite. */
 	create(room: RoomSettings, invite: InviteRecord): Promise<void>;
-	/** The open, unexpired channel a usable invite opens, with the invite; else null. */
+	/**
+	 * The open, unexpired channel an invite usable at `now` opens, found by the
+	 * hash of its link's code or (`spoken`) of its spoken code, with the
+	 * invite; else null.
+	 */
 	findByInvite(
-		codeHash: string,
+		hash: string,
+		spoken: boolean,
 		now: number
 	): Promise<{ room: RoomSettings; invite: StoredInvite } | null>;
 	/**
-	 * Count a join through an invite. False if it was used up meanwhile (a
-	 * one-time invite someone else used first): then nobody joins through it.
+	 * Count a join through an invite. False if it was used up, expired or
+	 * revoked meanwhile (a one-time invite someone else used first): then
+	 * nobody joins through it.
 	 */
-	use(invite: StoredInvite): Promise<boolean>;
+	use(invite: StoredInvite, now: number): Promise<boolean>;
+	/** Keep another invite of a channel (P2.2). */
+	addInvite(invite: InviteRecord): Promise<void>;
+	/** How many of a channel's invites still work at `now`. */
+	liveInvites(roomId: string, now: number): Promise<number>;
+	/** Revoke a channel's invite by its id (`inviteId`); false if it has no such invite. */
+	revoke(roomId: string, id: string): Promise<boolean>;
+	/** Revoke every invite of a channel and keep `invite` instead, at once (a rotation). */
+	rotate(roomId: string, invite: InviteRecord): Promise<void>;
 	/** Someone joined: the channel is kept until `expiresAt`. */
 	touch(roomId: string, expiresAt: number): Promise<void>;
 	/** The host changed the channel's floor (P2.3). */
 	setFloor(roomId: string, floor: p.FloorPolicy): Promise<void>;
-	/** Remove the channels unused past their time, with their invites; says how many. */
+	/**
+	 * Remove the channels unused past their time, with their invites, and the
+	 * invites that no longer work; says how many channels.
+	 */
 	expire(now: number): Promise<number>;
 	/**
 	 * Read every open channel as a start-up would restore it, and say how many
@@ -63,27 +80,60 @@ const isMode = (mode: unknown): mode is RoomMode => ROOM_MODES.includes(mode as 
 /** Channels for a server without a database: they last as long as the process. */
 export class MemoryRoomStore implements RoomStore {
 	readonly #rooms = new Map<string, RoomSettings>();
+	/** By the hash of each code, a link's and a spoken one's. */
 	readonly #invites = new Map<string, StoredInvite>();
 	#nextId = 1;
 
 	async create(room: RoomSettings, invite: InviteRecord): Promise<void> {
 		this.#rooms.set(room.id, { ...room, floor: { ...room.floor } });
-		this.#invites.set(invite.codeHash, { ...invite, id: this.#nextId++ });
+		await this.addInvite(invite);
 	}
 
-	async findByInvite(codeHash: string, now: number) {
-		const invite = this.#invites.get(codeHash);
-		if (!invite || !sameText(invite.codeHash, codeHash) || !usable(invite)) return null;
+	async findByInvite(hash: string, spoken: boolean, now: number) {
+		const invite = this.#invites.get(hash);
+		const kept = spoken ? invite?.spokenHash : invite?.codeHash;
+		if (!invite || !kept || !sameText(kept, hash) || !usable(invite, now)) return null;
 		const room = this.#rooms.get(invite.roomId);
 		if (!room || (room.expiresAt !== null && room.expiresAt <= now)) return null;
 		return { room: { ...room, floor: { ...room.floor } }, invite: { ...invite } };
 	}
 
-	async use(invite: StoredInvite): Promise<boolean> {
+	async use(invite: StoredInvite, now: number): Promise<boolean> {
 		const kept = this.#invites.get(invite.codeHash);
-		if (!kept || !usable(kept)) return false;
+		if (!kept || kept.id !== invite.id || !usable(kept, now)) return false;
 		kept.uses += 1;
 		return true;
+	}
+
+	async addInvite(invite: InviteRecord): Promise<void> {
+		const kept: StoredInvite = { ...invite, id: this.#nextId++ };
+		this.#invites.set(kept.codeHash, kept);
+		if (kept.spokenHash !== null) this.#invites.set(kept.spokenHash, kept);
+	}
+
+	#ofRoom(roomId: string): StoredInvite[] {
+		return [...new Set(this.#invites.values())].filter((invite) => invite.roomId === roomId);
+	}
+
+	#drop(invite: StoredInvite): void {
+		this.#invites.delete(invite.codeHash);
+		if (invite.spokenHash !== null) this.#invites.delete(invite.spokenHash);
+	}
+
+	async liveInvites(roomId: string, now: number): Promise<number> {
+		return this.#ofRoom(roomId).filter((invite) => usable(invite, now)).length;
+	}
+
+	async revoke(roomId: string, id: string): Promise<boolean> {
+		const found = this.#ofRoom(roomId).find((invite) => sameText(inviteId(invite.codeHash), id));
+		if (!found) return false;
+		this.#drop(found);
+		return true;
+	}
+
+	async rotate(roomId: string, invite: InviteRecord): Promise<void> {
+		for (const old of this.#ofRoom(roomId)) this.#drop(old);
+		await this.addInvite(invite);
 	}
 
 	async touch(roomId: string, expiresAt: number): Promise<void> {
@@ -101,10 +151,11 @@ export class MemoryRoomStore implements RoomStore {
 		for (const [id, room] of this.#rooms) {
 			if (room.expiresAt === null || room.expiresAt > now) continue;
 			this.#rooms.delete(id);
-			for (const [hash, invite] of this.#invites) {
-				if (invite.roomId === id) this.#invites.delete(hash);
-			}
+			for (const invite of this.#ofRoom(id)) this.#drop(invite);
 			gone += 1;
+		}
+		for (const invite of new Set(this.#invites.values())) {
+			if (!usable(invite, now)) this.#drop(invite);
 		}
 		return gone;
 	}
@@ -116,6 +167,11 @@ export class MemoryRoomStore implements RoomStore {
 	/** How many channels are kept. */
 	get size(): number {
 		return this.#rooms.size;
+	}
+
+	/** How many invites are kept. */
+	get invites(): number {
+		return new Set(this.#invites.values()).size;
 	}
 }
 
@@ -143,6 +199,49 @@ function restore(row: {
 	};
 }
 
+/** An invite row that still lets someone in, the clock aside. */
+const LIVE = sql`(${roomInvites.revokedAt} IS NULL AND (${roomInvites.kind} <> 'one_time' OR ${roomInvites.uses} = 0) AND (${roomInvites.maxUses} IS NULL OR ${roomInvites.uses} < ${roomInvites.maxUses}))`;
+
+const INVITE_KINDS: readonly string[] = ['permanent', 'expiring', 'one_time', 'max_uses'];
+
+/** An invite's row: a one-time invite keeps no count, as `ck_room_invites_max_uses` asks. */
+function inviteRow(invite: InviteRecord) {
+	return {
+		roomId: invite.roomId,
+		codeHash: invite.codeHash,
+		spokenCodeHash: invite.spokenHash,
+		kind: invite.kind,
+		maxUses: invite.kind === 'max_uses' ? invite.maxUses : null,
+		uses: invite.uses,
+		expiresAt: invite.expiresAt === null ? null : new Date(invite.expiresAt * 1000)
+	};
+}
+
+/** The invite a row restores, or null if this release cannot read it. */
+function inviteOf(row: {
+	id: number;
+	roomId: string;
+	codeHash: string;
+	spokenHash: string | null;
+	kind: string;
+	uses: number;
+	maxUses: number | null;
+	expiresAt: number | null;
+}): StoredInvite | null {
+	if (!INVITE_KINDS.includes(row.kind)) return null;
+	const kind = row.kind as p.InviteKind;
+	return {
+		id: row.id,
+		roomId: row.roomId,
+		codeHash: row.codeHash,
+		spokenHash: row.spokenHash,
+		kind,
+		uses: row.uses,
+		maxUses: kind === 'one_time' ? 1 : row.maxUses,
+		expiresAt: row.expiresAt
+	};
+}
+
 /** Channels in `rooms` and `room_invites`. */
 export class DatabaseRoomStore implements RoomStore {
 	readonly db: Database;
@@ -161,22 +260,20 @@ export class DatabaseRoomStore implements RoomStore {
 				options: { floor: { ...room.floor } },
 				expiresAt: room.expiresAt === null ? null : new Date(room.expiresAt * 1000)
 			});
-			await tx.insert(roomInvites).values({
-				roomId: room.id,
-				codeHash: invite.codeHash,
-				kind: invite.kind,
-				uses: invite.uses
-			});
+			await tx.insert(roomInvites).values(inviteRow(invite));
 		});
 	}
 
-	async findByInvite(codeHash: string, now: number) {
+	async findByInvite(hash: string, spoken: boolean, now: number) {
 		const found = await this.db
 			.select({
 				inviteId: roomInvites.id,
 				codeHash: roomInvites.codeHash,
+				spokenHash: roomInvites.spokenCodeHash,
 				kind: roomInvites.kind,
 				uses: roomInvites.uses,
+				maxUses: roomInvites.maxUses,
+				inviteExpiresAt: epochOf(roomInvites.expiresAt),
 				id: rooms.id,
 				name: rooms.name,
 				mode: rooms.mode,
@@ -187,8 +284,8 @@ export class DatabaseRoomStore implements RoomStore {
 			.innerJoin(rooms, eq(rooms.id, roomInvites.roomId))
 			.where(
 				and(
-					eq(roomInvites.codeHash, codeHash),
-					sql`${roomInvites.revokedAt} IS NULL`,
+					spoken ? eq(roomInvites.spokenCodeHash, hash) : eq(roomInvites.codeHash, hash),
+					LIVE,
 					sql`(${roomInvites.expiresAt} IS NULL OR ${roomInvites.expiresAt} > to_timestamp(${now}))`,
 					eq(rooms.status, 'open'),
 					sql`(${rooms.expiresAt} IS NULL OR ${rooms.expiresAt} > to_timestamp(${now}))`
@@ -196,33 +293,72 @@ export class DatabaseRoomStore implements RoomStore {
 			);
 		if (found.length !== 1) return null;
 		const row = found[0];
-		// The kinds P2.2 adds (expiring, counted) are not handed out yet; a row of
-		// one is read as this release understands it, or not at all.
-		if (row.kind !== 'permanent' && row.kind !== 'one_time') return null;
-		const invite: StoredInvite = {
+		const invite = inviteOf({
+			...row,
 			id: row.inviteId,
 			roomId: row.id,
-			codeHash: row.codeHash,
-			kind: row.kind,
-			uses: row.uses
-		};
-		if (!sameText(invite.codeHash, codeHash) || !usable(invite)) return null;
+			expiresAt: row.inviteExpiresAt
+		});
+		if (invite === null) return null;
+		const kept = spoken ? invite.spokenHash : invite.codeHash;
+		if (kept === null || !sameText(kept, hash) || !usable(invite, now)) return null;
 		const room = restore(row);
 		return room ? { room, invite } : null;
 	}
 
-	async use(invite: StoredInvite): Promise<boolean> {
+	async use(invite: StoredInvite, now: number): Promise<boolean> {
 		const counted = await this.db
 			.update(roomInvites)
 			.set({ uses: sql`${roomInvites.uses} + 1` })
 			.where(
 				and(
 					eq(roomInvites.id, invite.id),
-					sql`(${roomInvites.kind} <> 'one_time' OR ${roomInvites.uses} = 0)`
+					LIVE,
+					sql`(${roomInvites.expiresAt} IS NULL OR ${roomInvites.expiresAt} > to_timestamp(${now}))`
 				)
 			)
 			.returning({ id: roomInvites.id });
 		return counted.length === 1;
+	}
+
+	async addInvite(invite: InviteRecord): Promise<void> {
+		await this.db.insert(roomInvites).values(inviteRow(invite));
+	}
+
+	async liveInvites(roomId: string, now: number): Promise<number> {
+		const [row] = await this.db
+			.select({ count: sql<number>`count(*)::int` })
+			.from(roomInvites)
+			.where(
+				and(
+					eq(roomInvites.roomId, roomId),
+					LIVE,
+					sql`(${roomInvites.expiresAt} IS NULL OR ${roomInvites.expiresAt} > to_timestamp(${now}))`
+				)
+			);
+		return row.count;
+	}
+
+	async revoke(roomId: string, id: string): Promise<boolean> {
+		const rows = await this.db
+			.select({ id: roomInvites.id, codeHash: roomInvites.codeHash })
+			.from(roomInvites)
+			.where(eq(roomInvites.roomId, roomId));
+		const found = rows.find((row) => sameText(inviteId(row.codeHash), id));
+		if (!found) return false;
+		// A revoked invite leaves no row: nothing of it is kept that it could be told by.
+		const gone = await this.db
+			.delete(roomInvites)
+			.where(eq(roomInvites.id, found.id))
+			.returning({ id: roomInvites.id });
+		return gone.length === 1;
+	}
+
+	async rotate(roomId: string, invite: InviteRecord): Promise<void> {
+		await this.db.transaction(async (tx) => {
+			await tx.delete(roomInvites).where(eq(roomInvites.roomId, roomId));
+			await tx.insert(roomInvites).values(inviteRow(invite));
+		});
 	}
 
 	async touch(roomId: string, expiresAt: number): Promise<void> {
@@ -248,6 +384,10 @@ export class DatabaseRoomStore implements RoomStore {
 			.delete(rooms)
 			.where(lt(rooms.expiresAt, sql`to_timestamp(${now})`))
 			.returning({ id: rooms.id });
+		// And the invites that work no more: expired, used up or revoked.
+		await this.db
+			.delete(roomInvites)
+			.where(or(sql`NOT (${LIVE})`, lt(roomInvites.expiresAt, sql`to_timestamp(${now})`)));
 		return gone.length;
 	}
 

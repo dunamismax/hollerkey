@@ -1,5 +1,5 @@
 // The page's side of the room server's HTTP API (P3.1): the guest's session,
-// their callsign, Burn Identity, and making rooms. Every request goes to the
+// their callsign, Burn Identity, making rooms and their invites. Every request goes to the
 // page's own origin with its cookie; the server answers errors as
 // `{ detail }`, a sentence for the person, which `ApiError` carries.
 import type * as p from '../protocol-v1.ts';
@@ -65,3 +65,17 @@ export const voiceGrant = (room: string) =>
 
 /** `GET /api/config`: the callsign's length and the protocol. */
 export const config = () => call<p.ConfigResponse>('GET', '/api/config');
+
+/** Another way into a room (P2.2): a link that expires, or lets so many in, with a spoken code if asked. */
+export const createInvite = (room: string, request: p.CreateInviteRequest) =>
+	call<p.InviteLink>('POST', `/api/rooms/${encodeURIComponent(room)}/invites`, request);
+
+/** The host replaces every link of the room with a new one. */
+export const rotateInvites = (room: string, spoken: boolean) =>
+	call<p.InviteLink>('POST', `/api/rooms/${encodeURIComponent(room)}/invites/rotate`, {
+		spoken
+	} satisfies p.RotateInvitesRequest);
+
+/** The host revokes one link of the room. */
+export const revokeInvite = (room: string, id: string) =>
+	call<void>('DELETE', `/api/rooms/${encodeURIComponent(room)}/invites/${encodeURIComponent(id)}`);

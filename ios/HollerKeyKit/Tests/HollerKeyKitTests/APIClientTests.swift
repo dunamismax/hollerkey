@@ -81,7 +81,8 @@ struct APIClientTests {
         {"room":{"id":"r_Xq3k9TzA1bC7dE2f","name":"Channel Kilo 27","mode":"walkie_talkie","persistent":false,\
         "direct":false,"status":"open","capacity":50,"expires_at":null,"host":null,\
         "floor":{"control":"single","seconds":60,"holder":null,"left_ms":null},"members":[]},\
-        "invite":{"code":"pQ7xT2mN9aBcDeF0","path":"/r/pQ7xT2mN9aBcDeF0","kind":"permanent"}}
+        "invite":{"id":"Hq0wq3mZ8cFtYb1x","code":"pQ7xT2mN9aBcDeF0","path":"/r/pQ7xT2mN9aBcDeF0",\
+        "kind":"permanent","spoken":null,"expires_at":null,"max_uses":null}}
         """
 
     @Test func anEndedSessionIsMadeAgainOnce() async throws {

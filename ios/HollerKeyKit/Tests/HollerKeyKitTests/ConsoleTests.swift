@@ -15,7 +15,8 @@ import Testing
         {"room":{"id":"r_one","name":"Channel Kilo 27","mode":"\(mode)","persistent":false,"direct":false,\
         "status":"open","capacity":50,"expires_at":null,"host":0,"floor":null,\
         "members":[{"member":0,"ref":"ref-1","callsign":"Echo Heron 42"}]},\
-        "invite":{"code":"\(code)","path":"/r/\(code)","kind":"\(kind)"}}
+        "invite":{"id":"id-\(code)","code":"\(code)","path":"/r/\(code)","kind":"\(kind)",\
+        "spoken":null,"expires_at":null,"max_uses":null}}
         """
     }
 

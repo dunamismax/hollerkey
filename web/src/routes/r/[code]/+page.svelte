@@ -17,12 +17,17 @@
 	// A Room Secret in the fragment (`#k=`), or a passphrase typed here, is read
 	// in this page alone and never sent anywhere: the server sees the code in
 	// the path, never the fragment (D-2).
+	//
+	// Invite (P2.2) shows the room's link as a QR code drawn on this device, the
+	// fragment included, and makes a spoken channel code that works for an hour.
+	// The full Invite Sheet is P3.4's.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
-	import { session } from '#lib/room/client.ts';
+	import { createInvite, session } from '#lib/room/client.ts';
+	import { qrPicture } from '#lib/room/qr.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
 	import {
@@ -47,6 +52,11 @@
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
 	let passphrase = $state('');
 	let codeOpen = $state(false);
+	let inviteOpen = $state(false);
+	let shareLink = $state('');
+	let spoken = $state<p.InviteLink | null>(null);
+	let spokenBusy = $state(false);
+	let spokenFailure = $state<string | null>(null);
 	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
@@ -56,6 +66,7 @@
 	const voice = new RoomVoice();
 
 	const code = $derived(page.params.code ?? '');
+	const qr = $derived(shareLink ? qrPicture(shareLink) : null);
 	const stored = () => `hollerkey.room.${code}`;
 	const walkie = $derived(room?.mode === 'walkie_talkie');
 	const floor = $derived(room?.floor ?? null);
@@ -234,6 +245,26 @@
 		}
 	}
 
+	function toggleInvite(): void {
+		inviteOpen = !inviteOpen;
+		// The link as this page holds it, its Room Secret's fragment included: drawn here, sent nowhere.
+		if (inviteOpen) shareLink = location.href;
+	}
+
+	/** A spoken channel code for the room, working for an hour. */
+	async function makeSpokenCode(): Promise<void> {
+		if (!room || spokenBusy) return;
+		spokenBusy = true;
+		spokenFailure = null;
+		try {
+			spoken = await createInvite(room.id, { expires_in: 3600, max_uses: null, spoken: true });
+		} catch (error) {
+			spokenFailure = error instanceof Error ? error.message : 'No code could be made.';
+		} finally {
+			spokenBusy = false;
+		}
+	}
+
 	async function leave(): Promise<void> {
 		voice.leave();
 		if (room) socket?.send({ type: 'leave', room: room.id });
@@ -326,8 +357,87 @@
 				{/if}
 			</div>
 		{/if}
-		<button class="ui-btn small" type="button" onclick={leave}>Leave</button>
+		<div class="flex flex-none gap-2">
+			{#if room}
+				<button
+					class="ui-btn small"
+					type="button"
+					aria-expanded={inviteOpen}
+					aria-controls="invite"
+					onclick={toggleInvite}
+					data-testid="invite-toggle"
+				>
+					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>Invite
+				</button>
+			{/if}
+			<button class="ui-btn small" type="button" onclick={leave}>Leave</button>
+		</div>
 	</header>
+	{#if inviteOpen && room}
+		<section
+			id="invite"
+			class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
+			aria-label="Invite"
+		>
+			<div class="flex items-center justify-between gap-2">
+				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Invite</h2>
+				<button class="ui-btn small" type="button" onclick={() => (inviteOpen = false)}>
+					Close
+				</button>
+			</div>
+			{#if qr}
+				<svg
+					class="size-[200px] flex-none self-center"
+					viewBox="0 0 {qr.size} {qr.size}"
+					shape-rendering="crispEdges"
+					role="img"
+					aria-label="QR code of this room’s link"
+					data-testid="invite-qr"
+					data-size={qr.size}
+				>
+					<rect class="fill-white" width={qr.size} height={qr.size} />
+					<path class="fill-well" d={qr.path} />
+				</svg>
+			{/if}
+			<p class="font-mono text-xs break-all text-paper-dim" data-testid="invite-link">
+				{shareLink}
+			</p>
+			<p class="text-s text-mist">
+				{secret === 'secret'
+					? 'This QR code and link hold the Room Secret: share them only with people who should hear the room.'
+					: 'Scan it with a phone’s camera, or copy the link.'}
+			</p>
+			<div class="flex flex-wrap gap-2">
+				<button class="ui-btn small" type="button" onclick={copyLink}>
+					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{copied
+						? 'Copied'
+						: 'Copy link'}
+				</button>
+				{#if !room.direct}
+					<button
+						class="ui-btn small"
+						type="button"
+						disabled={spokenBusy}
+						onclick={makeSpokenCode}
+						data-testid="make-spoken"
+					>
+						{spoken ? 'Another channel code' : 'Channel code'}
+					</button>
+				{/if}
+			</div>
+			{#if spoken?.spoken}
+				<p class="ui-lcd amber self-start text-l" data-testid="spoken-code">{spoken.spoken}</p>
+				<p class="text-s text-mist">
+					Read it out: typed into the console, it opens this room for an hour.{secret === 'secret'
+						? ' It does not carry the Room Secret: whoever joins by it also needs the full link or the passphrase to hear anyone.'
+						: ''}
+				</p>
+			{/if}
+			{#if spokenFailure}
+				<p class="text-s text-transmit" role="alert">{spokenFailure}</p>
+			{/if}
+		</section>
+	{/if}
 
 	<!-- The status line: lamps, and who is on the air. Fixed height: it never pushes the key.
 	     The signal's reading must never wrap, or it squeezes the line below out of the panel.

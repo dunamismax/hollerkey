@@ -15,6 +15,14 @@
  * restart loads it, each join keeps it 30 more days (Q-9), and the daily tidy
  * removes it after 30 days unused.
  *
+ * **Invites (P2.2).** A member may make more ways in (`POST
+ * /api/rooms/{id}/invites`): links that expire, that let so many people in,
+ * or one, each with a spoken code if asked (`invites.ts`). The host may revoke
+ * one, or rotate them all into one new link; either works at once and puts
+ * nobody out. These run through the room's queue, so a join and a revocation
+ * never cross. A spoken code is short, so each guest and each network may
+ * try only so many (`#mayTrySpoken`).
+ *
  * **Burn on empty.** When the last member leaves, an ephemeral room closes at
  * once: its invites stop working and the voice service drops it. When their
  * socket drops instead (a reload, a network change, a ping missed), the room
@@ -42,14 +50,18 @@ import type * as p from '../../protocol-v1.ts';
 import { RequestError, HttpError } from '../api/errors.ts';
 import type { GuestRecord, GuestStore } from '../api/guests.ts';
 import {
-	INVITE_CODE,
-	inviteHash,
-	invitePath,
+	INVITE_LIFETIMES,
+	inviteLink,
+	INVITES_PER_ROOM,
+	lookupHash,
+	MAX_INVITE_USES,
 	MemoryInvites,
-	newInviteCode,
+	newInvite,
 	usable,
+	type InvitePolicy,
 	type InviteRecord
 } from '../api/invites.ts';
+import { Limiters, UNLIMITED } from '../api/limits.ts';
 import { RoomRequest } from '../api/protocol.ts';
 import type { Attached } from '../api/site.ts';
 import type { Connection, RoomHandler } from '../api/socket.ts';
@@ -79,6 +91,10 @@ export const NOT_MEMBER_MESSAGE = 'Only members of the room can join its voice.'
 export const NOT_IN_ROOM_MESSAGE = 'You are not in that room.';
 export const NOT_WALKIE_MESSAGE = 'Only a Walkie-Talkie channel has a floor.';
 export const ONLY_HOST_MESSAGE = 'Only the host of the room can do that.';
+export const TOO_MANY_SPOKEN_MESSAGE = 'Too many channel codes tried: wait a minute and try again.';
+export const TOO_MANY_INVITES_MESSAGE = `A room holds at most ${INVITES_PER_ROOM} links that work: revoke one first.`;
+export const DIRECT_INVITE_MESSAGE = 'A Drop a Line call has its one link.';
+export const NO_INVITE_MESSAGE = 'That room has no such link.';
 
 export interface RoomsLog {
 	error(line: string): void;
@@ -99,6 +115,8 @@ export interface RoomsOptions {
 	roomsPerGuest?: number;
 	/** How long one second of a floor's transmission timer lasts, in milliseconds (1000; tests shorten it). */
 	floorSecondMs?: number;
+	/** The limits on spoken codes tried (the site's; none if left out). */
+	limiters?: Limiters;
 	log?: RoomsLog;
 }
 
@@ -122,6 +140,7 @@ export class Rooms implements RoomHandler {
 	readonly #maxRooms: number;
 	readonly #roomsPerGuest: number;
 	readonly #floorSecondMs: number;
+	readonly #limiters: Limiters;
 	readonly #log: RoomsLog;
 	readonly #runners = new Map<string, RoomRunner>();
 	readonly #invites = new MemoryInvites();
@@ -143,6 +162,7 @@ export class Rooms implements RoomHandler {
 		this.#maxRooms = options.maxRooms ?? MAX_ROOMS;
 		this.#roomsPerGuest = options.roomsPerGuest ?? ROOMS_PER_GUEST;
 		this.#floorSecondMs = options.floorSecondMs ?? 1000;
+		this.#limiters = options.limiters ?? new Limiters(UNLIMITED);
 		this.#log = options.log ?? { error: (line) => console.error(line) };
 	}
 
@@ -197,27 +217,102 @@ export class Rooms implements RoomHandler {
 			floor: { ...kind.floor },
 			expiresAt: kind.persistent ? Math.ceil(this.#clock()) + CHANNEL_SECONDS : null
 		};
-		const inviteKind: p.InviteKind = kind.direct ? 'one_time' : 'permanent';
-		let code: string;
-		if (kind.persistent) {
-			code = newInviteCode();
-			await this.#store.create(settings, {
-				roomId: settings.id,
-				codeHash: inviteHash(code),
-				kind: inviteKind,
-				uses: 0
-			});
-		} else {
-			code = this.#invites.issue(settings.id, inviteKind).code;
-		}
+		// Drop a Line's link lets one person in; every other room's lasts as long as the room.
+		const made = newInvite(
+			settings.id,
+			{ expiresIn: null, maxUses: kind.direct ? 1 : null },
+			false,
+			this.#clock()
+		);
+		if (kind.persistent) await this.#store.create(settings, made.record);
+		else this.#invites.add(made.record);
 		const runner = this.#open(settings);
 		runner.room.admitted.add(guest.guestId);
 		runner.room.maker = guest.guestId;
 		this.#schedule(runner, this.#unjoinedMs);
 		return {
 			room: runner.room.view(this.#now()),
-			invite: { code, path: invitePath(code), kind: inviteKind }
+			invite: inviteLink(made.record, made.code, made.spoken)
 		};
+	}
+
+	/**
+	 * `POST /api/rooms/{id}/invites`: a member makes another way in (P2.2), a
+	 * link that lasts as long as the room, or until a time, or for so many
+	 * people, with a spoken code if asked. A Drop a Line call has its one link.
+	 */
+	async invite(
+		guestId: string,
+		roomId: string,
+		asked: p.CreateInviteRequest
+	): Promise<p.InviteLink> {
+		const policy = invitePolicy(asked);
+		return this.#inRoom(guestId, roomId, false, async (room) => {
+			if (room.settings.direct) throw new HttpError(403, DIRECT_INVITE_MESSAGE);
+			const now = this.#clock();
+			const live = room.settings.persistent
+				? await this.#store.liveInvites(room.id, now)
+				: this.#invites.ofRoom(room.id, now).length;
+			if (live >= INVITES_PER_ROOM) throw new HttpError(409, TOO_MANY_INVITES_MESSAGE);
+			const made = newInvite(room.id, policy, asked.spoken, now);
+			if (room.settings.persistent) await this.#store.addInvite(made.record);
+			else this.#invites.add(made.record);
+			return inviteLink(made.record, made.code, made.spoken);
+		});
+	}
+
+	/**
+	 * `DELETE /api/rooms/{id}/invites/{invite}`: the host revokes one link. It
+	 * stops working at once; nobody already in the room leaves.
+	 */
+	async revokeInvite(guestId: string, roomId: string, id: string): Promise<void> {
+		await this.#inRoom(guestId, roomId, true, async (room) => {
+			const revoked = room.settings.persistent
+				? await this.#store.revoke(room.id, id)
+				: this.#invites.revoke(room.id, id, this.#clock());
+			if (!revoked) throw new HttpError(404, NO_INVITE_MESSAGE);
+		});
+	}
+
+	/**
+	 * `POST /api/rooms/{id}/invites/rotate`: the host replaces every link of
+	 * the room with one new permanent link. The old ones stop working at once;
+	 * nobody already in the room leaves, and whoever the room admitted may
+	 * still come back by its id.
+	 */
+	async rotate(guestId: string, roomId: string, spoken: boolean): Promise<p.InviteLink> {
+		return this.#inRoom(guestId, roomId, true, async (room) => {
+			if (room.settings.direct) throw new HttpError(403, DIRECT_INVITE_MESSAGE);
+			const made = newInvite(room.id, { expiresIn: null, maxUses: null }, spoken, this.#clock());
+			if (room.settings.persistent) {
+				await this.#store.rotate(room.id, made.record);
+			} else {
+				this.#invites.forgetRoom(room.id);
+				this.#invites.add(made.record);
+			}
+			return inviteLink(made.record, made.code, made.spoken);
+		});
+	}
+
+	/** Work on a running room in its queue, for one of its members (or its host alone). */
+	async #inRoom<T>(
+		guestId: string,
+		roomId: string,
+		host: boolean,
+		work: (room: Room) => Promise<T>
+	): Promise<T> {
+		const runner = isRoomId(roomId) ? this.#runners.get(roomId) : undefined;
+		if (!runner) throw new HttpError(404, NOT_IN_ROOM_MESSAGE);
+		try {
+			return await runner.change(async (room) => {
+				if (!room.members.has(guestId)) throw new HttpError(404, NOT_IN_ROOM_MESSAGE);
+				if (host && room.host?.guestId !== guestId) throw new HttpError(403, ONLY_HOST_MESSAGE);
+				return work(room);
+			});
+		} catch (failure) {
+			if (failure instanceof RoomClosed) throw new HttpError(404, NOT_IN_ROOM_MESSAGE);
+			throw failure;
+		}
 	}
 
 	#open(settings: RoomSettings): RoomRunner {
@@ -399,15 +494,18 @@ export class Rooms implements RoomHandler {
 			way = { by: 'id' };
 		} else {
 			const code = request.invite as string;
-			if (!INVITE_CODE.test(code)) throw notFound();
-			const kept = this.#invites.find(code);
+			const asked = lookupHash(code);
+			if (asked === null) throw notFound();
+			// A spoken code is short: each guest, and each network, may try only so many.
+			if (asked.spoken) this.#mayTrySpoken(connection);
+			const kept = this.#invites.find(code, this.#clock());
 			if (kept) {
 				const found = this.#runners.get(kept.roomId);
 				if (!found) throw notFound();
 				runner = found;
 				way = { by: 'memory', invite: kept };
 			} else {
-				const stored = await this.#store.findByInvite(inviteHash(code), this.#clock());
+				const stored = await this.#store.findByInvite(asked.hash, asked.spoken, this.#clock());
 				if (!stored) throw notFound();
 				runner = this.#load(stored.room);
 				way = { by: 'store', invite: stored.invite };
@@ -432,10 +530,10 @@ export class Rooms implements RoomHandler {
 				}
 				// An invite counts once, for someone the room had not let in before.
 				if (!admitted && way.by === 'memory') {
-					if (!usable(way.invite)) throw notFound();
-					this.#invites.use(way.invite);
+					if (!usable(way.invite, this.#clock())) throw notFound();
+					this.#invites.use(way.invite, this.#clock());
 				} else if (!admitted && way.by === 'store') {
-					if (!(await this.#store.use(way.invite))) throw notFound();
+					if (!(await this.#store.use(way.invite, this.#clock()))) throw notFound();
 				}
 				const added = room.join(guestId, guest.callsign, connection);
 				this.#track(connection, guestId, room.id);
@@ -458,6 +556,13 @@ export class Rooms implements RoomHandler {
 			if (failure instanceof RoomError) throw new RequestError(failure.code, failure.message);
 			throw failure;
 		}
+	}
+
+	/** Refuse a spoken code when its guest or their network has tried too many. */
+	#mayTrySpoken(connection: Connection): void {
+		const guest = this.#limiters.spoken.allow(`guest:${connection.guest.guestId}`);
+		const network = this.#limiters.spokenNetwork.allow(`network:${connection.network}`);
+		if (!guest || !network) throw new RequestError('rate_limited', TOO_MANY_SPOKEN_MESSAGE);
 	}
 
 	/**
@@ -634,4 +739,21 @@ export class Rooms implements RoomHandler {
 		// Not awaited, as in #tell: the voice service hears it when it can.
 		void this.#voice?.closed(runner.id);
 	}
+}
+
+/** The policy a request asks for, or a 400 naming what may be chosen. */
+function invitePolicy(asked: p.CreateInviteRequest): InvitePolicy {
+	if (
+		asked.expires_in !== null &&
+		!(INVITE_LIFETIMES as readonly number[]).includes(asked.expires_in)
+	) {
+		throw new HttpError(
+			400,
+			`Invalid request: expires_in: must be one of ${INVITE_LIFETIMES.join(', ')} seconds, or null`
+		);
+	}
+	if (asked.max_uses !== null && (asked.max_uses < 1 || asked.max_uses > MAX_INVITE_USES)) {
+		throw new HttpError(400, `Invalid request: max_uses: must be 1 to ${MAX_INVITE_USES}, or null`);
+	}
+	return { expiresIn: asked.expires_in, maxUses: asked.max_uses };
 }

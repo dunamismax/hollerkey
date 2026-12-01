@@ -56,7 +56,17 @@ const CLIENT_TYPES: Record<p.ClientMessage['type'], string> = {
 };
 
 /** Fields whose strings are random, and the stand-in each is written as. */
-const RANDOM = new Set(['id', 'room', 'code', 'ref', 'callsign', 'token', 'invite', 'name']);
+const RANDOM = new Set([
+	'id',
+	'room',
+	'code',
+	'ref',
+	'callsign',
+	'token',
+	'invite',
+	'name',
+	'spoken'
+]);
 
 async function record() {
 	const s = setup({ rooms: { floorSecondMs: 2 } });
@@ -215,6 +225,37 @@ async function record() {
 	await b.say({ type: 'join', room: null, invite: 'no-such-invite00' });
 	await b.say({ type: 'leave', room });
 	a.heard();
+
+	// Invites (P2.2): a counted, expiring link with a spoken code; a rotation; a revocation.
+	const extra = (await call(
+		'POST',
+		`/api/rooms/${room}/invites`,
+		alpha,
+		{ type: 'CreateInviteRequest', json: { expires_in: 3600, max_uses: 5, spoken: true } },
+		'InviteLink'
+	)) as { json: p.InviteLink };
+	await call(
+		'POST',
+		`/api/rooms/${room}/invites`,
+		alpha,
+		{ type: 'CreateInviteRequest', json: { expires_in: null, max_uses: 1, spoken: false } },
+		'InviteLink'
+	);
+	await call(`DELETE`, `/api/rooms/${room}/invites/${extra.json.id}`, alpha, null, null);
+	await call(
+		'POST',
+		`/api/rooms/${room}/invites/rotate`,
+		alpha,
+		{ type: 'RotateInvitesRequest', json: { spoken: true } },
+		'InviteLink'
+	);
+	await call(
+		'POST',
+		`/api/rooms/${room}/invites`,
+		alpha,
+		{ type: 'CreateInviteRequest', json: { expires_in: 60, max_uses: null, spoken: false } },
+		null
+	);
 	s.rooms.stop();
 	return { http, sockets };
 }

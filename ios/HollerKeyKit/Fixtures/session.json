@@ -650,7 +650,7 @@
 				"type": "ErrorMessage",
 				"json": {
 					"type": "error",
-					"code": "code-5",
+					"code": "code-8",
 					"message": "That room is not open: it may have ended, or its link was used or is wrong."
 				}
 			},

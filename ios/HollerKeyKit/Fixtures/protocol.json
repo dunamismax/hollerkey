@@ -113,9 +113,13 @@
 						"members": []
 					},
 					"invite": {
+						"id": "id-2",
 						"code": "code-1",
 						"path": "/r/code-1",
-						"kind": "permanent"
+						"kind": "permanent",
+						"spoken": null,
+						"expires_at": null,
+						"max_uses": null
 					}
 				}
 			}
@@ -136,7 +140,7 @@
 				"type": "CreateRoomResponse",
 				"json": {
 					"room": {
-						"id": "id-2",
+						"id": "id-3",
 						"name": "name-2",
 						"mode": "call",
 						"persistent": true,
@@ -149,9 +153,13 @@
 						"members": []
 					},
 					"invite": {
+						"id": "id-4",
 						"code": "code-2",
 						"path": "/r/code-2",
-						"kind": "permanent"
+						"kind": "permanent",
+						"spoken": null,
+						"expires_at": null,
+						"max_uses": null
 					}
 				}
 			}
@@ -172,7 +180,7 @@
 				"type": "CreateRoomResponse",
 				"json": {
 					"room": {
-						"id": "id-3",
+						"id": "id-5",
 						"name": "name-3",
 						"mode": "meeting",
 						"persistent": false,
@@ -185,9 +193,13 @@
 						"members": []
 					},
 					"invite": {
+						"id": "id-6",
 						"code": "code-3",
 						"path": "/r/code-3",
-						"kind": "permanent"
+						"kind": "permanent",
+						"spoken": null,
+						"expires_at": null,
+						"max_uses": null
 					}
 				}
 			}
@@ -201,7 +213,7 @@
 				"type": "CreateRoomResponse",
 				"json": {
 					"room": {
-						"id": "id-4",
+						"id": "id-7",
 						"name": "name-4",
 						"mode": "call",
 						"persistent": false,
@@ -214,9 +226,13 @@
 						"members": []
 					},
 					"invite": {
+						"id": "id-8",
 						"code": "code-4",
 						"path": "/r/code-4",
-						"kind": "one_time"
+						"kind": "one_time",
+						"spoken": null,
+						"expires_at": null,
+						"max_uses": 1
 					}
 				}
 			}
@@ -270,6 +286,105 @@
 				"json": {
 					"ref": "ref-2",
 					"callsign": "callsign-4"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/id-1/invites",
+			"request": {
+				"type": "CreateInviteRequest",
+				"json": {
+					"expires_in": 3600,
+					"max_uses": 5,
+					"spoken": true
+				}
+			},
+			"status": 201,
+			"response": {
+				"type": "InviteLink",
+				"json": {
+					"id": "id-9",
+					"code": "code-5",
+					"path": "/r/code-5",
+					"kind": "max_uses",
+					"spoken": "spoken-1",
+					"expires_at": 1800003600,
+					"max_uses": 5
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/id-1/invites",
+			"request": {
+				"type": "CreateInviteRequest",
+				"json": {
+					"expires_in": null,
+					"max_uses": 1,
+					"spoken": false
+				}
+			},
+			"status": 201,
+			"response": {
+				"type": "InviteLink",
+				"json": {
+					"id": "id-10",
+					"code": "code-6",
+					"path": "/r/code-6",
+					"kind": "one_time",
+					"spoken": null,
+					"expires_at": null,
+					"max_uses": 1
+				}
+			}
+		},
+		{
+			"method": "DELETE",
+			"path": "/api/rooms/id-1/invites/id-9",
+			"request": null,
+			"status": 204,
+			"response": null
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/id-1/invites/rotate",
+			"request": {
+				"type": "RotateInvitesRequest",
+				"json": {
+					"spoken": true
+				}
+			},
+			"status": 200,
+			"response": {
+				"type": "InviteLink",
+				"json": {
+					"id": "id-11",
+					"code": "code-7",
+					"path": "/r/code-7",
+					"kind": "permanent",
+					"spoken": "spoken-2",
+					"expires_at": null,
+					"max_uses": null
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"path": "/api/rooms/id-1/invites",
+			"request": {
+				"type": "CreateInviteRequest",
+				"json": {
+					"expires_in": 60,
+					"max_uses": null,
+					"spoken": false
+				}
+			},
+			"status": 400,
+			"response": {
+				"type": "HttpError",
+				"json": {
+					"detail": "Invalid request: expires_in: must be one of 900, 3600, 86400 seconds, or null"
 				}
 			}
 		}
@@ -921,7 +1036,7 @@
 			"type": "ErrorMessage",
 			"json": {
 				"type": "error",
-				"code": "code-5",
+				"code": "code-8",
 				"message": "That room is not open: it may have ended, or its link was used or is wrong."
 			}
 		},
