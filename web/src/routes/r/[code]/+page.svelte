@@ -19,7 +19,8 @@
 	// the path, never the fragment (D-2).
 	//
 	// Invite (P2.2) shows the room's link as a QR code drawn on this device, the
-	// fragment included, and makes a spoken channel code that works for an hour.
+	// fragment included, makes a spoken channel code that works for an hour,
+	// and saves the room to this browser's channel dial (P2.5b).
 	// The full Invite Sheet is P3.4's.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -27,6 +28,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { createInvite, session } from '#lib/room/client.ts';
+	import { savePreset } from '#lib/room/presets.ts';
 	import { qrPicture } from '#lib/room/qr.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
@@ -57,6 +59,7 @@
 	let spoken = $state<p.InviteLink | null>(null);
 	let spokenBusy = $state(false);
 	let spokenFailure = $state<string | null>(null);
+	let savedTo = $state<string | null>(null);
 	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
@@ -251,6 +254,24 @@
 		if (inviteOpen) shareLink = location.href;
 	}
 
+	/** Keep the room on this browser's channel dial: its link, the fragment too, never sent anywhere. */
+	function saveToDial(): void {
+		if (!room) return;
+		try {
+			const slot = savePreset(localStorage, {
+				link: `${location.pathname}${location.hash}`,
+				label: room.name,
+				mode: room.mode
+			});
+			savedTo =
+				slot === null
+					? 'The dial is full: forget a channel on the console first.'
+					: `Saved as CH ${slot + 1}.`;
+		} catch {
+			savedTo = 'This browser keeps nothing for this site.';
+		}
+	}
+
 	/** A spoken channel code for the room, working for an hour. */
 	async function makeSpokenCode(): Promise<void> {
 		if (!room || spokenBusy) return;
@@ -414,6 +435,9 @@
 						: 'Copy link'}
 				</button>
 				{#if !room.direct}
+					<button class="ui-btn small" type="button" onclick={saveToDial} data-testid="save-preset">
+						Save to dial
+					</button>
 					<button
 						class="ui-btn small"
 						type="button"
@@ -425,6 +449,9 @@
 					</button>
 				{/if}
 			</div>
+			{#if savedTo}
+				<p class="text-s text-mist" role="status" data-testid="preset-saved">{savedTo}</p>
+			{/if}
 			{#if spoken?.spoken}
 				<p class="ui-lcd amber self-start text-l" data-testid="spoken-code">{spoken.spoken}</p>
 				<p class="text-s text-mist">

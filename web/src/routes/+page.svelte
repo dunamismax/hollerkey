@@ -7,12 +7,15 @@
 	// (Q-18), and a Room Secret (`#k=`), made in this browser and carried only
 	// in the link's fragment, which never reaches the server (D-2). A channel
 	// code someone read out (`XXXX-XXXX`), or a link pasted, joins a room (P2.2).
+	// The channel dial (P2.5b) holds up to eight saved rooms, CH 1 to CH 8, in
+	// this browser's localStorage alone.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { burn, createRoom, dropALine, rename, session as openSession } from '#lib/room/client.ts';
 	import { enteredCode } from '#lib/room/codes.ts';
+	import { forgetPreset, readDial, type Dial } from '#lib/room/presets.ts';
 	import {
 		CONSOLE_ACTIONS,
 		CONTROL_NAMES,
@@ -52,7 +55,38 @@
 	// A channel code or a link typed in.
 	let typedCode = $state('');
 
+	// The channel dial, read from this browser once the page runs.
+	let dial = $state<Dial>([]);
+	let editingDial = $state(false);
+	const saved = $derived(dial.some((preset) => preset !== null));
+	const DIAL_GLYPHS: Record<p.RoomMode, string> = {
+		walkie_talkie: 'sprite glyph small glyph-radio',
+		call: 'sprite glyph small glyph-call',
+		meeting: 'sprite glyph small glyph-meeting'
+	};
+
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	function forget(slot: number): void {
+		const kept = storage();
+		if (!kept) return;
+		forgetPreset(kept, slot);
+		dial = readDial(kept);
+	}
+
+	async function tune(link: string): Promise<void> {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a preset's link is this site's /r/ path, checked as it is read, with its fragment
+		await goto(link);
+	}
+
 	onMount(() => {
+		dial = readDial(storage());
 		void start();
 	});
 
@@ -273,6 +307,54 @@
 		</label>
 		<button class="ui-btn" type="submit" disabled={!guest}>Join</button>
 	</form>
+
+	{#if saved}
+		<section class="flex flex-col gap-2" aria-label="Channel dial">
+			<div class="flex items-center justify-between gap-2">
+				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Channel dial</h2>
+				<button
+					class="ui-btn small"
+					type="button"
+					aria-pressed={editingDial}
+					onclick={() => (editingDial = !editingDial)}
+				>
+					{editingDial ? 'Done' : 'Edit'}
+				</button>
+			</div>
+			<ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+				{#each dial as preset, slot (slot)}
+					<li class="flex flex-col gap-1">
+						{#if preset}
+							<button
+								class="ui-btn small justify-start"
+								type="button"
+								onclick={() => tune(preset.link)}
+								data-testid="preset"
+							>
+								<span class={DIAL_GLYPHS[preset.mode]} aria-hidden="true"></span>
+								<span class="flex min-w-0 flex-col items-start">
+									<span class="font-mono text-xs text-amber">CH {slot + 1}</span>
+									<span class="w-full truncate">{preset.label}</span>
+								</span>
+							</button>
+							{#if editingDial}
+								<button
+									class="ui-btn small"
+									type="button"
+									onclick={() => forget(slot)}
+									aria-label="Forget CH {slot + 1}, {preset.label}"
+								>
+									Forget
+								</button>
+							{/if}
+						{:else}
+							<p class="ui-raised font-mono text-xs text-haze">CH {slot + 1} · empty</p>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-3" aria-label="Room options">
 		<button
