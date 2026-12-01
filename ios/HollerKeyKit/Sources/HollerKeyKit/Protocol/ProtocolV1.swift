@@ -151,6 +151,39 @@ public struct CreateInviteRequest: Codable, Sendable, Hashable {
     }
 }
 
+/// `POST /api/reports`: report what someone said in a room's voice. Voice is
+/// never recorded: the report names the person and the room, nothing more.
+public struct CreateReportRequest: Codable, Sendable, Hashable {
+    public var room: String
+    /// The person's reference, as the room shows them.
+    public var ref: String
+
+    public init(
+        room: String,
+        ref: String
+    ) {
+        self.room = room
+        self.ref = ref
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case room
+        case ref
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        ref = try container.decode(String.self, forKey: .ref)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(room, forKey: .room)
+        try container.encode(ref, forKey: .ref)
+    }
+}
+
 /// `POST /api/rooms`: make a room in one of the three modes, ephemeral unless `persistent`.
 public struct CreateRoomRequest: Codable, Sendable, Hashable {
     public var mode: RoomMode
@@ -1060,6 +1093,94 @@ public struct LeftReason: RawRepresentable, Codable, Sendable, Hashable, CustomS
     public var isKnown: Bool { Self.known.contains(self) }
 }
 
+/// Someone this guest muted or blocked.
+public struct Relation: Codable, Sendable, Hashable {
+    public var ref: String
+    public var kind: RelationKind
+
+    public init(
+        ref: String,
+        kind: RelationKind
+    ) {
+        self.ref = ref
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ref
+        case kind
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ref = try container.decode(String.self, forKey: .ref)
+        kind = try container.decode(RelationKind.self, forKey: .kind)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ref, forKey: .ref)
+        try container.encode(kind, forKey: .kind)
+    }
+}
+
+/// A mute is the muter's own: their client turns the person down to silence. A block also stops audio both ways, in every room the two share.
+///
+/// A value this build does not know decodes as itself.
+public struct RelationKind: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    public init(from decoder: any Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public var description: String { rawValue }
+
+    public static let mute = RelationKind(rawValue: "mute")
+    public static let block = RelationKind(rawValue: "block")
+
+    /// The values this build knows, in the protocol's order.
+    public static let known: [RelationKind] = [
+        .mute,
+        .block,
+    ]
+
+    /// Whether this build knows the value.
+    public var isKnown: Bool { Self.known.contains(self) }
+}
+
+/// `GET /api/relations`: everyone this guest muted or blocked.
+public struct RelationsResponse: Codable, Sendable, Hashable {
+    public var relations: [Relation]
+
+    public init(
+        relations: [Relation]
+    ) {
+        self.relations = relations
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case relations
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        relations = try container.decode([Relation].self, forKey: .relations)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(relations, forKey: .relations)
+    }
+}
+
 /// `PATCH /api/guest`: take a new callsign, or with `null` a new random one.
 public struct RenameGuestRequest: Codable, Sendable, Hashable {
     public var callsign: String?
@@ -1439,6 +1560,31 @@ public struct SessionResponse: Codable, Sendable, Hashable {
         try container.encode(ref, forKey: .ref)
         try container.encode(callsign, forKey: .callsign)
         try container.encode(created, forKey: .created)
+    }
+}
+
+/// `PUT /api/relations/{ref}`: mute or block someone who shares a room with this guest.
+public struct SetRelationRequest: Codable, Sendable, Hashable {
+    public var kind: RelationKind
+
+    public init(
+        kind: RelationKind
+    ) {
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(RelationKind.self, forKey: .kind)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
     }
 }
 

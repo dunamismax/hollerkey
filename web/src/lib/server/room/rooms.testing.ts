@@ -5,6 +5,7 @@ import { createApi, type ApiHandler } from '../api/api.ts';
 import { issueSession } from '../api/auth.ts';
 import type { GuestRecord } from '../api/guests.ts';
 import { UNLIMITED, type Limits } from '../api/limits.ts';
+import type { SafetyStore } from '../api/safety.ts';
 import { Site } from '../api/site.ts';
 import { createSocketServer, type SocketServer, type SocketSession } from '../api/socket.ts';
 import { Voice, type VoiceLink } from '../api/voice.ts';
@@ -17,7 +18,7 @@ export const HOST = 'hollerkey.test';
 export const ORIGIN = `https://${HOST}`;
 
 /** A voice service that takes every list while it is up, and keeps them. */
-export function recordingVoice(now: () => number) {
+export function recordingVoice(now: () => number, safety?: SafetyStore) {
 	const lists: MemberList[] = [];
 	const link: VoiceLink & { up: boolean } = {
 		up: true,
@@ -30,6 +31,11 @@ export function recordingVoice(now: () => number) {
 		secret,
 		link,
 		now,
+		...(safety && {
+			blocksOf: (guestId: string) => safety.blocksInvolving(guestId),
+			silencedUntil: (_room: string, guestId: string) =>
+				safety.speakingSuspendedUntil(guestId, now())
+		}),
 		log: { info: () => {}, warn: () => {} },
 		retry: { firstMs: 5, mostMs: 20 }
 	});
@@ -65,7 +71,7 @@ export function setup(
 			clock: () => time.now
 		});
 	const store = options.store ?? new MemoryRoomStore();
-	const { voice, link, lists } = recordingVoice(() => time.now);
+	const { voice, link, lists } = recordingVoice(() => time.now, site.safety);
 	const rooms = new Rooms({
 		store,
 		guests: site.guests,

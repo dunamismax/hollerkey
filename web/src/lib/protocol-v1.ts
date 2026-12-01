@@ -52,6 +52,16 @@ export interface CreateInviteRequest {
 	spoken: boolean;
 }
 
+/**
+ * `POST /api/reports`: report what someone said in a room's voice. Voice is
+ * never recorded: the report names the person and the room, nothing more.
+ */
+export interface CreateReportRequest {
+	room: string;
+	/** The person's reference, as the room shows them. */
+	ref: string;
+}
+
 /** `POST /api/rooms`: make a room in one of the three modes, ephemeral unless `persistent`. */
 export interface CreateRoomRequest {
 	mode: RoomMode;
@@ -234,6 +244,20 @@ export interface LeftMessage {
 /** Why a socket is no longer in a room: the guest left it, or it closed. */
 export type LeftReason = 'left' | 'closed';
 
+/** Someone this guest muted or blocked. */
+export interface Relation {
+	ref: string;
+	kind: RelationKind;
+}
+
+/** A mute is the muter's own: their client turns the person down to silence. A block also stops audio both ways, in every room the two share. */
+export type RelationKind = 'mute' | 'block';
+
+/** `GET /api/relations`: everyone this guest muted or blocked. */
+export interface RelationsResponse {
+	relations: Relation[];
+}
+
 /** `PATCH /api/guest`: take a new callsign, or with `null` a new random one. */
 export interface RenameGuestRequest {
 	callsign: string | null;
@@ -307,6 +331,11 @@ export interface SessionResponse {
 	callsign: string;
 	/** Whether this request made the guest. */
 	created: boolean;
+}
+
+/** `PUT /api/relations/{ref}`: mute or block someone who shares a room with this guest. */
+export interface SetRelationRequest {
+	kind: RelationKind;
 }
 
 /** `POST /api/rooms/{id}/voice`: a member's way into the room's voice, admitted once within a minute. */

@@ -272,6 +272,55 @@
 			}
 		},
 		{
+			"method": "PUT",
+			"path": "/api/relations/ref-2",
+			"request": {
+				"type": "SetRelationRequest",
+				"json": {
+					"kind": "mute"
+				}
+			},
+			"status": 204,
+			"response": null
+		},
+		{
+			"method": "GET",
+			"path": "/api/relations",
+			"request": null,
+			"status": 200,
+			"response": {
+				"type": "RelationsResponse",
+				"json": {
+					"relations": [
+						{
+							"ref": "ref-2",
+							"kind": "mute"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "DELETE",
+			"path": "/api/relations/ref-2",
+			"request": null,
+			"status": 204,
+			"response": null
+		},
+		{
+			"method": "POST",
+			"path": "/api/reports",
+			"request": {
+				"type": "CreateReportRequest",
+				"json": {
+					"room": "id-1",
+					"ref": "ref-2"
+				}
+			},
+			"status": 204,
+			"response": null
+		},
+		{
 			"method": "PATCH",
 			"path": "/api/guest",
 			"request": {

@@ -47,6 +47,7 @@
  * out, so a stuck key never locks a channel.
  */
 import type * as p from '../../protocol-v1.ts';
+import { publicRef, sameText } from '../api/auth.ts';
 import { RequestError, HttpError } from '../api/errors.ts';
 import type { GuestRecord, GuestStore } from '../api/guests.ts';
 import {
@@ -663,6 +664,43 @@ export class Rooms implements RoomHandler {
 		// Every change asked before this one has reached the voice side's list.
 		await runner.idle();
 		return this.#voice.token(roomId, guestId);
+	}
+
+	/**
+	 * The guest id of whoever goes by `ref` and shares a running room with
+	 * `guestId` (in `roomId` alone, when given), or null. People name each other
+	 * by reference; only someone a guest is in a room with can be found so.
+	 */
+	companion(guestId: string, ref: string, roomId: string | null = null): string | null {
+		const ids = roomId === null ? (this.#memberOf.get(guestId) ?? []) : [roomId];
+		for (const id of ids) {
+			const room = this.#runners.get(id)?.room;
+			if (!room?.members.has(guestId)) continue;
+			for (const other of room.members.keys()) {
+				if (other !== guestId && sameText(publicRef(other), ref)) return other;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A block or a speaking suspension among these guests changed (P2.5a): the
+	 * voice service hears again the people of every room they are in, with the
+	 * blocks and suspensions that hold now. In each room's queue, so the lists
+	 * keep their order.
+	 */
+	async refreshVoice(guestIds: string[]): Promise<void> {
+		if (this.#voice === null) return;
+		const ids = new Set(guestIds.flatMap((guestId) => [...(this.#memberOf.get(guestId) ?? [])]));
+		for (const id of ids) {
+			try {
+				await this.#runners.get(id)?.change((room) => {
+					void this.#voice?.update(room.id, room.people());
+				});
+			} catch (failure) {
+				if (!(failure instanceof RoomClosed)) throw failure;
+			}
+		}
 	}
 
 	/** Remove Persistent Channels unused past their time (the daily tidy). */

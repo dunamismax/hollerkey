@@ -185,6 +185,25 @@ async function record() {
 	a.heard();
 	await call('POST', `/api/rooms/${room}/voice`, bravo, null, 'VoiceGrantResponse');
 
+	// Safety (P2.5a): a mute, the list of them, undone; a report.
+	const bravoRef = (b.client.state(room) as p.RoomState).members[1].ref;
+	await call(
+		'PUT',
+		`/api/relations/${bravoRef}`,
+		alpha,
+		{ type: 'SetRelationRequest', json: { kind: 'mute' } },
+		null
+	);
+	await call('GET', '/api/relations', alpha, null, 'RelationsResponse');
+	await call('DELETE', `/api/relations/${bravoRef}`, alpha, null, null);
+	await call(
+		'POST',
+		'/api/reports',
+		alpha,
+		{ type: 'CreateReportRequest', json: { room, ref: bravoRef } },
+		null
+	);
+
 	// The floor: a claim granted, one refused as busy, a release, the host breaking
 	// in, the policy changed, and a turn the transmission timer ends.
 	await a.say({ type: 'floor.claim', room });

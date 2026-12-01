@@ -131,6 +131,9 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 		? new Voice({
 				secret,
 				link: httpVoiceLink(voiceUrl, voiceKey(secret)),
+				// Blocks and speaking suspensions reach the voice service in each list (P2.5a).
+				blocksOf: (guestId) => site.safety.blocksInvolving(guestId),
+				silencedUntil: (_room, guestId) => site.safety.speakingSuspendedUntil(guestId, wallClock()),
 				now: wallClock,
 				log: consoleLog
 			})

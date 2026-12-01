@@ -21,7 +21,7 @@ import {
 	tagged,
 	type Infer
 } from './validate.ts';
-import { INVITE_KINDS, ROOM_MODES } from '../db/schema.ts';
+import { INVITE_KINDS, RELATION_KINDS, ROOM_MODES } from '../db/schema.ts';
 import { FLOOR_CONTROLS } from '../room/floor.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -60,6 +60,14 @@ export const CreateInviteRequest = object({
 });
 
 export const RotateInvitesRequest = object({ spoken: optional(bool(), false) });
+
+/** A room's id and a person's reference are short: their shape is checked where they are looked up. */
+export const CreateReportRequest = object({
+	room: str({ maxLength: 64 }),
+	ref: str({ maxLength: 64 })
+});
+
+export const SetRelationRequest = object({ kind: oneOf(RELATION_KINDS) });
 
 // WebSocket, client to server
 
@@ -109,6 +117,9 @@ export type Checks = [
 	Check<Same<Infer<typeof CreateInviteRequest>, p.CreateInviteRequest>>,
 	Check<Same<(typeof INVITE_KINDS)[number], p.InviteKind>>,
 	Check<Same<Infer<typeof RotateInvitesRequest>, p.RotateInvitesRequest>>,
+	Check<Same<Infer<typeof CreateReportRequest>, p.CreateReportRequest>>,
+	Check<Same<Infer<typeof SetRelationRequest>, p.SetRelationRequest>>,
+	Check<Same<(typeof RELATION_KINDS)[number], p.RelationKind>>,
 	Check<Same<Infer<typeof HelloMessage>, p.HelloMessage>>,
 	Check<Same<Infer<typeof JoinMessage>, p.JoinMessage>>,
 	Check<Same<Infer<typeof LeaveMessage>, p.LeaveMessage>>,

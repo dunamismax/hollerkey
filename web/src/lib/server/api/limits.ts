@@ -5,7 +5,8 @@
  * {@link RateLimiter} is a token bucket per key, and {@link Limits} holds the
  * limits: unsafe HTTP requests per guest (or per network without a session),
  * new guests per network, new rooms and invites per guest, spoken codes tried
- * per guest and per network (P2.2), messages per socket and sockets per guest.
+ * per guest and per network (P2.2), voice reports per guest (P2.5a), messages
+ * per socket and sockets per guest.
  * Keys that
  * stand for a network are keyed hashes (`networkTag`), never an address.
  */
@@ -86,6 +87,9 @@ export interface Limits {
 	spokenBurst: number;
 	spokenNetworkRate: number;
 	spokenNetworkBurst: number;
+	/** Voice reports per guest (`POST /api/reports`). */
+	reportRate: number;
+	reportBurst: number;
 	/** Messages per socket after the hello. */
 	socketRate: number;
 	socketBurst: number;
@@ -113,6 +117,8 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
 	spokenBurst: 10,
 	spokenNetworkRate: 1 / 20,
 	spokenNetworkBurst: 30,
+	reportRate: 1 / 60,
+	reportBurst: 5,
 	socketRate: 10,
 	socketBurst: 60,
 	socketStrikes: 50,
@@ -135,6 +141,8 @@ export const UNLIMITED: Readonly<Limits> = Object.freeze({
 	spokenBurst: 1e9,
 	spokenNetworkRate: 1e9,
 	spokenNetworkBurst: 1e9,
+	reportRate: 1e9,
+	reportBurst: 1e9,
 	socketRate: 1e9,
 	socketBurst: 1e9,
 	socketsPerGuest: 1e9
@@ -149,6 +157,7 @@ export class Limiters {
 	readonly newInvite: RateLimiter;
 	readonly spoken: RateLimiter;
 	readonly spokenNetwork: RateLimiter;
+	readonly report: RateLimiter;
 
 	constructor(limits: Readonly<Limits> = DEFAULT_LIMITS) {
 		this.limits = limits;
@@ -157,6 +166,7 @@ export class Limiters {
 		this.newRoom = new RateLimiter(limits.newRoomRate, limits.newRoomBurst, limits.clock);
 		this.newInvite = new RateLimiter(limits.newInviteRate, limits.newInviteBurst, limits.clock);
 		this.spoken = new RateLimiter(limits.spokenRate, limits.spokenBurst, limits.clock);
+		this.report = new RateLimiter(limits.reportRate, limits.reportBurst, limits.clock);
 		this.spokenNetwork = new RateLimiter(
 			limits.spokenNetworkRate,
 			limits.spokenNetworkBurst,

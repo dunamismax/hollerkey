@@ -6,7 +6,7 @@ How a client talks to the room server: the HTTP API under `/api/` and the WebSoc
 
 Voice has its own protocol on `/voice`, spoken to the voice service: [voice signalling v1](#voice-signalling-v1), below, whose source is [`web/src/lib/voice/signalling.ts`](../web/src/lib/voice/signalling.ts).
 
-**What is served so far.** The configuration, guest sessions, the socket's opening, rooms: making one, Drop a Line, joining and leaving, and voice tokens (`P2.1`), the floor of a Walkie-Talkie channel (`P2.3`), and the invite suite: link policies, spoken codes, rotation and revocation (`P2.2`). Moderation joins this page with the step that builds it. Nothing here describes a message the server does not yet answer.
+**What is served so far.** The configuration, guest sessions, the socket's opening, rooms: making one, Drop a Line, joining and leaving, and voice tokens (`P2.1`), the floor of a Walkie-Talkie channel (`P2.3`), the invite suite: link policies, spoken codes, rotation and revocation (`P2.2`), and safety: mute, block and voice reports (`P2.5a`). Moderation joins this page with the step that builds it. Nothing here describes a message the server does not yet answer.
 
 ## Ground rules
 
@@ -217,7 +217,39 @@ The room's host revokes one invite, by its `id`. `204`, or `404` when the room h
 
 ### What the voice service is told
 
-After every change to who is in a room, the room server sends the voice service the room's member list on loopback (`POST /members`, signed with the voice key, `voice-members:v1:`): each member's number and `ref`, never their guest id. The voice service takes out at once whoever is no longer on it, which starts a new epoch of the room's MLS group. A list the voice service has not taken is sent again after 1 second, then twice as long each time up to 30 seconds, until it arrives or a newer list replaces it. When a room closes, its last list is empty.
+After every change to who is in a room, the room server sends the voice service the room's member list on loopback (`POST /members`, signed with the voice key, `voice-members:v1:`): each member's number and `ref`, never their guest id. The voice service takes out at once whoever is no longer on it, which starts a new epoch of the room's MLS group. A list the voice service has not taken is sent again after 1 second, then twice as long each time up to 30 seconds, until it arrives or a newer list replaces it. When a room closes, its last list is empty. Each list also names the pairs of members who blocked each other, and whoever's speaking is suspended and until when ([Safety](#safety)).
+
+## Safety
+
+People name each other by `ref`, the reference a room shows for each member. A guest can mute, block or report only someone who is in a running room with them.
+
+- A **mute** is the muter's own. Their page or app turns that person down to silence. Nothing else changes, and the muted person is told nothing.
+- A **block** stops audio both ways in every room the two share: the voice service hears the pair in each member list and gives neither a consumer of the other. Nobody leaves a room. A block replaces a mute of the same person.
+- A **voice report** says someone said something in a room's voice that should not be said. Voice is never recorded, so it carries no audio: who, about whom, in which room, and the reporter's network as a keyed hash, never an address. A reporter counts once per person and room. Reports from three people, in three rooms, from three networks within a day suspend that person's speaking for a day (`Q-19`): the voice service refuses their audio (`not-allowed`) and they may still listen. So a few friends in one room, or one person with guests on one network, cannot silence anyone. Every report is also kept for the review the owner does by hand within 7 days (`Q-8`). Burning an identity erases its mutes, blocks, reports and suspension.
+
+### `GET /api/relations`
+
+Everyone this guest muted or blocked:
+
+```json
+{ "relations": [{ "ref": "9f2c41d07a6be853", "kind": "block" }] }
+```
+
+### `PUT /api/relations/{ref}`
+
+Mute or block someone in a room with this guest: `{ "kind": "mute" }` or `{ "kind": "block" }`. `204`, or `404` when nobody by that reference is in a room with them (themselves included).
+
+### `DELETE /api/relations/{ref}`
+
+Undo a mute or a block, whether or not the two still share a room. `204`, or `404` when there was none.
+
+### `POST /api/reports`
+
+```json
+{ "room": "r_Xq3k9TzA1bC7dE2f", "ref": "9f2c41d07a6be853" }
+```
+
+Both must be in the room (`404` otherwise). The answer is `204` whether the report counted, repeated an earlier one, or suspended someone: the reporter learns nothing of the others. Five reports at once, then one a minute, for each guest (`429`).
 
 ## The socket
 
@@ -331,6 +363,7 @@ The room server keeps these limits itself. Caddy, the voice service and the medi
 | New invites and rotations | 20 at once, then 1 every 10 seconds, for each guest |
 | Spoken codes tried | 10 at once, then 1 a minute, for each guest; 30 at once, then 1 every 20 seconds, for each network |
 | Invites that work, in one room | 64 |
+| Voice reports | 5 at once, then 1 a minute, for each guest |
 | Rooms one guest is in | 4 at once |
 | Rooms in memory | 2,000 |
 
