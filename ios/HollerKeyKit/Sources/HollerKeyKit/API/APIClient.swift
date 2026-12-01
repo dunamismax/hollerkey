@@ -116,6 +116,18 @@ public struct APIClient: Sendable {
         try await send("POST", "/api/rooms/\(Self.segment(room))/voice", body: Optional<Empty>.none)
     }
 
+    /// `POST /api/rooms/{id}/invites`: another way into the room (P2.2, the app's P4.3c): a
+    /// link that works for a while or lets so many in, or with `spoken` a channel code.
+    public func createInvite(room: String, _ request: CreateInviteRequest) async throws -> InviteLink {
+        try await send("POST", "/api/rooms/\(Self.segment(room))/invites", body: request)
+    }
+
+    /// `POST /api/rooms/{id}/invites/rotate`: the host retires every link of the room for a
+    /// new permanent one, which answers.
+    public func rotateInvites(room: String, spoken: Bool = false) async throws -> InviteLink {
+        try await send("POST", "/api/rooms/\(Self.segment(room))/invites/rotate", body: RotateInvitesRequest(spoken: spoken))
+    }
+
     /// `GET /api/relations`: everyone this guest muted or blocked (P2.5a).
     public func relations() async throws -> RelationsResponse {
         try await send("GET", "/api/relations")

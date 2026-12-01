@@ -32,7 +32,13 @@ struct RoomView: View {
             initialValue: RoomScreen(
                 connection: connection, voice: engine, cue: { RadioCues.shared.play($0, voice: engine) },
                 feel: { Haptics.shared.play($0) }))
+        _invites = State(initialValue: RoomInvites(link: link, api: connection.client, dial: HollerKeyApp.dial))
     }
+
+    /// The Invite Sheet's links and codes (P4.3c), kept while the room is open: the host's
+    /// new link replaces the room's for Copy as for the sheet.
+    @State private var invites: RoomInvites
+    @State private var showInvite = false
 
     @State private var reader = TalkKeyReader()
     @State private var copied = false
@@ -137,6 +143,12 @@ struct RoomView: View {
             )
             .presentationDetents(screen.isHost ? [.large] : [.medium, .large])
         }
+        .sheet(isPresented: $showInvite) {
+            if let room = connection.room {
+                InviteSheet(room: room, invites: invites, host: screen.isHost) { showInvite = false }
+                    .presentationDetents([.large])
+            }
+        }
         .sheet(isPresented: $showHost) {
             HostSheet(screen: screen) { showHost = false }
                 .presentationDetents([.large])
@@ -149,6 +161,27 @@ struct RoomView: View {
             if !host { showHost = false }
         }
         .task { await screen.loadRelations() }
+        #if DEBUG
+            // `HOLLERKEY_SHEET=invite` opens the Invite Sheet once the room is in, and
+            // `HOLLERKEY_INVITE_DO=make,spoken,save,rotate,plain` presses its keys in order, for a
+            // check by hand in the Simulator, which only an attended session can tap (P4.3c).
+            .task(id: connection.room?.id) {
+                let environment = ProcessInfo.processInfo.environment
+                guard environment["HOLLERKEY_SHEET"] == "invite", let room = connection.room else { return }
+                showInvite = true
+                for action in (environment["HOLLERKEY_INVITE_DO"] ?? "").split(separator: ",") {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    switch action {
+                    case "make": await invites.makeLink(room: room.id)
+                    case "spoken": await invites.makeSpokenCode(room: room.id)
+                    case "save": invites.saveToDial(room: room)
+                    case "rotate": await invites.rotate(room: room.id)
+                    case "plain": invites.withSecret = false
+                    default: break
+                    }
+                }
+            }
+        #endif
     }
 
     /// The wide layout's key column: 360 points, less in a narrow window, so the status and
@@ -321,6 +354,7 @@ struct RoomView: View {
                 // The hand and the host's controls need no voice, as the page's.
                 HStack(spacing: Metrics.step * 2) {
                     handKey(stacked: false)
+                    inviteKey(stacked: false)
                     Spacer(minLength: 0)
                 }
             } else {
@@ -333,11 +367,7 @@ struct RoomView: View {
                     }
                     control("Beeps", "signal", on: screen.earcons, id: "voice.earcons") { screen.earcons.toggle() }
                     handKey(stacked: true)
-                    ShareLink(item: link.url()) {
-                        glyphLabel("Share", "link").labelStyle(StackedLabel())
-                    }
-                    .buttonStyle(SmallKey(wide: true))
-                    .accessibilityIdentifier("room.share")
+                    inviteKey(stacked: true)
                 }
                 // Shorter words when the row cannot hold the full ones (the key column of a
                 // phone held sideways or a small window), meaning the same to VoiceOver.
@@ -375,7 +405,7 @@ struct RoomView: View {
                     .accessibilityIdentifier("voice.heard")
             #endif
             Button(copied ? "Copied" : short ? "Copy" : "Copy link") {
-                UIPasteboard.general.url = link.url()
+                UIPasteboard.general.url = invites.link.url()
                 copied = true
                 Task {
                     try? await Task.sleep(for: .seconds(2))
@@ -408,6 +438,21 @@ struct RoomView: View {
         .accessibilityLabel(screen.handRaised ? "Lower your hand" : "Raise your hand")
         .accessibilityAddTraits(screen.handRaised ? .isSelected : [])
         .accessibilityIdentifier("room.hand")
+    }
+
+    /// The Invite Sheet's key (P4.3c): the QR code, the link, codes and the dial.
+    private func inviteKey(stacked: Bool) -> some View {
+        Button {
+            showInvite = true
+        } label: {
+            if stacked {
+                glyphLabel("Invite", "qr").labelStyle(StackedLabel())
+            } else {
+                glyphLabel("Invite", "qr")
+            }
+        }
+        .buttonStyle(SmallKey(wide: stacked))
+        .accessibilityIdentifier("room.invite")
     }
 
     /// How many wait in the lobby, for the Host key's VoiceOver value.

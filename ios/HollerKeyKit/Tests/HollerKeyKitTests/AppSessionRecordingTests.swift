@@ -56,6 +56,39 @@ struct AppSessionRecordingTests {
         await eventually { recorder.count("floor.granted") == 2 && connection.room?.floor?.holder != nil }
         connection.releaseFloor()
         await eventually { connection.room?.floor?.holder == nil }
+
+        // Build 2 (P4.3b): the channel made a meeting, a hand raised and lowered, the room
+        // locked and unlocked, its lobby on and off, everyone muted, and back to a channel.
+        connection.setMode(.meeting)
+        await eventually { connection.room?.mode == .meeting }
+        connection.raiseHand(true)
+        await eventually { connection.room?.hands.isEmpty == false }
+        connection.raiseHand(false)
+        await eventually { connection.room?.hands.isEmpty == true }
+        connection.lock(true)
+        await eventually { connection.room?.locked == true }
+        connection.lock(false)
+        await eventually { connection.room?.locked == false }
+        connection.setLobby(true)
+        await eventually { connection.room?.lobby == true }
+        connection.setLobby(false)
+        await eventually { connection.room?.lobby == false }
+        connection.muteAll()
+        connection.setMode(.walkieTalkie)
+        await eventually { connection.room?.mode == .walkieTalkie }
+
+        // Build 2 (P4.3c): the Invite Sheet's link for one person for 15 minutes, a channel
+        // code for an hour, and the host's new link; the guest's mutes and blocks.
+        let once = try await client.createInvite(
+            room: made.room.id, CreateInviteRequest(expiresIn: 900, maxUses: 1, spoken: false))
+        name(once, "once", in: recorder)
+        let spoken = try await client.createInvite(
+            room: made.room.id, CreateInviteRequest(expiresIn: 3600, maxUses: nil, spoken: true))
+        name(spoken, "spoken", in: recorder)
+        let fresh = try await client.rotateInvites(room: made.room.id)
+        name(fresh, "fresh", in: recorder)
+        _ = try await client.relations()
+
         // `ios/test.sh`'s server runs without a voice service, so this is refused (503);
         // the replay runs its rooms without one too.
         _ = try? await client.voiceGrant(room: made.room.id)
@@ -89,6 +122,15 @@ struct AppSessionRecordingTests {
     }
 }
 
+/// An invite's random values put by name: `<once>`, `<once-id>`, `<once-path>`, and its
+/// spoken code `<once-spoken>` when it has one.
+private func name(_ invite: InviteLink, _ label: String, in recorder: Recorder) {
+    recorder.name(invite.code, as: "<\(label)>")
+    recorder.name(invite.id, as: "<\(label)-id>")
+    recorder.name(invite.path, as: "<\(label)-path>")
+    if let spoken = invite.spoken { recorder.name(spoken, as: "<\(label)-spoken>") }
+}
+
 /// What the app sent and received, with the guest's, the rooms' and the invites' random
 /// values put by name.
 final class Recorder: @unchecked Sendable {
@@ -98,6 +140,7 @@ final class Recorder: @unchecked Sendable {
     private var sent: [Any] = []
     private var received: [Any] = []
     private var closed = false
+    private var opened = false
     private let session: URLSession
 
     init() {
@@ -127,7 +170,10 @@ final class Recorder: @unchecked Sendable {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             var path = request.url!.path()
             if let query = request.url!.query() { path += "?" + query }
-            let step: [String: Any] = [
+            // A request made while the socket is open notes how many frames the socket had
+            // sent before it, so the replay sends them in the same order (build 2).
+            let after: Int? = lock.withLock { opened && !closed ? sent.count : nil }
+            var step: [String: Any] = [
                 "request": [
                     "method": request.httpMethod ?? "GET",
                     "path": path,
@@ -136,6 +182,7 @@ final class Recorder: @unchecked Sendable {
                 "status": status,
                 "response": Self.parse(data) ?? NSNull(),
             ]
+            if let after { step["after"] = after }
             lock.withLock { steps.append(step) }
             return (data, response)
         }
@@ -149,7 +196,10 @@ final class Recorder: @unchecked Sendable {
 
     /// A socket opened: its step goes where it opened among the requests.
     func didOpen(_ path: String) {
-        lock.withLock { steps.append(["socket": path]) }
+        lock.withLock {
+            opened = true
+            steps.append(["socket": path])
+        }
     }
 
     func didSend(_ text: String) {
@@ -196,7 +246,9 @@ final class Recorder: @unchecked Sendable {
                 var request = step["request"] as! [String: Any]
                 request["path"] = namedPath(request["path"] as! String)
                 request["body"] = named(request["body"]!)
-                return ["request": request, "status": step["status"]!, "response": named(step["response"]!)]
+                var written: [String: Any] = ["request": request, "status": step["status"]!, "response": named(step["response"]!)]
+                if let after = step["after"] { written["after"] = after }
+                return written
             }
             return ["build": AppBuild.number, "steps": written]
         }

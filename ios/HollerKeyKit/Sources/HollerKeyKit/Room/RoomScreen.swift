@@ -76,8 +76,8 @@ public final class RoomScreen {
     @ObservationIgnored private let feel: @MainActor (Feel) -> Void
     @ObservationIgnored private let clock: @MainActor () -> Date
 
-    static let toggleKey = "hollerkey.talkKey.toggle"
-    static let earconsKey = "hollerkey.earcons"
+    public static let toggleKey = "hollerkey.talkKey.toggle"
+    public static let earconsKey = "hollerkey.earcons"
 
     public init(
         connection: RoomConnection, voice: any VoiceEngine, settings: UserDefaults = .standard,

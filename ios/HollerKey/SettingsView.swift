@@ -2,15 +2,25 @@ import HollerKeyKit
 import SwiftUI
 import UIKit
 
-/// The app's Settings (P5.3): the voice quality preset, and the device's own voice
-/// diagnostics log with Copy and Clear. The log names no room, invite, callsign or key, and
-/// leaves the device only when the person copies it (`D-3`).
+/// The app's Settings (P5.3, P4.3c): audio (the voice quality preset, the talk key's way
+/// and the radio beeps), the servers the app talks to (the live site, and each self-hosted
+/// one the person agreed to, with Forget and Add), and the device's own voice diagnostics
+/// log with Copy and Clear. The log names no room, invite, callsign or key, and leaves the
+/// device only when the person copies it (`D-3`).
 struct SettingsView: View {
     @Bindable var preferences: VoicePreferences
     let diary: VoiceDiary
+    /// The servers the person added, and the one the console is on.
+    let servers: [Server]
+    let current: Server
+    let forget: (Server) -> Void
+    let addServer: () -> Void
     let close: () -> Void
 
     @State private var copied = false
+    @State private var forgotten: Set<Server> = []
+    @AppStorage(RoomScreen.toggleKey) private var tapMode = false
+    @AppStorage(RoomScreen.earconsKey) private var earcons = true
 
     var body: some View {
         NavigationStack {
@@ -22,11 +32,32 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("settings.preset")
+                    Picker("Talk key", selection: $tapMode) {
+                        Text("Hold to talk").tag(false)
+                        Text("Tap on, tap off").tag(true)
+                    }
+                    .accessibilityIdentifier("settings.talkMode")
+                    Toggle("Radio beeps", isOn: $earcons)
+                        .accessibilityIdentifier("settings.earcons")
                 } header: {
                     Text("Voice")
                 } footer: {
                     Text(
-                        "What your voice is sent at. Low data suits a slow or metered network; Studio sounds best. A Walkie-Talkie channel's Standard is 48 kbps."
+                        "What your voice is sent at: Low data suits a slow or metered network, Studio sounds best, and a Walkie-Talkie channel's Standard is 48 kbps. The talk key and the beeps start each room this way; a channel's own keys change them too."
+                    )
+                }
+                Section {
+                    serverRow(.live)
+                    ForEach(servers.filter { $0 != .live && !forgotten.contains($0) }, id: \.self) { server in
+                        serverRow(server)
+                    }
+                    Button("Add a server…", action: addServer)
+                        .accessibilityIdentifier("settings.addServer")
+                } header: {
+                    Text("Servers")
+                } footer: {
+                    Text(
+                        "Each server has its own identity on this device. Forgetting a server erases the identity this device keeps for it; a link to it asks again before connecting."
                     )
                 }
                 Section {
@@ -72,6 +103,30 @@ struct SettingsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.ready")
+    }
+
+    private func serverRow(_ server: Server) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.name)
+                if server == current {
+                    Text("The console is on it").font(.system(size: Metrics.textXS)).foregroundStyle(Palette.mist.text)
+                }
+            }
+            Spacer()
+            if server != .live {
+                Button("Forget", role: .destructive) {
+                    forgotten.insert(server)
+                    forget(server)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Forget \(server.name)")
+                .accessibilityIdentifier("settings.forgetServer")
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.server")
     }
 }
 

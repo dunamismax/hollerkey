@@ -21,6 +21,7 @@ struct HollerKeyApp: App {
     })
     @State private var addingServer = false
     @State private var showSettings = false
+    @State private var addAfterSettings = false
     @State private var serverList = DefaultsServerList()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -60,6 +61,10 @@ struct HollerKeyApp: App {
                     opener.open(url)
                 }
                 .task {
+                    #if DEBUG
+                        // `HOLLERKEY_SHEET=settings` opens Settings at launch (P4.3c).
+                        if ProcessInfo.processInfo.environment["HOLLERKEY_SHEET"] == "settings" { showSettings = true }
+                    #endif
                     // The one owner of the audio session from launch: ambient, and watching
                     // what the system says of the session (noted in the diagnostics log).
                     _ = HollerKeyApp.audioSession
@@ -139,10 +144,30 @@ struct HollerKeyApp: App {
         } else {
             ConsoleView(
                 console: console, servers: [.live] + serverList.load().filter { $0 != .live },
-                open: { opener.open($0) }, addServer: { addingServer = true }, settings: { showSettings = true }
+                open: { opener.open($0) }, addServer: { addingServer = true }, settings: { showSettings = true },
+                dial: HollerKeyApp.dial
             )
-            .sheet(isPresented: $showSettings) {
-                SettingsView(preferences: HollerKeyApp.preferences, diary: HollerKeyApp.diary) {
+            .sheet(isPresented: $showSettings, onDismiss: {
+                // Add a server… from Settings: its sheet once Settings has gone.
+                if addAfterSettings {
+                    addAfterSettings = false
+                    addingServer = true
+                }
+            }) {
+                SettingsView(
+                    preferences: HollerKeyApp.preferences, diary: HollerKeyApp.diary,
+                    servers: serverList.load(), current: console.server,
+                    forget: { server in
+                        serverList.forget(server)
+                        // Its identity on this device goes too.
+                        KeychainSessionStore(server: server).save(nil)
+                        if console.server == server { Task { await console.use(.live) } }
+                    },
+                    addServer: {
+                        addAfterSettings = true
+                        showSettings = false
+                    }
+                ) {
                     showSettings = false
                 }
             }
@@ -172,6 +197,16 @@ struct HollerKeyApp: App {
 
     /// The device's own voice diagnostics log (P5.3), kept between launches, never uploaded.
     @MainActor static let diary = VoiceDiary(store: DefaultsDiaryStore())
+
+    /// The channel dial (P4.3c), in the Keychain on this device alone. A debug build given
+    /// `-resetDial` starts with it empty, for the UI tests.
+    @MainActor static let dial: ChannelDial = {
+        let store = KeychainDialStore()
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-resetDial") { store.save(Data("[]".utf8)) }
+        #endif
+        return ChannelDial(store: store)
+    }()
 
     /// The voice quality preset and the volume given each person, kept on the device.
     @MainActor static let preferences = VoicePreferences(defaults: .standard)

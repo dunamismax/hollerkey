@@ -176,7 +176,7 @@ fi
 # The app embeds no web view that plays or captures audio (D-11, AGENTS.md section 8).
 [ ! -d "$app/Voice.bundle" ] || fail "a Voice.bundle web page is in the app"
 # A debug build's switches and hooks are compiled out of the release.
-for switch in HOLLERKEY_VOICE_TONE HOLLERKEY_SERVER HOLLERKEY_OPEN HOLLERKEY_VOICE HOLLERKEY_SCAN HOLLERKEY_JOIN hollerkey-test; do
+for switch in HOLLERKEY_VOICE_TONE HOLLERKEY_SERVER HOLLERKEY_OPEN HOLLERKEY_VOICE HOLLERKEY_SCAN HOLLERKEY_JOIN HOLLERKEY_SHEET HOLLERKEY_INVITE_DO hollerkey-test; do
 	if strings "$app/HollerKey" | grep -q "$switch"; then fail "a debug-only switch is in the binary: $switch"; fi
 done
 codesign --verify --deep --strict "$app" || fail "the signature does not verify"

@@ -119,7 +119,7 @@ import Testing
 
     @Test func aBuildOlderThanTheServerServesMakesNobody() async {
         let server = StandIn([
-            .init(status: 200, body: #"{"protocol":1,"callsign_min":2,"callsign_max":24,"oldest_app_build":2}"#)
+            .init(status: 200, body: #"{"protocol":1,"callsign_min":2,"callsign_max":24,"oldest_app_build":\#(AppBuild.number + 1)}"#)
         ])
         let console = Console(
             server: Server(origin: "https://example.org")!,

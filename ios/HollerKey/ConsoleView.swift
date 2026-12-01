@@ -13,8 +13,11 @@ struct ConsoleView: View {
     let open: (RoomLink) -> Void
     let addServer: () -> Void
     let settings: () -> Void
+    /// The channel dial (P4.3c): up to eight saved rooms, on this device alone.
+    let dial: ChannelDial
 
     @State private var editing = false
+    @State private var editingDial = false
     @State private var draft = ""
     @State private var confirmBurn = false
     @State private var showOptions = false
@@ -36,6 +39,7 @@ struct ConsoleView: View {
                 callsign
                 keys
                 join
+                if !dial.isEmpty { channelDial }
                 options
                 Text(codeRefused ? " " : console.failure ?? " ")
                     .font(.system(size: Metrics.textS))
@@ -305,6 +309,75 @@ struct ConsoleView: View {
         codeFocused = false
         typedCode = ""
         open(link)
+    }
+
+    /// The channel dial, as the page's (P2.5b): CH 1 to CH 8, a saved room's glyph, number
+    /// and label on its key, and Edit to forget one.
+    private var channelDial: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+            HStack {
+                Text("CHANNEL DIAL")
+                    .font(.system(size: Metrics.textXS))
+                    .tracking(1.5)
+                    .foregroundStyle(Palette.mist.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(editingDial ? "Done" : "Edit") { editingDial.toggle() }
+                    .buttonStyle(SmallKey(on: editingDial))
+                    .accessibilityIdentifier("dial.edit")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Metrics.step * 2)], spacing: Metrics.step * 2) {
+                ForEach(Array(dial.presets.enumerated()), id: \.offset) { slot, preset in
+                    if let preset, let link = preset.link {
+                        VStack(spacing: Metrics.step) {
+                            Button {
+                                open(link)
+                            } label: {
+                                HStack(spacing: Metrics.step * 2) {
+                                    ArtView(named: Self.dialGlyph(preset.mode))
+                                        .frame(width: 16, height: 16)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text("CH \(slot + 1)")
+                                            .font(.system(size: Metrics.textXS, design: .monospaced))
+                                            .foregroundStyle(Palette.amber.text)
+                                        Text(preset.label).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .buttonStyle(SmallKey(wide: true))
+                            .accessibilityLabel("CH \(slot + 1), \(preset.label)")
+                            .accessibilityIdentifier("dial.preset")
+                            if editingDial {
+                                Button("Forget") { dial.forget(slot) }
+                                    .buttonStyle(SmallKey(wide: true))
+                                    .accessibilityLabel("Forget CH \(slot + 1), \(preset.label)")
+                                    .accessibilityIdentifier("dial.forget")
+                            }
+                        }
+                    } else {
+                        Text("CH \(slot + 1) · empty")
+                            .font(.system(size: Metrics.textXS, design: .monospaced))
+                            .foregroundStyle(Palette.haze.text)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, Metrics.step * 3)
+                            .background(Palette.raised.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Channel dial")
+        .accessibilityIdentifier("console.dial")
+    }
+
+    static func dialGlyph(_ mode: RoomMode) -> String {
+        switch mode {
+        case .call: "call"
+        case .meeting: "meeting"
+        default: "radio"
+        }
     }
 
     private var options: some View {

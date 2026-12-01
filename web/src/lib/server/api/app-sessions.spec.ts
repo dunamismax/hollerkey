@@ -31,6 +31,8 @@ interface HttpStep {
 	request: { method: string; path: string; body: Json };
 	status: number;
 	response: Json;
+	/** Made while the socket was open, once it had sent this many messages (from build 2). */
+	after?: number;
 }
 interface SocketStep {
 	socket: string;
@@ -181,15 +183,27 @@ async function replay(recording: Recording): Promise<string[]> {
 	let session: string | null = null;
 	const found: string[] = [];
 
+	// The socket open now, and where it was opened, while requests made in its session
+	// are replayed between its messages.
+	let open: { socket: OpenSocket; index: number } | null = null;
+	const finish = async () => {
+		if (!open) return;
+		found.push(...(await open.socket.finish()).map((m) => `#${open!.index} ${m}`));
+		open = null;
+	};
+
 	for (const [index, step] of recording.steps.entries()) {
 		if ('socket' in step) {
+			await finish();
 			if (!session) {
 				found.push(`#${index} the build opened a socket with no session`);
 				continue;
 			}
-			found.push(...(await replaySocket(s, step, names, session)).map((m) => `#${index} ${m}`));
+			open = { socket: new OpenSocket(s, step, names, session), index };
 			continue;
 		}
+		if (open && step.after !== undefined) await open.socket.sendUpTo(step.after);
+		else await finish();
 		// As the app sends it: no Origin, the build's header, the session cookie.
 		const headers = new Headers({ host: HOST, 'hollerkey-client': client });
 		if (session) headers.set('cookie', `hk_session=${session}`);
@@ -216,26 +230,44 @@ async function replay(recording: Recording): Promise<string[]> {
 		found.push(...mismatches(shapeOf([step.response]), now).map((m) => `${what} ${m}`));
 		names.learn(step.response, now);
 	}
+	await finish();
 	return found;
 }
 
-/** Sends what the build sent on its socket, in order, and checks what comes back. */
-async function replaySocket(
-	s: Setup,
-	step: SocketStep,
-	names: Names,
-	session: string
-): Promise<string[]> {
-	const socket = new Client(s.sockets, session);
-	for (const message of step.sent) {
-		await socket.say(names.fill(message));
-		await s.rooms.settled();
-	}
-	// The build closed its socket once it had sent its last message.
-	await socket.drop();
-	await s.rooms.settled();
+/** What the build sent on its socket, sent in order, and what comes back checked. */
+class OpenSocket {
+	private readonly socket: Client;
+	private sent = 0;
 
-	// Each kind of message is held to what the build saw of that kind.
+	constructor(
+		private readonly s: Setup,
+		private readonly step: SocketStep,
+		private readonly names: Names,
+		session: string
+	) {
+		this.socket = new Client(s.sockets, session);
+	}
+
+	/** Sends the build's messages until `count` have gone. */
+	async sendUpTo(count: number): Promise<void> {
+		while (this.sent < Math.min(count, this.step.sent.length)) {
+			await this.socket.say(this.names.fill(this.step.sent[this.sent]));
+			this.sent += 1;
+			await this.s.rooms.settled();
+		}
+	}
+
+	/** Sends the rest, closes the socket as the build did, and checks what came back. */
+	async finish(): Promise<string[]> {
+		await this.sendUpTo(this.step.sent.length);
+		await this.socket.drop();
+		await this.s.rooms.settled();
+		return checkSocket(this.step, this.socket);
+	}
+}
+
+/** Each kind of message that came is held to what the build saw of that kind. */
+function checkSocket(step: SocketStep, socket: Client): string[] {
 	const byType = new Map<string, Json[]>();
 	for (const message of step.received) {
 		const type = String(message.type);
