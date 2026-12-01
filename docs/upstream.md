@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `6042193` (2026-11-30, "Fit the hand replay's board at every pixel density").
+**Last reviewed:** `a68e30e` (2026-11-30, "Ship the notices of every package the pages bundle").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 14): `6042193`..`a68e30e`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `a68e30e` | Ship the notices of every package the pages bundle (P7.7) | **deferred** to `P7.2`'s licence audit (a line added there): `pnpm notices` writes every bundled package's notice to `licenses/browser-packages.txt`, served as `/third-party-notices.txt`, and a client build fails on a package it does not list. HollerKey's app has no web page in it (`D-11`), so only the site's bundle applies. |
+| `6e88146` | Load-test a staging copy of the site on ubuntu-vm (P7.3) | **deferred** to `P6.4` (a line added there): its control-plane load check runs against a staging release on a candidate port, never the live service. |
 
 ### Reviewed 2026-11-30 (run 12): `e118bd5`..`6042193`
 
