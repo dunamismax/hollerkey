@@ -51,20 +51,27 @@ final class SettingsUITests: XCTestCase {
         let slider = app.sliders["volume.slider"]
         XCTAssertTrue(slider.waitForExistence(timeout: UIWait.sheet), "no volume sheet")
         XCTAssertEqual(app.staticTexts["volume.value"].label, "Volume 100%")
-        // XCUITest moves a slider near the position asked, not onto it: read what it set.
-        slider.adjust(toNormalizedSliderPosition: 0.75)
-        // On CI's slow runner the value can still move after `adjust` returns (run
-        // 46559777435 read 160% and the chip never said it): read it once it holds still.
+        // XCUITest moves a slider near the position asked, not onto it, and on CI's slow
+        // runner far from it (run 46651752116 asked for 150% and got 105%): what matters
+        // is a volume other than 100% reaching the chip, so read what it set, and move it
+        // again if it stayed at 100%.
         let value = app.staticTexts["volume.value"]
         var label = value.label
-        for _ in 0..<20 {
-            usleep(300_000)
-            let now = value.label
-            if now == label { break }
-            label = now
+        for position in [0.75, 0.9, 0.3] {
+            slider.adjust(toNormalizedSliderPosition: position)
+            // The value can still move after `adjust` returns (run 46559777435 read 160%
+            // and the chip never said it): read it once it holds still.
+            label = value.label
+            for _ in 0..<20 {
+                usleep(300_000)
+                let now = value.label
+                if now == label { break }
+                label = now
+            }
+            if label != "Volume 100%" { break }
         }
         let percent = try XCTUnwrap(Int(label.dropFirst("Volume ".count).dropLast()), label)
-        XCTAssertTrue((130...190).contains(percent), "the slider set \(label)")
+        XCTAssertTrue((0...200).contains(percent) && percent != 100, "the slider set \(label)")
         app.buttons["volume.done"].tap()
         // The chip says the volume given, as long as it is not 100%: wait for any volume on
         // it, then name both if it is not the one the sheet said.
