@@ -18,10 +18,13 @@
 	// in this page alone and never sent anywhere: the server sees the code in
 	// the path, never the fragment (D-2).
 	//
-	// Invite (P2.2) shows the room's link as a QR code drawn on this device, the
-	// fragment included, makes a spoken channel code that works for an hour,
-	// and saves the room to this browser's channel dial (P2.5b).
-	// The full Invite Sheet is P3.4's.
+	// Invite (P2.2, its sheet P3.4's: InviteSheet.svelte) shows the room's link
+	// as a QR code drawn on this device, with or without its fragment, copies
+	// or shares it, makes a spoken channel code and links with limits, and
+	// saves the room to this browser's channel dial (P2.5b). Dial switches to
+	// another saved channel from here. Code opens the Safety Verification Sheet
+	// (SafetySheet.svelte), which opens by itself when a stranger holds the
+	// room's keys.
 	//
 	// Moderation (P2.4): with the room's waiting lobby on, the page waits here
 	// for the host to let it in; a kick or a turned-down knock says so; the
@@ -39,19 +42,13 @@
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
-	import {
-		block,
-		createInvite,
-		relations,
-		report,
-		rotateInvites,
-		session,
-		unblock
-	} from '#lib/room/client.ts';
+	import { block, relations, report, rotateInvites, session, unblock } from '#lib/room/client.ts';
 	import HostSheet from '#lib/room/HostSheet.svelte';
+	import InviteSheet from '#lib/room/InviteSheet.svelte';
 	import PersonSheet from '#lib/room/PersonSheet.svelte';
-	import { savePreset } from '#lib/room/presets.ts';
-	import { qrPicture } from '#lib/room/qr.ts';
+	import { readDial, relinkPreset, type Dial } from '#lib/room/presets.ts';
+	import SafetySheet from '#lib/room/SafetySheet.svelte';
+	import VoiceSettingsFields from '#lib/room/VoiceSettingsFields.svelte';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
 	import {
@@ -91,16 +88,16 @@
 	/** The room's link after the host made a new one, its fragment kept; null for this page's own. */
 	let currentLink = $state<string | null>(null);
 	let lost = $state(false);
-	let copied = $state(false);
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
 	let passphrase = $state('');
 	let codeOpen = $state(false);
 	let inviteOpen = $state(false);
 	let shareLink = $state('');
-	let spoken = $state<p.InviteLink | null>(null);
-	let spokenBusy = $state(false);
-	let spokenFailure = $state<string | null>(null);
-	let savedTo = $state<string | null>(null);
+	/** This browser's channel dial (P2.5b), for switching to another saved channel. */
+	let dial = $state<Dial>([]);
+	let dialOpen = $state(false);
+	/** The settings drawer (P3.4): voice's settings, applied at once. */
+	let settingsOpen = $state(false);
 	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
@@ -110,7 +107,6 @@
 	const voice = new RoomVoice();
 
 	const code = $derived(page.params.code ?? '');
-	const qr = $derived(shareLink ? qrPicture(shareLink) : null);
 	const stored = () => `hollerkey.room.${code}`;
 	const walkie = $derived(room?.mode === 'walkie_talkie');
 	const floor = $derived(room?.floor ?? null);
@@ -195,6 +191,17 @@
 	);
 	const meter = $derived(Array.from({ length: 12 }, (_, i) => i < voice.level));
 	const codeWords = $derived(voice.code ?? []);
+	/** The other channels on the dial: this one is where the page already is. */
+	const channels = $derived(
+		dial.flatMap((preset, slot) =>
+			preset && preset.link.split('#')[0] !== `/r/${code}` ? [{ ...preset, slot }] : []
+		)
+	);
+
+	// A stranger in the room's keys opens the safety sheet with its warning.
+	$effect(() => {
+		if (voice.strangers) codeOpen = true;
+	});
 
 	onMount(() => {
 		const fragment = readFragment(location.hash);
@@ -203,6 +210,11 @@
 			fragment.kind === 'secret' ? { kind: 'link', secret: fragment.secret } : fragment
 		);
 		tick = setInterval(() => (now = Date.now()), 250);
+		try {
+			dial = readDial(localStorage);
+		} catch {
+			// No dial in this browser.
+		}
 		void enter();
 	});
 
@@ -329,14 +341,10 @@
 		voice.socketLost();
 	}
 
-	async function copyLink(): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(location.href);
-			copied = true;
-			setTimeout(() => (copied = false), 2000);
-		} catch {
-			failure = 'The link could not be copied: copy it from the address bar.';
-		}
+	function toggleSettings(): void {
+		settingsOpen = !settingsOpen;
+		// The devices' names, once the browser has given a microphone.
+		if (settingsOpen) void voice.listDevices();
 	}
 
 	function toggleInvite(): void {
@@ -345,43 +353,19 @@
 		if (inviteOpen) shareLink = currentLink ?? location.href;
 	}
 
-	/** Keep the room on this browser's channel dial: its link, the fragment too, never sent anywhere. */
-	function saveToDial(): void {
-		if (!room) return;
-		try {
-			const slot = savePreset(localStorage, {
-				link: `${location.pathname}${location.hash}`,
-				label: room.name,
-				mode: room.mode
-			});
-			savedTo =
-				slot === null
-					? 'The dial is full: forget a channel on the console first.'
-					: `Saved as CH ${slot + 1}.`;
-		} catch {
-			savedTo = 'This browser keeps nothing for this site.';
-		}
-	}
-
-	/** A spoken channel code for the room, working for an hour. */
-	async function makeSpokenCode(): Promise<void> {
-		if (!room || spokenBusy) return;
-		spokenBusy = true;
-		spokenFailure = null;
-		try {
-			spoken = await createInvite(room.id, { expires_in: 3600, max_uses: null, spoken: true });
-		} catch (error) {
-			spokenFailure = error instanceof Error ? error.message : 'No code could be made.';
-		} finally {
-			spokenBusy = false;
-		}
-	}
-
 	/** The host retires every link for a new one; the Invite panel shows it from now on. */
 	async function newLink(): Promise<string> {
 		if (!room) return 'You are not in a room.';
 		const made = await rotateInvites(room.id, false);
+		const before = new URL(currentLink ?? location.href).pathname;
 		currentLink = `${location.origin}${made.path}${location.hash}`;
+		// The dial follows: its old link no longer works.
+		try {
+			relinkPreset(localStorage, before, made.path);
+			dial = readDial(localStorage);
+		} catch {
+			// No dial in this browser.
+		}
 		return 'A new link is made: the old ones no longer work. Invite shows the new one.';
 	}
 
@@ -395,9 +379,13 @@
 		personOpen = null;
 		hostOpen = false;
 		inviteOpen = false;
+		dialOpen = false;
+		codeOpen = false;
+		settingsOpen = false;
 	}
 
-	async function leave(): Promise<void> {
+	/** Out of the room for good: its voice, its socket, and the id this tab kept. */
+	function depart(): void {
 		voice.leave();
 		if (room) socket?.send({ type: 'leave', room: room.id });
 		try {
@@ -405,7 +393,19 @@
 		} catch {
 			// Nothing kept.
 		}
+	}
+
+	async function leave(): Promise<void> {
+		depart();
 		await goto(resolve('/'));
+	}
+
+	/** Turn the dial: leave this room for another saved channel, as a radio does. */
+	function tune(link: string): void {
+		depart();
+		// A whole new page: this one's room, voice and socket are done with. The
+		// link is this site's /r/ path, checked as the dial was read, with its fragment.
+		location.assign(link);
 	}
 
 	function joinVoice(withMic: boolean): void {
@@ -509,6 +509,18 @@
 						</span>{/if}
 				</button>
 			{/if}
+			{#if room && channels.length > 0}
+				<button
+					class="ui-btn small"
+					type="button"
+					aria-expanded={dialOpen}
+					aria-controls="dial"
+					onclick={() => (dialOpen = !dialOpen)}
+					data-testid="dial-toggle"
+				>
+					Dial
+				</button>
+			{/if}
 			{#if room}
 				<button
 					class="ui-btn small"
@@ -559,74 +571,63 @@
 		/>
 	{/if}
 	{#if inviteOpen && room}
+		<InviteSheet
+			{room}
+			link={currentLink ?? shareLink}
+			secret={secret === 'secret'}
+			host={amHost}
+			onRotate={newLink}
+			onClose={() => (inviteOpen = false)}
+		/>
+	{/if}
+	{#if settingsOpen && room}
 		<section
-			id="invite"
+			id="room-settings"
 			class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
-			aria-label="Invite"
+			aria-label="Settings"
+			data-testid="settings-sheet"
 		>
 			<div class="flex items-center justify-between gap-2">
-				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Invite</h2>
-				<button class="ui-btn small" type="button" onclick={() => (inviteOpen = false)}>
+				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Settings</h2>
+				<button class="ui-btn small" type="button" onclick={() => (settingsOpen = false)}>
 					Close
 				</button>
 			</div>
-			{#if qr}
-				<svg
-					class="size-[200px] flex-none self-center"
-					viewBox="0 0 {qr.size} {qr.size}"
-					shape-rendering="crispEdges"
-					role="img"
-					aria-label="QR code of this room’s link"
-					data-testid="invite-qr"
-					data-size={qr.size}
-				>
-					<rect class="fill-white" width={qr.size} height={qr.size} />
-					<path class="fill-well" d={qr.path} />
-				</svg>
-			{/if}
-			<p class="font-mono text-xs break-all text-paper-dim" data-testid="invite-link">
-				{shareLink}
-			</p>
-			<p class="text-s text-mist">
-				{secret === 'secret'
-					? 'This QR code and link hold the Room Secret: share them only with people who should hear the room.'
-					: 'Scan it with a phone’s camera, or copy the link.'}
-			</p>
-			<div class="flex flex-wrap gap-2">
-				<button class="ui-btn small" type="button" onclick={copyLink}>
-					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{copied
-						? 'Copied'
-						: 'Copy link'}
-				</button>
-				{#if !room.direct}
-					<button class="ui-btn small" type="button" onclick={saveToDial} data-testid="save-preset">
-						Save to dial
-					</button>
-					<button
-						class="ui-btn small"
-						type="button"
-						disabled={spokenBusy}
-						onclick={makeSpokenCode}
-						data-testid="make-spoken"
-					>
-						{spoken ? 'Another channel code' : 'Channel code'}
-					</button>
-				{/if}
+			<p class="text-s text-mist">Each change applies at once, and stays in this browser.</p>
+			<VoiceSettingsFields {voice} onBeep={voice.inVoice ? () => voice.beep() : undefined} />
+			<a class="ui-btn small self-start" href={resolve('/settings')}>
+				All settings, the microphone check and your identity
+			</a>
+		</section>
+	{/if}
+	{#if dialOpen && room}
+		<section
+			id="dial"
+			class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
+			aria-label="Channel dial"
+		>
+			<div class="flex items-center justify-between gap-2">
+				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Channel dial</h2>
+				<button class="ui-btn small" type="button" onclick={() => (dialOpen = false)}>Close</button>
 			</div>
-			{#if savedTo}
-				<p class="text-s text-mist" role="status" data-testid="preset-saved">{savedTo}</p>
-			{/if}
-			{#if spoken?.spoken}
-				<p class="ui-lcd amber self-start text-l" data-testid="spoken-code">{spoken.spoken}</p>
-				<p class="text-s text-mist">
-					Read it out: typed into the console, it opens this room for an hour.{secret === 'secret'
-						? ' It does not carry the Room Secret: whoever joins by it also needs the full link or the passphrase to hear anyone.'
-						: ''}
-				</p>
-			{/if}
-			{#if spokenFailure}
-				<p class="text-s text-transmit" role="alert">{spokenFailure}</p>
-			{/if}
+			<p class="text-s text-mist">Tuning to another channel leaves this one.</p>
+			<ul class="grid grid-cols-2 gap-2">
+				{#each channels as preset (preset.slot)}
+					<li>
+						<button
+							class="ui-btn small w-full justify-start"
+							type="button"
+							onclick={() => tune(preset.link)}
+							data-testid="dial-preset"
+						>
+							<span class="flex min-w-0 flex-col items-start">
+								<span class="font-mono text-xs text-amber">CH {preset.slot + 1}</span>
+								<span class="w-full truncate">{preset.label}</span>
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
@@ -843,10 +844,15 @@
 				>
 					<span class="sprite glyph small glyph-shield" aria-hidden="true"></span>Code
 				</button>
-				<button class="ui-btn small flex-col" type="button" onclick={copyLink}>
-					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{copied
-						? 'Copied'
-						: 'Link'}
+				<button
+					class="ui-btn small flex-col"
+					type="button"
+					aria-expanded={settingsOpen}
+					aria-controls="room-settings"
+					onclick={toggleSettings}
+					data-testid="settings-toggle"
+				>
+					<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Settings
 				</button>
 			</div>
 			<div class="flex items-center justify-between gap-2 text-xs text-mist">
@@ -892,23 +898,14 @@
 			</div>
 		{/if}
 		{#if codeOpen && voice.inVoice}
-			<div
-				id="safety-code"
-				class="ui-panel absolute inset-x-0 bottom-full z-10 mb-2 flex flex-col gap-2"
-				role="region"
-				aria-label="Safety code"
-			>
-				<p class="text-xs tracking-[0.15em] text-mist uppercase">Safety code</p>
-				{#if codeWords.length > 0}
-					<p class="ui-lcd amber text-l" data-testid="safety-code">{codeWords.join(' ')}</p>
-				{:else}
-					<p class="text-s text-mist">Working it out…</p>
-				{/if}
-				<p class="text-s text-mist">
-					Read it aloud: everyone in this room sees the same four words. Different words mean
-					someone else holds the encryption.
-				</p>
-			</div>
+			<SafetySheet
+				words={codeWords}
+				group={voice.group}
+				members={room?.members ?? []}
+				secret={voice.secretKind}
+				strangers={voice.strangers}
+				onClose={() => (codeOpen = false)}
+			/>
 		{/if}
 	</section>
 

@@ -91,3 +91,21 @@ export function forgetPreset(storage: PresetStorage, slot: number): void {
 	dial[slot] = null;
 	write(storage, dial);
 }
+
+/**
+ * The room's host made a new link (P3.4): a position that held the old one
+ * holds the new one, its fragment kept, so the dial does not keep a link that
+ * no longer works. Returns that position, or null when none held it.
+ */
+export function relinkPreset(storage: PresetStorage, from: string, to: string): number | null {
+	if (!isRoomLink(to)) throw new Error('a preset keeps a room’s link on this site');
+	const path = (link: string) => link.split('#')[0];
+	const dial = readDial(storage);
+	const slot = dial.findIndex((kept) => kept !== null && path(kept.link) === path(from));
+	if (slot === -1) return null;
+	const kept = dial[slot]!;
+	const fragment = kept.link.slice(path(kept.link).length);
+	dial[slot] = { ...kept, link: `${path(to)}${fragment}` };
+	write(storage, dial);
+	return slot;
+}

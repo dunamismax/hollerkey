@@ -13,11 +13,14 @@
 @import './styles/sprites.css' layer(components);
 
 /*
- * Only the pages and their components carry utilities: the server code is
- * never scanned. Tailwind reads every word of a source as a possible class, so
- * ordinary words the pages say but never mean as utilities are ruled out.
+ * Only the pages and their components (routes/, and the Svelte components
+ * under lib/, which went unscanned until P3.4's sheets showed it) carry
+ * utilities: the server code is never scanned. Tailwind reads every word of
+ * a source as a possible class, so ordinary words the pages say but never
+ * mean as utilities are ruled out.
  */
 @source './routes';
+@source './lib/**/*.svelte';
 @source not inline('{container,contents,filter,inline,outline,ring,static,table,transform,transition,visible}');
 
 /* Hover on every device, as the kit's own keys do; Tailwind's default skips touch screens. */

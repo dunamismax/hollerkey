@@ -71,6 +71,19 @@ export type MemberVoice = {
 
 export type Quality = 'good' | 'fair' | 'poor';
 
+// The MLS group as this page holds it in this epoch, for the safety sheet
+// (P3.4): every leaf, whom it names, and which of them the room does not know.
+export type GroupView = {
+	// The epoch's number, as text (it is a 64-bit counter).
+	epoch: string;
+	// This page's own leaf.
+	leaf: number;
+	leaves: { leaf: number; ref: string | null; member: number | null; stranger: boolean }[];
+};
+
+// A device the browser names: a microphone or speakers.
+export type Device = { id: string; label: string };
+
 // Where the site is: the page's own origin.
 export type SiteAt = Pick<Location, 'protocol' | 'host'>;
 
@@ -173,6 +186,11 @@ export class RoomVoice {
 	notice = $state<string | null>(null);
 	// The room's 4-word safety code in this epoch.
 	code = $state<string[] | null>(null);
+	// Who holds the keys in this epoch (P3.4's safety sheet).
+	group = $state.raw<GroupView | null>(null);
+	// The microphones and speakers the browser names, once it has given a microphone.
+	inputs = $state.raw<Device[]>([]);
+	outputs = $state.raw<Device[]>([]);
 	// The group holds someone the room does not: this page sends nothing.
 	strangers = $state(false);
 	silencedUntil = $state<number | null>(null);
@@ -307,6 +325,61 @@ export class RoomVoice {
 
 	get hasSecret(): boolean {
 		return this.#secret.kind === 'link' || this.#secret.kind === 'passphrase';
+	}
+
+	// How the room's voice is locked here, never the secret itself.
+	get secretKind(): RoomSecret['kind'] {
+		return this.#secret.kind;
+	}
+
+	// Whether the speakers can be chosen in this browser (setSinkId).
+	get canChooseOutput(): boolean {
+		return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+	}
+
+	// Ask the browser which microphones and speakers it will name.
+	async listDevices(): Promise<void> {
+		const { inputs, outputs } = await Microphone.devices();
+		const named = (one: MediaDeviceInfo): Device => ({ id: one.deviceId, label: one.label });
+		this.inputs = inputs.map(named);
+		this.outputs = outputs.map(named);
+	}
+
+	// A change in the voice settings (P3.4, ported from RiverMind Poker): kept,
+	// and applied at once to the voice this page is in.
+	set<K extends keyof VoiceSettings>(name: K, value: VoiceSettings[K]): void {
+		this.#save({ [name]: value } as Partial<VoiceSettings>);
+		switch (name) {
+			case 'input':
+			case 'echoCancellation':
+			case 'noiseSuppression':
+			case 'autoGainControl':
+			case 'denoise':
+			case 'gate':
+				if (this.#mic) void this.#reopenMic();
+				return;
+			case 'sensitivity':
+				this.#mic?.setSensitivity(value as number);
+				return;
+			case 'output':
+				void this.#playback?.setOutput(value as string | null);
+				return;
+			case 'preset':
+				void this.#voice?.setBitrate(
+					bitrateOf(value as VoiceSettings['preset'], this.walkie ? 'walkie' : 'call')
+				);
+				return;
+			case 'spatial':
+				this.#playback?.setSpatial(value as boolean);
+				return;
+			case 'earcons':
+			case 'earconVolume':
+				if (this.#earcons) this.#earcons.settings = this.#earconSettings();
+				return;
+			case 'talkKey':
+				this.lift();
+				return;
+		}
 	}
 
 	// Join, from a click: with the microphone, or listening only.
@@ -466,13 +539,16 @@ export class RoomVoice {
 	}
 
 	toggleEarcons(): void {
-		this.#save({ earcons: !this.settings.earcons });
-		if (this.#earcons) this.#earcons.settings = this.#earconSettings();
+		this.set('earcons', !this.settings.earcons);
+	}
+
+	// The settings drawer's test of the beeps: the Roger Beep, as the room would play it.
+	beep(): void {
+		this.#cue('roger');
 	}
 
 	setTalkKeyMode(mode: VoiceSettings['talkKey']): void {
-		this.#save({ talkKey: mode });
-		this.lift();
+		this.set('talkKey', mode);
 	}
 
 	// The talk key went down: the button, Space or V.
@@ -776,6 +852,19 @@ export class RoomVoice {
 		}
 	}
 
+	// The microphone again, with the settings as they are now.
+	async #reopenMic(): Promise<void> {
+		if (!(await this.#openMic())) {
+			this.#closeMic();
+			this.mode = 'listen';
+			await this.#voice?.setTrack(null);
+			await this.#apply();
+			return;
+		}
+		await this.#voice?.setTrack(this.#mic!.track);
+		await this.#apply();
+	}
+
 	async #micEnded(): Promise<void> {
 		this.lift();
 		this.notice = MIC_RETRYING;
@@ -830,6 +919,7 @@ export class RoomVoice {
 		this.#closeMic();
 		this.#stopPlayback();
 		this.code = null;
+		this.group = null;
 		this.strangers = false;
 		this.silencedUntil = null;
 		this.quality = null;
@@ -841,6 +931,17 @@ export class RoomVoice {
 
 	#epoch(epoch: Epoch): void {
 		this.code = epoch.code;
+		const unknown = epoch.members.strangers.map((one) => one.leaf);
+		this.group = {
+			epoch: epoch.epoch.toString(),
+			leaf: epoch.leaf,
+			leaves: epoch.roster.map(({ leaf, identity }) => ({
+				leaf,
+				ref: identity?.publicRef ?? null,
+				member: identity?.member ?? null,
+				stranger: unknown.includes(leaf)
+			}))
+		};
 		const strangers = !epoch.members.ok;
 		if (strangers !== this.strangers) {
 			this.strangers = strangers;

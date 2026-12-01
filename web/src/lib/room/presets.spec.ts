@@ -5,6 +5,7 @@ import {
 	isRoomLink,
 	PRESETS_KEY,
 	readDial,
+	relinkPreset,
 	savePreset,
 	type PresetStorage
 } from './presets.ts';
@@ -49,6 +50,21 @@ describe('saved channel presets', () => {
 		expect(() =>
 			savePreset(kept, { link: 'https://example.com/r/x', label: 'x', mode: 'call' })
 		).toThrow();
+	});
+
+	it('follow a room to the new link its host made, keeping the fragment', () => {
+		const kept = storage();
+		savePreset(kept, { link: link(0), label: 'Family', mode: 'walkie_talkie' });
+		savePreset(kept, { link: link(1), label: 'Crew', mode: 'call' });
+		expect(relinkPreset(kept, '/r/pQ7xT2mN9aBcDeF1', '/r/Zt5nR8wq2LxYb7cA')).toBe(1);
+		expect(readDial(kept)[1]).toEqual({
+			link: '/r/Zt5nR8wq2LxYb7cA#k=3q2-7wEAAAD_____AAAAAA',
+			label: 'Crew',
+			mode: 'call'
+		});
+		expect(readDial(kept)[0]?.link).toBe(link(0));
+		expect(relinkPreset(kept, '/r/K7QM-4TZX', '/r/Zt5nR8wq2LxYb7cB')).toBeNull();
+		expect(() => relinkPreset(kept, link(0), 'https://example.com/r/x')).toThrow();
 	});
 
 	it('read nothing they cannot trust from storage', () => {

@@ -38,6 +38,10 @@ function fakeMic() {
 			return raw.readyState === 'live';
 		},
 		meter() {},
+		sensitivity: null as number | null,
+		setSensitivity(value: number) {
+			mic.sensitivity = value;
+		},
 		level: () => 0.1,
 		close() {
 			mic.closed = true;
@@ -62,8 +66,13 @@ function fakePlayback() {
 		},
 		async resume() {},
 		setDeafened() {},
-		setSpatial() {},
-		async setOutput() {
+		spatial: null as boolean | null,
+		setSpatial(on: boolean) {
+			playback.spatial = on;
+		},
+		output: undefined as string | null | undefined,
+		async setOutput(device: string | null) {
+			playback.output = device;
 			return true;
 		},
 		add() {},
@@ -79,6 +88,7 @@ function fakePlayback() {
 }
 
 type Calls = {
+	bitrates: number[];
 	sending: boolean[];
 	tracks: unknown[];
 	closed: number;
@@ -95,6 +105,9 @@ function fakeVoice(calls: Calls) {
 			calls.sending.push(on);
 		},
 		async setStatus() {},
+		async setBitrate(bitrate: number) {
+			calls.bitrates.push(bitrate);
+		},
 		async setTrack(track: unknown) {
 			calls.tracks.push(track);
 		},
@@ -108,7 +121,7 @@ function fakeVoice(calls: Calls) {
 }
 
 function setup(change: Partial<RoomVoiceDeps> = {}) {
-	const calls: Calls = { sending: [], tracks: [], closed: 0, options: null };
+	const calls: Calls = { bitrates: [], sending: [], tracks: [], closed: 0, options: null };
 	const uses: AudioUse[] = [];
 	const logs: string[] = [];
 	const playback = fakePlayback();
@@ -413,6 +426,88 @@ describe('RoomVoice', () => {
 			'floor.claim',
 			'floor.release'
 		]);
+	});
+});
+
+describe('RoomVoice for the safety and settings sheets (P3.4)', () => {
+	it('shows who holds the keys, marks a stranger, and holds the microphone while one is there', async () => {
+		const { voice, calls } = await joined();
+		const roster = [
+			{ leaf: 0, identity: { publicRef: 'me', member: 1 } },
+			{ leaf: 1, identity: { publicRef: 'them', member: 2 } },
+			{ leaf: 3, identity: null }
+		];
+		calls.options!.onepoch!({
+			epoch: 7n,
+			leaf: 0,
+			code: ['able', 'baker', 'charlie', 'dog'],
+			members: { ok: false, strangers: [roster[2]] },
+			roster
+		});
+		expect(voice.group).toEqual({
+			epoch: '7',
+			leaf: 0,
+			leaves: [
+				{ leaf: 0, ref: 'me', member: 1, stranger: false },
+				{ leaf: 1, ref: 'them', member: 2, stranger: false },
+				{ leaf: 3, ref: null, member: null, stranger: true }
+			]
+		});
+		expect(voice.strangers).toBe(true);
+		voice.press();
+		voice.heard({ type: 'floor.granted', room: 'room-1', left_ms: 60_000 });
+		expect(voice.live).toBe(false);
+		// The stranger is gone in the next epoch: the sheet says so, and the key works.
+		calls.options!.onepoch!({
+			epoch: 8n,
+			leaf: 0,
+			code: ['echo', 'fox', 'golf', 'hotel'],
+			members: { ok: true, strangers: [] },
+			roster: roster.slice(0, 2)
+		});
+		expect(voice.group?.leaves.map((one) => one.stranger)).toEqual([false, false]);
+		expect(voice.strangers).toBe(false);
+		voice.leave();
+		expect(voice.group).toBeNull();
+		expect(voice.code).toBeNull();
+	});
+
+	it('names how the room is locked, never the secret', () => {
+		const { voice } = setup();
+		made.push(voice);
+		expect(voice.secretKind).toBe('none');
+		voice.setSecret({ kind: 'passphrase', phrase: 'a long enough passphrase' });
+		expect(voice.secretKind).toBe('passphrase');
+		voice.setSecret({ kind: 'link', secret: new Uint8Array(16) });
+		expect(voice.secretKind).toBe('link');
+	});
+
+	it('applies a changed setting at once to the voice it is in', async () => {
+		const { voice, calls, opened, playback } = await joined();
+		expect(opened).toHaveLength(1);
+		voice.set('input', 'mic-2');
+		await new Promise((done) => setTimeout(done, 0));
+		expect(opened).toHaveLength(2);
+		expect(opened[0].closed).toBe(true);
+		expect(calls.tracks.at(-1)).toBe(opened[1].track);
+		expect(voice.settings.input).toBe('mic-2');
+		voice.set('denoise', false);
+		await new Promise((done) => setTimeout(done, 0));
+		expect(opened).toHaveLength(3);
+		voice.set('sensitivity', 0.8);
+		expect(opened[2].sensitivity).toBe(0.8);
+		voice.set('preset', 'studio');
+		voice.set('preset', 'low');
+		expect(calls.bitrates).toEqual([96_000, 24_000]);
+		voice.set('spatial', false);
+		expect(playback.spatial).toBe(false);
+		voice.set('output', 'speakers-2');
+		expect(playback.output).toBe('speakers-2');
+		// Listening only, a microphone setting waits for the microphone.
+		voice.listenOnly();
+		voice.set('autoGainControl', false);
+		await new Promise((done) => setTimeout(done, 0));
+		expect(opened).toHaveLength(3);
 	});
 });
 

@@ -60,6 +60,9 @@ export type Epoch = {
 	// The room safety code, the same on every screen in this epoch.
 	code: string[];
 	members: Members;
+	// Every leaf of the group in this epoch, as the tree names them: who holds
+	// the keys, for the safety sheet (P3.4).
+	roster: Leaf[];
 };
 
 type Timers = {
@@ -137,7 +140,8 @@ export class EpochKeys {
 			epoch,
 			leaf: member.leaf,
 			code: await voiceCode(member.authenticator),
-			members
+			members,
+			roster: this.#roster
 		};
 		return this.#latest;
 	}

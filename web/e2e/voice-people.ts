@@ -87,7 +87,10 @@ export async function safetyCode(page: Page): Promise<string> {
 	}
 	const code = page.getByTestId('safety-code');
 	await expect(code).toHaveText(/^\S+ \S+ \S+ \S+$/, { timeout: 30_000 });
-	return (await code.textContent()) ?? '';
+	const words = (await code.textContent()) ?? '';
+	// Closed again, so the sheet (P3.4) leaves the key and the controls clear.
+	await page.getByTestId('safety-close').click();
+	return words;
 }
 
 // Both pages show the same code, once both are in the same epoch.

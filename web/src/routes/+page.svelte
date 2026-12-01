@@ -204,9 +204,14 @@
 		<h1 class="flex items-center gap-3 text-xl font-semibold">
 			<span class="sprite mark" aria-hidden="true"></span>HollerKey
 		</h1>
-		<p class="flex items-center gap-2 font-mono text-s tracking-[0.2em] text-amber uppercase">
-			<span class={guest ? 'ui-lamp rx' : 'ui-lamp standby'}></span>{status}
-		</p>
+		<div class="flex items-center gap-3">
+			<p class="flex items-center gap-2 font-mono text-s tracking-[0.2em] text-amber uppercase">
+				<span class={guest ? 'ui-lamp rx' : 'ui-lamp standby'}></span>{status}
+			</p>
+			<a class="ui-btn small" href={resolve('/settings')}>
+				<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Settings
+			</a>
+		</div>
 	</header>
 
 	<section class="ui-panel flex flex-col gap-3" aria-label="Your callsign">

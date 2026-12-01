@@ -167,3 +167,97 @@ test('saves a channel to the dial in this browser alone, tunes to it, and forget
 	// Neither the dial nor the secret ever left the browser.
 	expect(sent.filter((line) => line.includes(secret) || line.includes('presets'))).toEqual([]);
 });
+
+test('the Invite Sheet: with or without the Room Secret, a one-time link, Share, a new link, and the dial from a room', async ({
+	page,
+	browser,
+	baseURL,
+	cspViolations
+}) => {
+	// The system's share sheet, as a phone's browser has it: what it was given is kept.
+	await page.addInitScript(() => {
+		const shared: ShareData[] = [];
+		Object.assign(window, { shared });
+		Object.defineProperty(navigator, 'share', {
+			configurable: true,
+			value: async (data: ShareData) => void shared.push(data)
+		});
+	});
+	await ready(page);
+	await page.getByRole('button', { name: 'Room options' }).click();
+	await page.getByRole('button', { name: 'Lock with a secret' }).click();
+	await page.getByRole('button', { name: /New Walkie-Talkie/ }).click();
+	await expect(page).toHaveURL(/\/r\/[A-Za-z0-9_-]{16}#k=/);
+	const link = page.url();
+	const bare = link.split('#')[0];
+
+	await page.getByTestId('invite-toggle').click();
+	const sheet = page.getByRole('region', { name: 'Invite' });
+	await expect(page.getByTestId('invite-link')).toHaveText(link);
+	// Without the secret: the text and the QR code both leave the fragment out.
+	await page.getByTestId('invite-with-secret').uncheck();
+	await expect(page.getByTestId('invite-link')).toHaveText(bare);
+	expect(await scan(page)).toBe(bare);
+	await expect(sheet.getByText('leaves out the Room Secret')).toBeVisible();
+	await page.getByTestId('invite-with-secret').check();
+	expect(await scan(page)).toBe(link);
+
+	// Share hands the system the link as shown.
+	await page.getByTestId('invite-share').click();
+	expect(await page.evaluate(() => (window as unknown as { shared: ShareData[] }).shared)).toEqual([
+		{ title: 'HollerKey', url: link }
+	]);
+
+	// A one-time link: a new code, the secret kept, and its limit in words.
+	await page.getByTestId('invite-uses').selectOption('1');
+	await page.getByTestId('invite-lifetime').selectOption('900');
+	await page.getByTestId('invite-make').click();
+	await expect(page.getByTestId('invite-made')).toContainText(
+		'It lets one person in and stops working at'
+	);
+	const once = (await page.getByTestId('invite-link').textContent())?.trim() ?? '';
+	expect(once).toMatch(/\/r\/[A-Za-z0-9_-]{16}#k=/);
+	expect(once.split('#')[0]).not.toBe(bare);
+	expect(new URL(once).hash).toBe(new URL(link).hash);
+	expect(await scan(page)).toBe(once);
+	await noOverflow(page);
+	expect(await axe(page)).toEqual([]);
+
+	// It lets one person in, and nobody after.
+	const first = await browser.newContext({ baseURL });
+	const firstPage = await first.newPage();
+	await firstPage.goto(once);
+	await expect(firstPage.getByTestId('member')).toHaveCount(2);
+	const second = await browser.newContext({ baseURL });
+	const secondPage = await second.newPage();
+	await secondPage.goto(once);
+	await expect(secondPage.getByRole('alert')).toBeVisible();
+	await expect(secondPage.getByTestId('member')).toHaveCount(0);
+	await expect(page.getByTestId('member')).toHaveCount(2);
+
+	// The host's new link retires the room's own.
+	await page.getByTestId('save-preset').click();
+	await expect(page.getByTestId('preset-saved')).toHaveText('Saved as CH 1.');
+	await page.getByTestId('invite-rotate').click();
+	await expect(page.getByTestId('preset-saved')).toContainText('A new link is made');
+	const rotated = (await page.getByTestId('invite-link').textContent())?.trim() ?? '';
+	expect(rotated.split('#')[0]).not.toBe(bare);
+	expect(new URL(rotated).hash).toBe(new URL(link).hash);
+	await page.getByRole('button', { name: 'Close' }).click();
+
+	// From another room, the dial tunes back to the saved one, and leaves this one.
+	await page.getByRole('button', { name: 'Leave' }).click();
+	await page.getByRole('button', { name: /New Walkie-Talkie/ }).click();
+	await expect(page).toHaveURL(/\/r\/[A-Za-z0-9_-]{16}$/);
+	await page.getByTestId('dial-toggle').click();
+	await expect(page.getByRole('region', { name: 'Channel dial' })).toBeVisible();
+	expect(await axe(page)).toEqual([]);
+	// The dial followed the room to the host's new link.
+	await page.getByTestId('dial-preset').click();
+	await expect(page).toHaveURL(rotated);
+	await expect(page.getByText('Room Secret', { exact: true })).toBeVisible();
+	await expect(page.getByTestId('dial-toggle')).toBeHidden();
+	expect(cspViolations).toEqual([]);
+	await first.close();
+	await second.close();
+});

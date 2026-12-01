@@ -68,7 +68,57 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		const aliceName = await callsignOf(alice.page);
 		const bobName = await callsignOf(bob.page);
 
-		// The screen in voice passes axe (WCAG 2.2 AA), the safety code open.
+		// The safety sheet (P3.4): how the room is locked, and who holds the keys,
+		// above the controls and never over them.
+		await alice.page.getByTestId('safety-toggle').click();
+		await expect(alice.page.getByTestId('safety-code')).toHaveText(code);
+		const [sheetBox, controlsBox] = await Promise.all([
+			alice.page.getByTestId('safety-sheet').boundingBox(),
+			alice.page.getByRole('region', { name: 'Voice controls' }).boundingBox()
+		]);
+		expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(controlsBox!.y + 1);
+		await expect(alice.page.getByTestId('psk-status')).toContainText('No Room Secret');
+		const leaves = alice.page.getByTestId('leaves');
+		await expect(leaves).toContainText('2 people');
+		await leaves.locator('summary').click();
+		await expect(alice.page.getByTestId('leaf')).toHaveCount(2);
+		await expect(alice.page.getByTestId('leaf').filter({ hasText: aliceName })).toContainText(
+			'You'
+		);
+		await expect(alice.page.getByTestId('leaf').filter({ hasText: bobName })).toHaveCount(1);
+		await expect(alice.page.locator('[data-testid="leaf"][data-stranger="true"]')).toHaveCount(0);
+		await expect(alice.page.getByTestId('stranger-warning')).toHaveCount(0);
+		expect(
+			(
+				await new AxeBuilder({ page: alice.page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+					.analyze()
+			).violations
+		).toEqual([]);
+		// Closed, it leaves the key clear.
+		await alice.page.getByTestId('safety-close').click();
+		await expect(alice.page.getByTestId('safety-sheet')).toBeHidden();
+		await expect(alice.page.getByTestId('safety-toggle')).toHaveAttribute('aria-expanded', 'false');
+
+		// The settings drawer (P3.4): a change applies at once to the voice she is in, and is kept.
+		await alice.page.getByTestId('settings-toggle').click();
+		const drawer = alice.page.getByRole('region', { name: 'Settings' });
+		await expect(drawer.getByTestId('voice-settings')).toBeVisible();
+		await drawer.getByTestId('setting-preset').selectOption('studio');
+		await drawer.getByTestId('setting-spatial').uncheck();
+		await drawer.getByTestId('setting-beep').click();
+		const kept = await alice.page.evaluate(() =>
+			JSON.parse(localStorage.getItem('hollerkey.voice') ?? '{}')
+		);
+		expect(kept).toMatchObject({ preset: 'studio', spatial: false });
+		const drawerFound = await new AxeBuilder({ page: alice.page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+			.analyze();
+		expect(drawerFound.violations).toEqual([]);
+		await alice.page.keyboard.press('Escape');
+		await expect(drawer).toBeHidden();
+
+		// The screen in voice passes axe (WCAG 2.2 AA).
 		const found = await new AxeBuilder({ page: alice.page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 			.analyze();
@@ -260,6 +310,8 @@ test('a #k= Room Secret never leaves the room page, and locks its voice', async 
 		await joinVoice(bob.page);
 		await sameCode(alice.page, bob.page);
 		await expect(alice.page.getByTitle('Locked with a Room Secret')).toBeVisible();
+		await bob.page.getByTestId('safety-toggle').click();
+		await expect(bob.page.getByTestId('psk-status')).toContainText('Room Secret from the link');
 
 		const room = (await roomIdOf(alice.page))!;
 		const secret = fromBase64Url(fragment.slice(3))!;
@@ -294,6 +346,8 @@ test('a spoken passphrase never leaves the room page, and locks its voice', asyn
 		await joinVoice(bob.page, phrase);
 		await sameCode(alice.page, bob.page);
 		await expect(alice.page.getByTitle('Locked with a Room Secret')).toBeVisible();
+		await alice.page.getByTestId('safety-toggle').click();
+		await expect(alice.page.getByTestId('psk-status')).toContainText('Locked with a passphrase');
 
 		const room = (await roomIdOf(alice.page))!;
 		const psk = await pskFromPassphrase(room, phrase);
