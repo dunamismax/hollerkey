@@ -27,13 +27,29 @@
 	// for the host to let it in; a kick or a turned-down knock says so; the
 	// host's mute all mutes the microphone (or lets go of the key), and an
 	// unmute asked is only a notice: nothing unmutes without the person's own
-	// gesture. The host's controls are P3.3's.
+	// gesture.
+	//
+	// P3.3a: a member in the strip opens their sheet (volume, mute here, block,
+	// report; for the host, their hand, an ask to unmute, the host handed on,
+	// a kick), Hand raises and lowers the guest's own, and the host's Host
+	// button opens the room's controls (the lobby, hands, lock, mute everyone,
+	// the mode, a new link).
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
-	import { createInvite, session } from '#lib/room/client.ts';
+	import {
+		block,
+		createInvite,
+		relations,
+		report,
+		rotateInvites,
+		session,
+		unblock
+	} from '#lib/room/client.ts';
+	import HostSheet from '#lib/room/HostSheet.svelte';
+	import PersonSheet from '#lib/room/PersonSheet.svelte';
 	import { savePreset } from '#lib/room/presets.ts';
 	import { qrPicture } from '#lib/room/qr.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
@@ -67,6 +83,13 @@
 	/** What the host asked, for a few seconds. */
 	let hostNote = $state<string | null>(null);
 	let hostNoteTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The member whose sheet is open, by number. */
+	let personOpen = $state<number | null>(null);
+	let hostOpen = $state(false);
+	/** Whom this guest blocked, by reference. */
+	let blocked = $state<string[]>([]);
+	/** The room's link after the host made a new one, its fragment kept; null for this page's own. */
+	let currentLink = $state<string | null>(null);
 	let lost = $state(false);
 	let copied = $state(false);
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
@@ -105,6 +128,17 @@
 		})
 	);
 	const holder = $derived(members.find((member) => member.holder) ?? null);
+	const mine = $derived(members.find((member) => member.you) ?? null);
+	const amHost = $derived(mine?.host ?? false);
+	const handRaised = $derived(mine !== null && (room?.hands.includes(mine.member) ?? false));
+	const person = $derived(
+		personOpen === null ? null : (members.find((one) => one.member === personOpen) ?? null)
+	);
+	/** A member's place in the raised-hand queue, from 1, or null. */
+	const handOf = (number: number): number | null => {
+		const at = room?.hands.indexOf(number) ?? -1;
+		return at < 0 ? null : at + 1;
+	};
 	const speaker = $derived(
 		holder ?? members.find((member) => !member.you && member.voice?.speaking) ?? null
 	);
@@ -192,6 +226,12 @@
 		lost = false;
 		try {
 			me = await session();
+			// Whom this guest blocked, for the person sheet; the page works without it.
+			relations()
+				.then((kept) => {
+					blocked = kept.relations.filter((one) => one.kind === 'block').map((one) => one.ref);
+				})
+				.catch(() => {});
 			socket = await RoomSocket.open(socketUrl(location), { message: heard, closed });
 			voice.connect((message) => socket?.send(message));
 			join();
@@ -213,10 +253,16 @@
 	function heard(message: p.ServerMessage): void {
 		voice.heard(message);
 		switch (message.type) {
-			case 'room':
+			case 'room': {
+				const before = room?.waiting.length ?? 0;
 				room = message.room;
 				failure = null;
 				waiting = null;
+				// The host hears of each new knock.
+				const knocks = message.room.waiting;
+				if (knocks.length > before)
+					note(`${knocks[knocks.length - 1].callsign} is waiting to get in.`);
+				if (!amHost) hostOpen = false;
 				if (me) voice.setRoom(message.room, me.ref);
 				try {
 					sessionStorage.setItem(stored(), message.room.id);
@@ -224,6 +270,7 @@
 					// Kept for the page's life alone.
 				}
 				return;
+			}
 			case 'floor.state':
 				if (room && message.room === room.id) room = { ...room, floor: message.floor };
 				return;
@@ -295,7 +342,7 @@
 	function toggleInvite(): void {
 		inviteOpen = !inviteOpen;
 		// The link as this page holds it, its Room Secret's fragment included: drawn here, sent nowhere.
-		if (inviteOpen) shareLink = location.href;
+		if (inviteOpen) shareLink = currentLink ?? location.href;
 	}
 
 	/** Keep the room on this browser's channel dial: its link, the fragment too, never sent anywhere. */
@@ -328,6 +375,26 @@
 		} finally {
 			spokenBusy = false;
 		}
+	}
+
+	/** The host retires every link for a new one; the Invite panel shows it from now on. */
+	async function newLink(): Promise<string> {
+		if (!room) return 'You are not in a room.';
+		const made = await rotateInvites(room.id, false);
+		currentLink = `${location.origin}${made.path}${location.hash}`;
+		return 'A new link is made: the old ones no longer work. Invite shows the new one.';
+	}
+
+	function toggleHand(): void {
+		if (!room) return;
+		socket?.send({ type: handRaised ? 'hand.lower' : 'hand.raise', room: room.id });
+	}
+
+	function closeSheets(event: KeyboardEvent): void {
+		if (event.key !== 'Escape') return;
+		personOpen = null;
+		hostOpen = false;
+		inviteOpen = false;
 	}
 
 	async function leave(): Promise<void> {
@@ -395,7 +462,13 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<svelte:window onkeydown={voice.keydown} onkeyup={voice.keyup} />
+<svelte:window
+	onkeydown={(event) => {
+		closeSheets(event);
+		voice.keydown(event);
+	}}
+	onkeyup={voice.keyup}
+/>
 
 <main
 	class="mx-auto grid h-svh max-w-[720px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-3 overflow-hidden px-4 py-3 sm:px-6 sm:py-6"
@@ -423,6 +496,19 @@
 			</div>
 		{/if}
 		<div class="flex flex-none gap-2">
+			{#if room && amHost}
+				<button
+					class="ui-btn small"
+					type="button"
+					aria-expanded={hostOpen}
+					onclick={() => (hostOpen = !hostOpen)}
+					data-testid="host-toggle"
+				>
+					Host{#if room.waiting.length > 0}<span class="ui-tag amber" data-testid="host-waiting">
+							{room.waiting.length}
+						</span>{/if}
+				</button>
+			{/if}
 			{#if room}
 				<button
 					class="ui-btn small"
@@ -438,6 +524,40 @@
 			<button class="ui-btn small" type="button" onclick={leave}>Leave</button>
 		</div>
 	</header>
+	{#if hostOpen && room && amHost}
+		<HostSheet
+			{room}
+			send={(message) => socket?.send(message)}
+			onRotate={newLink}
+			onClose={() => (hostOpen = false)}
+		/>
+	{/if}
+	{#if person && room}
+		<PersonSheet
+			roomId={room.id}
+			member={person}
+			hand={handOf(person.member)}
+			host={amHost}
+			volume={voice.volumeOf(person.ref)}
+			muted={voice.isMuted(person.ref)}
+			blocked={blocked.includes(person.ref)}
+			direct={room.direct}
+			onVolume={(volume) => voice.setVolume(person.ref, volume)}
+			onMute={() => voice.toggleMute(person.ref)}
+			onBlock={async (on) => {
+				const ref = person.ref;
+				if (on) await block(ref);
+				else await unblock(ref);
+				blocked = on ? [...blocked, ref] : blocked.filter((one) => one !== ref);
+			}}
+			onReport={() => report(room?.id ?? '', person.ref)}
+			send={(message) => {
+				socket?.send(message);
+				if (message.type === 'member.kick' || message.type === 'host.transfer') personOpen = null;
+			}}
+			onClose={() => (personOpen = null)}
+		/>
+	{/if}
 	{#if inviteOpen && room}
 		<section
 			id="invite"
@@ -745,6 +865,17 @@
 						Hold <kbd class="ui-kbd">Space</kbd> or <kbd class="ui-kbd">V</kbd> to talk
 					</span>
 				{/if}
+				<button
+					class="ui-btn small"
+					type="button"
+					aria-pressed={handRaised}
+					onclick={toggleHand}
+					data-testid="hand-toggle"
+				>
+					<span class="sprite glyph small glyph-hand" aria-hidden="true"></span>{handRaised
+						? 'Lower'
+						: 'Hand'}
+				</button>
 				{#if voice.needsGesture}
 					<button class="ui-btn small amber" type="button" onclick={() => voice.resumeSound()}>
 						Turn on sound
@@ -807,8 +938,25 @@
 								: 'sprite glyph small glyph-mic'}
 							aria-hidden="true"
 						></span>
-						<span class="font-semibold">{member.callsign}</span>
-						{#if member.you}<span class="ui-tag">You</span>{/if}
+						{#if member.you}
+							<span class="font-semibold">{member.callsign}</span>
+							<span class="ui-tag">You</span>
+						{:else}
+							<button
+								class="font-semibold underline decoration-dotted underline-offset-4"
+								type="button"
+								aria-haspopup="dialog"
+								onclick={() => (personOpen = member.member)}
+								data-testid="member-open"
+							>
+								{member.callsign}
+							</button>
+						{/if}
+						{#if handOf(member.member) !== null}
+							<span class="ui-tag hand" data-testid="member-hand">
+								Hand {handOf(member.member)}
+							</span>
+						{/if}
 						{#if member.host}<span class="ui-tag amber">Host</span>{/if}
 						{#if member.holder}<span class="ui-tag tx">TX</span>{/if}
 						{#if badge(member)}<span class="ui-tag listen">{badge(member)}</span>{/if}

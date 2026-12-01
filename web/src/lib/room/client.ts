@@ -79,3 +79,20 @@ export const rotateInvites = (room: string, spoken: boolean) =>
 /** The host revokes one link of the room. */
 export const revokeInvite = (room: string, id: string) =>
 	call<void>('DELETE', `/api/rooms/${encodeURIComponent(room)}/invites/${encodeURIComponent(id)}`);
+
+/** Everyone this guest muted or blocked (P2.5a). */
+export const relations = () => call<p.RelationsResponse>('GET', '/api/relations');
+
+/** Block someone who shares a room with this guest: audio stops both ways at the voice service. */
+export const block = (ref: string) =>
+	call<void>('PUT', `/api/relations/${encodeURIComponent(ref)}`, {
+		kind: 'block'
+	} satisfies p.SetRelationRequest);
+
+/** Undo a block or a mute. */
+export const unblock = (ref: string) =>
+	call<void>('DELETE', `/api/relations/${encodeURIComponent(ref)}`);
+
+/** Report what someone said in a room's voice: it names the person and the room, nothing more. */
+export const report = (room: string, ref: string) =>
+	call<void>('POST', '/api/reports', { room, ref } satisfies p.CreateReportRequest);

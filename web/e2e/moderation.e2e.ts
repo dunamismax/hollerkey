@@ -11,8 +11,8 @@ import { expect, test } from './fixtures.ts';
 
 declare global {
 	interface Window {
-		__heard: ServerMessage[];
-		__socket: WebSocket;
+		__hostHeard: ServerMessage[];
+		__hostSocket: WebSocket;
 	}
 }
 
@@ -45,21 +45,21 @@ async function host(page: Page): Promise<CreateRoomResponse> {
 		});
 		socket.send(JSON.stringify({ type: 'hello', protocol: 1 }));
 		socket.send(JSON.stringify({ type: 'join', room: made.room.id, invite: null }));
-		window.__heard = heard;
-		window.__socket = socket;
+		window.__hostHeard = heard;
+		window.__hostSocket = socket;
 		return made;
 	});
 }
 
 const say = (page: Page, message: unknown) =>
-	page.evaluate((text) => window.__socket.send(text), JSON.stringify(message));
+	page.evaluate((text) => window.__hostSocket.send(text), JSON.stringify(message));
 
 /** The room as the host last heard it. */
 const seen = (page: Page) =>
 	page.evaluate(
 		() =>
 			(
-				window.__heard.filter((message) => message.type === 'room').at(-1) as
+				window.__hostHeard.filter((message) => message.type === 'room').at(-1) as
 					{ room: RoomState } | undefined
 			)?.room ?? null
 	);
@@ -110,6 +110,103 @@ test('a knock waits for the host, mute all and an unmute asked reach the page, a
 	await expect(other.getByRole('alert')).toHaveText('The host did not let you in.');
 	expect(await axe(other)).toEqual([]);
 	await other.context().close();
+	await context.close();
+	expect(cspViolations).toEqual([]);
+});
+
+/** A guest on a raw room socket in its own browser, who joins through `invite`. */
+async function rawGuest(page: Page, invite: string): Promise<string> {
+	await page.goto('/style');
+	return page.evaluate(async (invite) => {
+		const made = (await (await fetch('/api/session', { method: 'POST' })).json()) as {
+			ref: string;
+		};
+		const heard: ServerMessage[] = [];
+		const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws`);
+		socket.addEventListener('message', (event) =>
+			heard.push(JSON.parse(String(event.data)) as ServerMessage)
+		);
+		await new Promise((resolve, reject) => {
+			socket.addEventListener('open', resolve);
+			socket.addEventListener('error', reject);
+		});
+		socket.send(JSON.stringify({ type: 'hello', protocol: 1 }));
+		socket.send(JSON.stringify({ type: 'join', room: null, invite }));
+		window.__hostHeard = heard;
+		window.__hostSocket = socket;
+		return made.ref;
+	}, invite);
+}
+
+test('the host’s page admits a knock, sees hands, locks, switches mode, makes a new link, and removes someone', async ({
+	page,
+	browser,
+	baseURL,
+	cspViolations
+}) => {
+	// The host makes a meeting with its lobby on, and opens its link as the console would.
+	await page.goto('/style');
+	const made = await page.evaluate(async () => {
+		await fetch('/api/session', { method: 'POST' });
+		return (await (
+			await fetch('/api/rooms', {
+				method: 'POST',
+				body: JSON.stringify({ mode: 'meeting', persistent: false, lobby: true })
+			})
+		).json()) as CreateRoomResponse;
+	});
+	await page.goto(made.invite.path);
+	await expect(page.getByTestId('host-toggle')).toBeVisible();
+
+	const context = await browser.newContext({ baseURL });
+	const guest = await context.newPage();
+	await rawGuest(guest, made.invite.code);
+	await expect(page.getByTestId('host-waiting')).toHaveText('1');
+	await page.getByTestId('host-toggle').click();
+	const sheet = page.getByTestId('host-sheet');
+	await expect(sheet.getByTestId('waiting-guest')).toHaveCount(1);
+	expect(await axe(page)).toEqual([]);
+	await sheet.getByTestId('admit').click();
+	await expect(page.getByTestId('member')).toHaveCount(2);
+	await expect(sheet.getByTestId('waiting-guest')).toHaveCount(0);
+
+	// The guest raises a hand: the strip and the sheet show it, first in line.
+	await say(guest, { type: 'hand.raise', room: made.room.id });
+	await expect(page.getByTestId('member-hand')).toHaveText('Hand 1');
+	await expect(sheet.getByTestId('hand')).toHaveCount(1);
+
+	await sheet.getByTestId('lock').click();
+	await expect(sheet.getByTestId('lock')).toHaveAttribute('aria-pressed', 'true');
+	await sheet.getByTestId('mode-walkie_talkie').click();
+	await expect(sheet.getByTestId('mode-walkie_talkie')).toHaveAttribute('aria-pressed', 'true');
+	await sheet.getByTestId('rotate').click();
+	await expect(sheet.getByTestId('host-said')).toContainText('A new link is made');
+	await sheet.getByTestId('host-close').click();
+	await page.getByTestId('invite-toggle').click();
+	await expect(page.getByTestId('invite-link')).not.toContainText(made.invite.code);
+	await page.getByRole('button', { name: 'Close' }).click();
+
+	// The guest's sheet: their hand, a block and a report, then removing them.
+	await page.getByTestId('member-open').click();
+	const person = page.getByTestId('person-sheet');
+	await expect(person).toContainText('Hand raised, first in line.');
+	expect(await axe(page)).toEqual([]);
+	await person.getByTestId('person-block').click();
+	await expect(person.getByTestId('person-block')).toHaveText('Unblock');
+	await person.getByTestId('person-block').click();
+	await expect(person.getByTestId('person-block')).toHaveText('Block');
+	await person.getByTestId('person-report').click();
+	await person.getByTestId('person-report-confirm').click();
+	await expect(person.getByTestId('person-said')).toHaveText('Reported. Thank you.');
+	await person.getByTestId('person-lower-hand').click();
+	await expect(page.getByTestId('member-hand')).toHaveCount(0);
+	await person.getByTestId('person-kick').click();
+	await person.getByTestId('person-kick-confirm').click();
+	await expect(person).toBeHidden();
+	await expect(page.getByTestId('member')).toHaveCount(1);
+	await expect
+		.poll(() => guest.evaluate(() => window.__hostHeard.at(-1)))
+		.toEqual({ type: 'left', room: made.room.id, reason: 'kicked' });
 	await context.close();
 	expect(cspViolations).toEqual([]);
 });
