@@ -5,6 +5,7 @@ import { MIGRATIONS_FOLDER } from './migrate.ts';
 import {
 	checkTestDatabaseUrl,
 	databaseName,
+	retryRefused,
 	runDatabases,
 	runOfDatabase,
 	testDatabaseUrl,
@@ -86,5 +87,44 @@ describe('the migrations', () => {
 			const sql = readFileSync(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), 'utf8');
 			expect(sql, entry.tag).not.toMatch(/"public"\./);
 		}
+	});
+
+	it('tries a drop again while another role is briefly connected, then gives up', async () => {
+		const refused = Object.assign(new Error('permission denied to terminate process'), {
+			code: '42501'
+		});
+		let calls = 0;
+		const dropped = await retryRefused(
+			async () => {
+				calls += 1;
+				if (calls < 3) throw refused;
+				return 'dropped';
+			},
+			10,
+			1
+		);
+		expect([dropped, calls]).toEqual(['dropped', 3]);
+		calls = 0;
+		await expect(
+			retryRefused(
+				async () => {
+					calls += 1;
+					throw refused;
+				},
+				4,
+				1
+			)
+		).rejects.toBe(refused);
+		expect(calls).toBe(4);
+		// Any other failure is not waited out.
+		calls = 0;
+		const other = Object.assign(new Error('gone'), { code: '3D000' });
+		await expect(
+			retryRefused(async () => {
+				calls += 1;
+				throw other;
+			})
+		).rejects.toBe(other);
+		expect(calls).toBe(1);
 	});
 });

@@ -109,10 +109,32 @@ function quote(name: string): string {
 	return `"${name.replace(/"/g, '""')}"`;
 }
 
+/**
+ * Runs `work` again while PostgreSQL refuses it for privilege, `tries` times at most,
+ * `waitMs` apart. A forced drop is refused while someone under another role (on
+ * ubuntu-vm, a check of the host's own) is briefly connected to the database: the test
+ * role may end only its own connections (a deploy's Vitest stopped so, build run 23).
+ */
+export async function retryRefused<T>(
+	work: () => Promise<T>,
+	tries = 10,
+	waitMs = 500
+): Promise<T> {
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await work();
+		} catch (error) {
+			if ((error as { code?: string }).code !== INSUFFICIENT_PRIVILEGE || attempt >= tries)
+				throw error;
+			await new Promise((resolve) => setTimeout(resolve, waitMs));
+		}
+	}
+}
+
 /** Drop a database of a run, sending away anyone still connected. */
 export async function dropTestDatabase(base: string, name: string): Promise<void> {
 	checkTestDatabaseUrl(withDatabaseName(base, name));
-	await execute(base, `DROP DATABASE IF EXISTS ${quote(name)} WITH (FORCE)`);
+	await retryRefused(() => execute(base, `DROP DATABASE IF EXISTS ${quote(name)} WITH (FORCE)`));
 }
 
 /** Make the run's template database, empty, or explain the privilege it needs. */

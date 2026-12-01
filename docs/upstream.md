@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `162550f` (2026-12-01, "Publish six- and nine-seat LBR and record every champion's (P9.1)").
+**Last reviewed:** `4fda152` (2026-12-01, "Port the heads-up blueprint policy to Rust (P5.8)").
 
 ## How to check
 
@@ -23,6 +23,12 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-12-01 (run 23): `162550f`..`4fda152`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `878a4e9`, `4fda152` | Add the Rust core: engine and memory-mapped bundle reader (P9.3); port the heads-up blueprint policy to Rust (P5.8) | **skipped**: the poker engine's Rust core and its `rust` CI job; the CI, `AGENTS.md` and `CONTRIBUTING.md` lines name its crate and parity checks alone. |
 
 ### Reviewed 2026-12-01 (run 22): `8571c36`..`162550f`
 

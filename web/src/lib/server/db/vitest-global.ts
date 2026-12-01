@@ -23,6 +23,20 @@ function alive(pid: number): boolean {
 	}
 }
 
+/**
+ * Clears away runs' databases; one that cannot be dropped (another role still connected
+ * after `retryRefused`'s waits) is said and left for the next run, which drops a dead
+ * run's databases, rather than failing a run whose tests passed.
+ */
+async function tidy(work: () => Promise<unknown>): Promise<void> {
+	try {
+		await work();
+	} catch (error) {
+		const code = (error as { code?: string }).code ?? (error as Error).name;
+		console.warn(`a test database was left for the next run to drop (${code})`);
+	}
+}
+
 export default async function setup(project: TestProject): Promise<(() => Promise<void>) | void> {
 	const base = testDatabaseUrl();
 	if (!base) {
@@ -30,10 +44,10 @@ export default async function setup(project: TestProject): Promise<(() => Promis
 		return;
 	}
 	const run = runDatabases(base, process.pid);
-	await dropRunDatabases(base, null, alive);
+	await tidy(() => dropRunDatabases(base, null, alive));
 	await migrate(await createTemplate(run));
 	project.provide('hollerkeyRun', run);
 	return async () => {
-		await dropRunDatabases(base, run, alive);
+		await tidy(() => dropRunDatabases(base, run, alive));
 	};
 }
