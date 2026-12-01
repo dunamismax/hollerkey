@@ -13,7 +13,14 @@ enum UIWait {
 
 extension XCUIApplication {
     /// Launches the app and waits for the console: the first screen of every launch.
+    ///
+    /// The console makes a guest as it opens, so the app always talks to the local server
+    /// `ios/test.sh` started, never the live site.
     func launchToConsole(file: StaticString = #filePath, line: UInt = #line) {
+        if launchEnvironment["HOLLERKEY_SERVER"] == nil {
+            launchEnvironment["HOLLERKEY_SERVER"] =
+                ProcessInfo.processInfo.environment["HOLLERKEY_SERVER"] ?? "http://127.0.0.1:4386"
+        }
         launch()
         let console = descendants(matching: .any)["console.ready"].firstMatch
         XCTAssertTrue(

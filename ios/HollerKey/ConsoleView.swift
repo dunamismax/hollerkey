@@ -1,47 +1,255 @@
 import HollerKeyKit
 import SwiftUI
 
-/// The console (the site's `/`, P3.1) as the app will have it: the mark, the four keys
-/// that each make a room in one tap, and the server it talks to. Its words come from
-/// `RoomWords` and its glyphs from `ArtLibrary`, both held to the site's by HollerKeyKit's
-/// tests. Until the app talks to a server (P4.2) and makes rooms (P4.3a), the keys wait.
+/// The console (the site's `/`, P3.1) as the app has it (P4.3a): the mark and the server it
+/// talks to, the guest's callsign (edit, randomize, burn), the four keys that each make a
+/// room in one tap, and the next room's options. Its words come from `RoomWords` and the
+/// console's own lines, as the page says them; its glyphs from `ArtLibrary`.
 struct ConsoleView: View {
+    @Bindable var console: Console
+    /// The servers the person agreed to, the live site first.
+    let servers: [Server]
+    let open: (RoomLink) -> Void
+    let addServer: () -> Void
+
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var confirmBurn = false
+    @State private var showOptions = false
+    @FocusState private var fieldFocused: Bool
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.step * 4) {
+            VStack(alignment: .leading, spacing: Metrics.step * 5) {
                 header
-                ForEach(RoomWords.consoleActions) { action in
-                    ConsoleKey(action: action)
-                }
-                Text("Rooms open from the app in a coming build. Until then, open hollerkey.com.")
+                callsign
+                keys
+                options
+                Text(console.failure ?? " ")
                     .font(.system(size: Metrics.textS))
-                    .foregroundStyle(Palette.mist.text)
-                    .accessibilityIdentifier("console.note")
+                    .foregroundStyle(Palette.transmit.text)
+                    .accessibilityIdentifier("console.failure")
+                    .accessibilityHidden(console.failure == nil)
+                Text("No sign-up, no text chat, no tracking, and no server that can hear you.")
+                    .font(.system(size: Metrics.textS))
+                    .foregroundStyle(Palette.haze.text)
             }
             .padding(Metrics.step * 4)
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
         .background(Palette.chassis.color.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("console.ready")
+        .task(id: console.server) { if console.guest == nil { await console.start() } }
     }
+
+    // MARK: - The parts
 
     private var header: some View {
         HStack(spacing: Metrics.step * 3) {
             ArtView(named: "mark")
                 .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("HollerKey")
                     .font(.system(size: Metrics.textL, weight: .bold))
                     .foregroundStyle(Palette.paper.text)
                     .accessibilityAddTraits(.isHeader)
-                Text("hollerkey.com")
-                    .font(.system(size: Metrics.textS, design: .monospaced))
+                Menu {
+                    ForEach(servers, id: \.self) { server in
+                        Button(server.name) { Task { await console.use(server) } }
+                    }
+                    Divider()
+                    Button("Add a server…", action: addServer)
+                } label: {
+                    HStack(spacing: Metrics.step) {
+                        Text(console.server.name)
+                            .font(.system(size: Metrics.textS, design: .monospaced))
+                        Image(systemName: "chevron.down").font(.system(size: Metrics.textXS))
+                    }
                     .foregroundStyle(Palette.haze.text)
+                    .frame(minHeight: 44)
+                }
+                .accessibilityLabel("Server: \(console.server.name)")
+                .accessibilityIdentifier("console.server")
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: Metrics.step * 2) {
+                Lamp(lit: console.guest != nil, colour: Palette.signal)
+                Text(console.status.uppercased())
+                    .font(.system(size: Metrics.textS, design: .monospaced))
+                    .tracking(2)
+                    .foregroundStyle(Palette.amber.text)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(console.status)
+            .accessibilityIdentifier("console.status")
+        }
+    }
+
+    private var callsign: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 3) {
+            Text("YOUR CALLSIGN")
+                .font(.system(size: Metrics.textXS))
+                .tracking(1.5)
+                .foregroundStyle(Palette.mist.text)
+            Text(console.guest?.callsign ?? "· · ·")
+                .font(.system(size: Metrics.textL, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Palette.amber.text)
+                .padding(.horizontal, Metrics.step * 3)
+                .padding(.vertical, Metrics.step * 2)
+                .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                .accessibilityIdentifier("console.callsign")
+            HStack(spacing: Metrics.step * 2) {
+                Button("Edit") {
+                    draft = console.guest?.callsign ?? ""
+                    editing = true
+                    confirmBurn = false
+                    fieldFocused = true
+                }
+                .accessibilityIdentifier("console.edit")
+                Button("Randomize") { Task { await console.rename(nil) } }
+                    .accessibilityIdentifier("console.randomize")
+                Button {
+                    confirmBurn = true
+                    editing = false
+                } label: {
+                    Label { Text("Burn identity") } icon: { ArtView(named: "burn").frame(width: 16, height: 16) }
+                }
+                .accessibilityIdentifier("console.burn")
+            }
+            .buttonStyle(SmallKey())
+            .disabled(console.guest == nil)
+            if editing {
+                HStack(spacing: Metrics.step * 2) {
+                    TextField("New callsign", text: $draft)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .focused($fieldFocused)
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .padding(Metrics.step * 2)
+                        .frame(minHeight: 44)
+                        .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                        .foregroundStyle(Palette.paper.text)
+                        .accessibilityIdentifier("console.callsign.field")
+                    Button("Save", action: save)
+                        .buttonStyle(SmallKey(colours: ButtonPalette.amber))
+                        .accessibilityIdentifier("console.callsign.save")
+                    Button("Cancel") { editing = false }
+                        .buttonStyle(SmallKey())
+                }
+            }
+            if confirmBurn {
+                VStack(alignment: .leading, spacing: Metrics.step * 3) {
+                    Text(
+                        "Burning your identity takes you out of every room and erases everything this server keeps about you. You get a new callsign."
+                    )
+                    .font(.system(size: Metrics.textS))
+                    .foregroundStyle(Palette.paper.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Metrics.step * 2) {
+                        Button("Burn it") {
+                            confirmBurn = false
+                            Task { await console.burn() }
+                        }
+                        .buttonStyle(SmallKey(colours: ButtonPalette.transmit))
+                        .accessibilityIdentifier("console.burn.confirm")
+                        Button("Keep it") { confirmBurn = false }
+                            .buttonStyle(SmallKey())
+                            .accessibilityIdentifier("console.burn.keep")
+                    }
+                }
+                .padding(Metrics.step * 3)
+                .background(Palette.transmitDeep.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+                .overlay(RoundedRectangle(cornerRadius: Metrics.radiusM).stroke(Palette.transmit.color, lineWidth: 2))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Burn identity")
             }
         }
-        .padding(.bottom, Metrics.step * 2)
+        .padding(Metrics.step * 4)
+        .background(Palette.panel.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+    }
+
+    private var keys: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: Metrics.step * 3)], spacing: Metrics.step * 3) {
+            ForEach(RoomWords.consoleActions) { action in
+                Button {
+                    Task { if let link = await console.make(action.id) { open(link) } }
+                } label: {
+                    ConsoleKey(action: action, making: console.making == action.id)
+                }
+                .buttonStyle(.plain)
+                .disabled(console.guest == nil || console.making != nil)
+                .opacity(console.guest == nil ? 0.6 : 1)
+                .accessibilityIdentifier("console.\(action.id)")
+            }
+        }
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 3) {
+            Button {
+                showOptions.toggle()
+            } label: {
+                Label { Text("Room options") } icon: { ArtView(named: "settings").frame(width: 16, height: 16) }
+            }
+            .buttonStyle(SmallKey())
+            .accessibilityValue(showOptions ? "Shown" : "Hidden")
+            .accessibilityIdentifier("console.options")
+            if showOptions {
+                VStack(alignment: .leading, spacing: Metrics.step * 4) {
+                    choice(
+                        "How long the room lasts",
+                        [
+                            (RoomWords.keepName(persistent: false), !console.persistent, "option.ephemeral", { console.persistent = false }),
+                            (RoomWords.keepName(persistent: true), console.persistent, "option.persistent", { console.persistent = true }),
+                        ], hint: RoomWords.keepHint(persistent: console.persistent))
+                    choice(
+                        "Walkie-Talkie channels",
+                        [
+                            (RoomWords.controlName(.single), console.control == .single, "option.single", { console.control = .single }),
+                            (RoomWords.controlName(.open), console.control == .open, "option.open", { console.control = .open }),
+                        ], hint: RoomWords.controlHint(console.control))
+                    choice(
+                        "Room Secret",
+                        [("Lock with a secret", console.locked, "option.lock", { console.locked.toggle() })],
+                        hint:
+                            "The secret is made on this device and travels only in the link, after the #. The server never sees it, so only people with the full link can hear the room."
+                    )
+                }
+                .padding(Metrics.step * 4)
+                .background(Palette.raised.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+            }
+        }
+    }
+
+    private func choice(
+        _ title: String, _ options: [(String, Bool, String, () -> Void)], hint: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+            Text(title).font(.system(size: Metrics.textS)).foregroundStyle(Palette.mist.text)
+            HStack(spacing: Metrics.step * 2) {
+                ForEach(options, id: \.2) { option in
+                    Button(option.0, action: option.3)
+                        .buttonStyle(SmallKey(colours: option.1 ? ButtonPalette.chosen : ButtonPalette.slate, on: option.1))
+                        .accessibilityAddTraits(option.1 ? .isSelected : [])
+                        .accessibilityIdentifier(option.2)
+                }
+            }
+            Text(hint)
+                .font(.system(size: Metrics.textXS))
+                .foregroundStyle(Palette.mist.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func save() {
+        let callsign = draft.trimmingCharacters(in: .whitespaces)
+        guard callsign.count >= 2 else { return }
+        Task { if await console.rename(callsign) { editing = false } }
     }
 }
 
@@ -49,6 +257,7 @@ struct ConsoleView: View {
 /// the walkie-talkie and slate for the rest, as kit.css's `.console-key` draws them.
 struct ConsoleKey: View {
     let action: RoomWords.ConsoleAction
+    var making = false
 
     private var colours: ButtonColours {
         action.id == "walkie_talkie" ? ButtonPalette.amber : ButtonPalette.slate
@@ -59,8 +268,9 @@ struct ConsoleKey: View {
             ArtView(named: action.glyph)
                 .frame(width: 24, height: 24)
                 .colorMultiply(action.id == "walkie_talkie" ? Palette.well.color : .white)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(action.label)
+                Text(making ? "Tuning…" : action.label)
                     .font(.system(size: Metrics.textM, weight: .semibold))
                 Text(action.hint)
                     .font(.system(size: Metrics.textS))
@@ -72,9 +282,48 @@ struct ConsoleKey: View {
         .frame(maxWidth: .infinity, minHeight: ButtonPalette.consoleHeight, alignment: .leading)
         .background(colours.face.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
         .overlay(RoundedRectangle(cornerRadius: Metrics.radiusS).stroke(colours.edge.color, lineWidth: 1))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Coming in a later build")
-        .accessibilityIdentifier("console.\(action.id)")
+    }
+}
+
+/// A small key of the kit: 44 points tall at least, for a finger.
+///
+/// `on` is the kit's `aria-pressed`: a key held down by its state draws its `down` face, as
+/// a choice that is chosen draws amber (kit.css's `.ui-btn.choice[aria-pressed='true']`).
+struct SmallKey: ButtonStyle {
+    var colours = ButtonPalette.slate
+    var on = false
+    var wide = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let colours = enabled ? colours : ButtonPalette.disabled
+        configuration.label
+            .frame(maxWidth: wide ? .infinity : nil)
+            .font(.system(size: Metrics.textS, weight: .semibold))
+            .foregroundStyle(colours.label.color)
+            .padding(.horizontal, Metrics.step * 3)
+            .frame(minHeight: 44)
+            .background(
+                (configuration.isPressed || on ? colours.down : colours.face).color,
+                in: RoundedRectangle(cornerRadius: Metrics.radiusS)
+            )
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radiusS).stroke(colours.edge.color, lineWidth: 1))
+    }
+}
+
+/// A lamp of the kit: lit in its colour, or dark.
+struct Lamp: View {
+    let lit: Bool
+    let colour: RGB
+
+    var body: some View {
+        Circle()
+            .fill(lit ? colour.color : Palette.raised.color)
+            .frame(width: 10, height: 10)
+            .shadow(color: lit ? colour.color.opacity(0.8) : .clear, radius: 4)
+            .overlay(Circle().stroke(Palette.well.color, lineWidth: 1))
+            .accessibilityHidden(true)
     }
 }

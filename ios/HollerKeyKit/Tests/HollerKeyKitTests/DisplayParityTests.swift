@@ -31,6 +31,22 @@ struct DisplayParityTests {
         let roomKinds: [Kind]
         let keeps: [Keep]
         let controls: [Control]
+        struct Names: Decodable { let holder, speaker: String }
+        struct Badge: Decodable {
+            let state: String?
+            let badge: String?
+        }
+        struct Count: Decodable {
+            let count, capacity: Int
+            let text: String
+        }
+        let calloutFlags: [String]
+        let calloutNames: Names
+        let callouts: [String]
+        let keyFlags: [String]
+        let keyLabels: [String]
+        let badges: [Badge]
+        let hereCounts: [Count]
     }
 
     let display: Display
@@ -67,6 +83,70 @@ struct DisplayParityTests {
         for control in display.controls {
             #expect(RoomWords.controlName(control.control) == control.name)
             #expect(RoomWords.controlHint(control.control) == control.hint)
+        }
+    }
+
+    /// A case line's flags, by name, from its bits.
+    func flags(_ bits: Substring, _ names: [String]) -> Set<String> {
+        Set(zip(bits, names).compactMap { $0.0 == "1" ? $0.1 : nil })
+    }
+
+    @Test func everyCalloutMatches() throws {
+        #expect(display.callouts.count == 512)
+        for line in display.callouts {
+            let parts = line.split(separator: " ", maxSplits: 2)
+            let on = flags(parts[0], display.calloutFlags)
+            var input = RoomWords.CalloutInput()
+            input.transmitting = on.contains("transmitting")
+            input.busy = on.contains("busy")
+            input.joining = on.contains("joining")
+            input.walkie = on.contains("walkie")
+            input.open = on.contains("open")
+            input.inVoice = on.contains("inVoice")
+            input.listening = on.contains("listening")
+            #expect(on.isSubset(of: ["transmitting", "busy", "joining", "walkie", "open", "inVoice", "listening"]))
+            let named = Array(parts[1])
+            input.holder = named[0] == "1" ? display.calloutNames.holder : nil
+            input.speaker = named[1] == "1" ? display.calloutNames.speaker : nil
+            #expect(RoomWords.callout(input) == String(parts[2]), "\(line)")
+        }
+    }
+
+    @Test func everyKeyLabelMatches() throws {
+        #expect(display.keyLabels.count == 2048)
+        let known: Set = [
+            "inVoice", "joining", "walkie", "listening", "selfMuted", "deafened", "transmitting", "latched", "busy",
+            "waiting", "toggle",
+        ]
+        #expect(Set(display.keyFlags) == known)
+        for line in display.keyLabels {
+            let parts = line.split(separator: " ", maxSplits: 1)
+            let on = flags(parts[0], display.keyFlags)
+            var input = RoomWords.KeyInput()
+            input.inVoice = on.contains("inVoice")
+            input.joining = on.contains("joining")
+            input.walkie = on.contains("walkie")
+            input.listening = on.contains("listening")
+            input.selfMuted = on.contains("selfMuted")
+            input.deafened = on.contains("deafened")
+            input.transmitting = on.contains("transmitting")
+            input.latched = on.contains("latched")
+            input.busy = on.contains("busy")
+            input.waiting = on.contains("waiting")
+            input.toggle = on.contains("toggle")
+            let label = RoomWords.keyLabel(input)
+            #expect("\(label.top)|\(label.small)" == String(parts[1]), "\(line)")
+        }
+    }
+
+    @Test func badgesAndCountsMatch() {
+        for badge in display.badges {
+            let state = badge.state.map { RoomWords.MemberVoiceState(rawValue: $0) }
+            #expect(state != .some(nil), "unknown state \(badge.state ?? "")")
+            #expect(RoomWords.memberBadge(state ?? nil) == badge.badge)
+        }
+        for count in display.hereCounts {
+            #expect(RoomWords.hereCount(count.count, of: count.capacity) == count.text)
         }
     }
 }

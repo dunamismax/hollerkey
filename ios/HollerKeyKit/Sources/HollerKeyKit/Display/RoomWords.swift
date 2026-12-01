@@ -67,4 +67,95 @@ public enum RoomWords {
             ? "One speaker at a time, for up to 60 seconds; others hear a busy tone."
             : "Anyone keys up at any time."
     }
+
+    // MARK: - The Walkie-Talkie screen (P3.2, P4.3a)
+
+    /// What stands when the status line is written (words.ts's `CalloutInput`).
+    public struct CalloutInput: Sendable, Hashable {
+        public var transmitting = false
+        public var busy = false
+        /// The callsign of whoever holds the floor, or nil.
+        public var holder: String?
+        /// Whoever is heard: the floor's holder, or someone speaking in a call.
+        public var speaker: String?
+        public var joining = false
+        public var walkie = false
+        /// The channel is Open PTT.
+        public var open = false
+        public var inVoice = false
+        public var listening = false
+
+        public init() {}
+    }
+
+    /// The status line of the room screen.
+    public static func callout(_ s: CalloutInput) -> String {
+        if s.transmitting { return "You are on the air." }
+        if s.busy { return s.holder.map { "Busy: \($0) has the floor." } ?? "Busy." }
+        if let speaker = s.speaker { return "\(speaker) is on the air." }
+        if s.joining { return "Tuning in to voice…" }
+        if s.walkie && s.open { return "Open PTT: anyone keys up." }
+        if s.walkie { return "Channel clear." }
+        if !s.inVoice { return "Not in voice yet." }
+        return s.listening ? "Listening only." : "In the call."
+    }
+
+    /// What stands when the talk key is labelled (words.ts's `KeyInput`).
+    public struct KeyInput: Sendable, Hashable {
+        public var inVoice = false
+        public var joining = false
+        public var walkie = false
+        public var listening = false
+        public var selfMuted = false
+        public var deafened = false
+        public var transmitting = false
+        public var latched = false
+        public var busy = false
+        /// The key is down and the floor not answered yet.
+        public var waiting = false
+        /// The key is tapped on and off instead of held.
+        public var toggle = false
+
+        public init() {}
+    }
+
+    /// The talk key's word on top and smaller line under it.
+    public struct KeyLabel: Sendable, Hashable {
+        public let top: String
+        public let small: String
+    }
+
+    public static func keyLabel(_ s: KeyInput) -> KeyLabel {
+        if !s.inVoice { return KeyLabel(top: "Join", small: s.joining ? "Joining…" : "Voice") }
+        if !s.walkie {
+            if s.listening { return KeyLabel(top: "Listen", small: "Only") }
+            return s.selfMuted
+                ? KeyLabel(top: "Muted", small: "Tap to talk") : KeyLabel(top: "Live", small: "Tap to mute")
+        }
+        if s.listening { return KeyLabel(top: "Listen", small: "Only") }
+        if s.deafened { return KeyLabel(top: "Deaf", small: "Hear to talk") }
+        if s.transmitting { return KeyLabel(top: "TX", small: s.latched ? "Latched · tap" : "On the air") }
+        if s.busy { return KeyLabel(top: "Busy", small: "In use") }
+        if s.waiting { return KeyLabel(top: "Key", small: "Asking…") }
+        return KeyLabel(top: "Key", small: s.toggle ? "Tap to talk" : "Hold to talk")
+    }
+
+    /// How a member stands in voice (words.ts's `MemberVoiceState`).
+    public enum MemberVoiceState: String, Sendable, Hashable, CaseIterable {
+        case talking, muted, deafened, listening, out
+    }
+
+    /// The member strip's badge; none while talking or with no voice state.
+    public static func memberBadge(_ state: MemberVoiceState?) -> String? {
+        switch state {
+        case .deafened: "Deafened"
+        case .muted: "Muted"
+        case .listening: "Listen only"
+        case .out: "Not in voice"
+        case .talking, nil: nil
+        }
+    }
+
+    /// The member strip's heading.
+    public static func hereCount(_ count: Int, of capacity: Int) -> String { "\(count) of \(capacity) here" }
 }

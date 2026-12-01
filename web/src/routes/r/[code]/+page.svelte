@@ -25,7 +25,13 @@
 	import { session } from '#lib/room/client.ts';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
-	import { roomKind } from '#lib/room/words.ts';
+	import {
+		callout as calloutOf,
+		hereCount,
+		keyLabel as keyLabelOf,
+		memberBadge,
+		roomKind
+	} from '#lib/room/words.ts';
 	import { readFragment } from '#lib/voice/psk.ts';
 
 	// How far up the key a finger slides to latch it, in CSS pixels.
@@ -78,38 +84,39 @@
 	);
 	const busy = $derived(voice.talk === 'busy');
 	const standby = $derived(voice.inVoice && !transmitting && !receiving && !busy);
-	const callout = $derived.by(() => {
-		if (!room) return '';
-		if (transmitting) return 'You are on the air.';
-		if (busy) return holder ? `Busy: ${holder.callsign} has the floor.` : 'Busy.';
-		if (speaker) return `${speaker.callsign} is on the air.`;
-		if (voice.busy) return 'Tuning in to voice…';
-		if (walkie && floor?.control === 'open') return 'Open PTT: anyone keys up.';
-		if (walkie) return 'Channel clear.';
-		if (!voice.inVoice) return 'Not in voice yet.';
-		return voice.mode === 'listen' ? 'Listening only.' : 'In the call.';
-	});
+	const callout = $derived(
+		room
+			? calloutOf({
+					transmitting,
+					busy,
+					holder: holder?.callsign ?? null,
+					speaker: speaker?.callsign ?? null,
+					joining: voice.busy,
+					walkie,
+					open: floor?.control === 'open',
+					inVoice: voice.inVoice,
+					listening: voice.mode === 'listen'
+				})
+			: ''
+	);
 
 	// The key itself.
 	const keyState = $derived(transmitting ? 'tx' : busy ? 'busy' : receiving ? 'rx' : undefined);
-	const keyLabel = $derived.by(() => {
-		if (!voice.inVoice) return { top: 'Join', small: voice.busy ? 'Joining…' : 'Voice' };
-		if (!walkie) {
-			if (voice.mode === 'listen') return { top: 'Listen', small: 'Only' };
-			return voice.selfMuted
-				? { top: 'Muted', small: 'Tap to talk' }
-				: { top: 'Live', small: 'Tap to mute' };
-		}
-		if (voice.mode === 'listen') return { top: 'Listen', small: 'Only' };
-		if (voice.deafened) return { top: 'Deaf', small: 'Hear to talk' };
-		if (transmitting) return { top: 'TX', small: voice.latched ? 'Latched · tap' : 'On the air' };
-		if (busy) return { top: 'Busy', small: 'In use' };
-		if (voice.talk === 'waiting') return { top: 'Key', small: 'Asking…' };
-		return {
-			top: 'Key',
-			small: voice.settings.talkKey === 'toggle' ? 'Tap to talk' : 'Hold to talk'
-		};
-	});
+	const keyLabel = $derived(
+		keyLabelOf({
+			inVoice: voice.inVoice,
+			joining: voice.busy,
+			walkie,
+			listening: voice.mode === 'listen',
+			selfMuted: voice.selfMuted,
+			deafened: voice.deafened,
+			transmitting,
+			latched: voice.latched,
+			busy,
+			waiting: voice.talk === 'waiting',
+			toggle: voice.settings.talkKey === 'toggle'
+		})
+	);
 
 	// The floor timer's ring: what is left of the holder's turn.
 	const left = $derived(
@@ -283,18 +290,7 @@
 	}
 
 	function badge(member: (typeof members)[number]): string | null {
-		switch (member.voice?.state) {
-			case 'deafened':
-				return 'Deafened';
-			case 'muted':
-				return 'Muted';
-			case 'listening':
-				return 'Listen only';
-			case 'out':
-				return 'Not in voice';
-			default:
-				return null;
-		}
+		return memberBadge(member.voice?.state ?? null);
 	}
 </script>
 
@@ -602,7 +598,7 @@
 	<section class="flex h-[76px] flex-col gap-1" aria-label="Members">
 		{#if room}
 			<h2 class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase">
-				<span>{members.length} of {room.capacity} here</span>
+				<span>{hereCount(members.length, room.capacity)}</span>
 				<span class="ui-tag">{roomKind(room)}</span>
 				<span class="ui-tag">{room.persistent ? 'Persistent' : 'Ephemeral'}</span>
 				{#if room.status === 'ringing'}<span class="ui-tag rx">Ringing</span>{/if}

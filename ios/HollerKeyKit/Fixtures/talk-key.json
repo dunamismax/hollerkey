@@ -1,0 +1,1697 @@
+{
+	"note": "Written by pnpm ios:fixtures (web/src/lib/room/ios-talk-key.spec.ts). Never edit by hand.",
+	"room": "r_AAAAAAAAAAAAAAAA",
+	"ref": "me",
+	"scripts": [
+		{
+			"name": "a grant keys up, letting go releases and sounds the Roger Beep",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 1,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "busy: the key is dead until let go, and nothing is released",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": 0,
+								"left_ms": 60000
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.busy",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"holder": 0
+					},
+					"did": [
+						"state busy",
+						"cue busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 0,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.busy",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"holder": 0
+					},
+					"did": [
+						"state busy",
+						"cue busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				}
+			]
+		},
+		{
+			"name": "the timer runs out: sending stops at once, the busy tone sounds",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 1,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.revoked",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"reason": "timeout"
+					},
+					"did": [
+						"sending false",
+						"state busy",
+						"cue busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [],
+					"state": "busy",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "the host breaks in",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.revoked",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"reason": "break_in"
+					},
+					"did": [
+						"sending false",
+						"state busy",
+						"cue busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 0,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "let go before the answer: the claim is released, a late grant keys nothing",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 1,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "the floor goes to someone else under a grant",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 2,
+							"left_ms": 60000
+						}
+					},
+					"did": [
+						"sending false",
+						"state busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": 2
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 2
+				}
+			]
+		},
+		{
+			"name": "Open PTT keys up at once",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "open",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "open",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "the policy changes under a held key",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "open",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 0,
+							"left_ms": 60000
+						}
+					},
+					"did": [
+						"sending false",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "open",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "someone else on the air, then gone",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 0,
+							"left_ms": 60000
+						}
+					},
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 0
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						}
+					},
+					"did": [
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"floor": {
+							"control": "single",
+							"seconds": 30,
+							"holder": 2,
+							"left_ms": 30000
+						}
+					},
+					"did": [
+						"state receiving"
+					],
+					"state": "receiving",
+					"transmitting": false,
+					"holder": 2
+				}
+			]
+		},
+		{
+			"name": "another room is not this one",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_BBBBBBBBBBBBBBBB",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": 0,
+								"left_ms": 60000
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_BBBBBBBBBBBBBBBB",
+						"left_ms": 60000
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.busy",
+						"room": "r_BBBBBBBBBBBBBBBB",
+						"holder": 0
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.revoked",
+						"room": "r_BBBBBBBBBBBBBBBB",
+						"reason": "timeout"
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.state",
+						"room": "r_BBBBBBBBBBBBBBBB",
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": 0,
+							"left_ms": 60000
+						}
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": 1
+				}
+			]
+		},
+		{
+			"name": "leaving resets the key",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"hear": {
+						"type": "left",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"reason": "left"
+					},
+					"did": [
+						"sending false",
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "a key pressed twice claims once",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"do": "lift",
+					"did": [
+						"send floor.release",
+						"sending false",
+						"state standby",
+						"cue roger"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": 1
+				},
+				{
+					"do": "lift",
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": 1
+				}
+			]
+		},
+		{
+			"name": "not yet a member: a press waits, a grant keys nothing",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 2,
+									"ref": "them2",
+									"callsign": "Relay Fox 3"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								},
+								{
+									"member": 2,
+									"ref": "them2",
+									"callsign": "Relay Fox 3"
+								}
+							]
+						}
+					},
+					"did": [
+						"state busy"
+					],
+					"state": "busy",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "the room is lost with the key down",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [
+						"sending true",
+						"cue key",
+						"state transmitting"
+					],
+					"state": "transmitting",
+					"transmitting": true,
+					"holder": 1
+				},
+				{
+					"do": "reset",
+					"did": [
+						"sending false",
+						"state standby"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "lift",
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"do": "press",
+					"did": [
+						"send floor.claim",
+						"state waiting"
+					],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.granted",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"left_ms": 60000
+					},
+					"did": [],
+					"state": "waiting",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		},
+		{
+			"name": "a revoke with the key up sounds the busy tone and changes nothing else",
+			"steps": [
+				{
+					"hear": {
+						"type": "room",
+						"room": {
+							"id": "r_AAAAAAAAAAAAAAAA",
+							"name": "Channel Kilo 27",
+							"mode": "walkie_talkie",
+							"persistent": false,
+							"direct": false,
+							"status": "open",
+							"capacity": 50,
+							"expires_at": null,
+							"host": 0,
+							"floor": {
+								"control": "single",
+								"seconds": 60,
+								"holder": null,
+								"left_ms": null
+							},
+							"members": [
+								{
+									"member": 0,
+									"ref": "them0",
+									"callsign": "Echo Heron 42"
+								},
+								{
+									"member": 1,
+									"ref": "me",
+									"callsign": "Night Owl 7"
+								}
+							]
+						}
+					},
+					"did": [],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				},
+				{
+					"hear": {
+						"type": "floor.revoked",
+						"room": "r_AAAAAAAAAAAAAAAA",
+						"reason": "timeout"
+					},
+					"did": [
+						"cue busy"
+					],
+					"state": "standby",
+					"transmitting": false,
+					"holder": null
+				}
+			]
+		}
+	]
+}

@@ -6,7 +6,7 @@ import SwiftUI
 /// to a server: an invite link (a universal link to `/r/<code>`, or in a debug build
 /// `hollerkey-test://open?invite=…`) opens its room, after asking about a server the person
 /// has not used (`Q-7`), and over a room it is already in, as the Invite Card. P4.3a makes
-/// the console's keys and the room screen.
+/// the console's keys work (a room made there opens as its link would) and the room screen.
 @main
 struct HollerKeyApp: App {
     @State private var opener = RoomOpener(servers: DefaultsServerList()) { server in
@@ -16,6 +16,11 @@ struct HollerKeyApp: App {
         connection.watchNetwork()
         return connection
     }
+    @State private var console = Console(client: { server in
+        .app(server: server, timeout: HollerKeyApp.requestTimeout(for: server))
+    })
+    @State private var addingServer = false
+    @State private var serverList = DefaultsServerList()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -24,7 +29,14 @@ struct HollerKeyApp: App {
             // server `HOLLERKEY_SERVER` names counts as agreed to, as the live site does.
             let servers = DefaultsServerList()
             if ProcessInfo.processInfo.arguments.contains("-resetServers") { servers.save([]) }
-            if let local = Server.from(environment: ProcessInfo.processInfo.environment) { servers.trust(local) }
+            if let local = Server.from(environment: ProcessInfo.processInfo.environment) {
+                servers.trust(local)
+                // The console starts on the local server, as the UI tests make rooms there.
+                _console = State(
+                    initialValue: Console(
+                        server: local,
+                        client: { server in .app(server: server, timeout: HollerKeyApp.requestTimeout(for: server)) }))
+            }
         #endif
     }
 
@@ -62,15 +74,42 @@ struct HollerKeyApp: App {
 
     @ViewBuilder private var root: some View {
         if let link = opener.link, let connection = opener.connection {
-            RoomView(link: link, connection: connection, leave: opener.leave, done: opener.forget)
-                .overlay(alignment: .bottom) {
+            RoomView(
+                link: link, connection: connection, voice: HollerKeyApp.voice(), leave: opener.leave,
+                done: opener.forget
+            )
+            .id(ObjectIdentifier(connection))
+            .overlay(alignment: .bottom) {
                     if case let .switchRoom(next) = opener.prompt {
                         InviteCard(link: next, join: opener.switchRoom, stay: opener.dismiss)
                     }
                 }
         } else {
-            ConsoleView()
+            ConsoleView(
+                console: console, servers: [.live] + serverList.load().filter { $0 != .live },
+                open: { opener.open($0) }, addServer: { addingServer = true }
+            )
+            .sheet(isPresented: $addingServer) {
+                AddServerSheet { server in
+                    serverList.trust(server)
+                    addingServer = false
+                    Task { await console.use(server) }
+                } cancel: {
+                    addingServer = false
+                }
+                .presentationDetents([.medium])
+            }
         }
+    }
+
+    /// The room's voice: the native engine with `P5.3`. Until then `NoVoice`, which says so;
+    /// a debug build given `HOLLERKEY_VOICE=silent` joins a voice that sends nothing, for
+    /// the UI tests and checks by hand of the floor and the screen.
+    @MainActor static func voice() -> any VoiceEngine {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["HOLLERKEY_VOICE"] == "silent" { return SilentVoice() }
+        #endif
+        return NoVoice()
     }
 
     /// The server prompt as a sheet's item.
