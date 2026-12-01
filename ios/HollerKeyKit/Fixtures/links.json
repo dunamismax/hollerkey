@@ -1,5 +1,171 @@
 {
 	"note": "Written by pnpm ios:fixtures (web/src/lib/room/ios-links.spec.ts). Never edit by hand.",
+	"entered": [
+		{
+			"typed": "K7QM-4TZX",
+			"read": {
+				"code": "K7QM-4TZX",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "k7qm-4tzx",
+			"read": {
+				"code": "K7QM-4TZX",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "K7QM 4TZX",
+			"read": {
+				"code": "K7QM-4TZX",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": " k7qm4tzx ",
+			"read": {
+				"code": "K7QM-4TZX",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "\tZZ22-9999\n",
+			"read": {
+				"code": "ZZ22-9999",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "K7QM--4TZX",
+			"read": null
+		},
+		{
+			"typed": "K7QM  4TZX",
+			"read": null
+		},
+		{
+			"typed": "K7QM-4TZ",
+			"read": null
+		},
+		{
+			"typed": "K7QM-4TZXA",
+			"read": null
+		},
+		{
+			"typed": "K0QM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "KOQM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "K1QM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "KIQM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "KLQM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "KUQM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "K7QM_4TZX",
+			"read": null
+		},
+		{
+			"typed": "pQ7xT2mN9aBcDeF0",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "pQ7xT2mN9aBcDeF",
+			"read": null
+		},
+		{
+			"typed": "pQ7xT2mN9aBcDeF0A",
+			"read": null
+		},
+		{
+			"typed": "pQ7xT2mN9aBc+eF0",
+			"read": null
+		},
+		{
+			"typed": "https://hollerkey.com/r/pQ7xT2mN9aBcDeF0",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "https://hollerkey.com/r/pQ7xT2mN9aBcDeF0/",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "https://hollerkey.com/r/pQ7xT2mN9aBcDeF0#k=ACVKb5S53gMoTXKXvOEGKw",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": "#k=ACVKb5S53gMoTXKXvOEGKw"
+			}
+		},
+		{
+			"typed": "  https://radio.example.org:8443/r/pQ7xT2mN9aBcDeF0/#k=BSpPdJm-4wgtUnecweYLMFV6n8TpDjNYfaLH7BE2W4A  ",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": "#k=BSpPdJm-4wgtUnecweYLMFV6n8TpDjNYfaLH7BE2W4A"
+			}
+		},
+		{
+			"typed": "hollerkey.com/r/pQ7xT2mN9aBcDeF0#x=1",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": "#x=1"
+			}
+		},
+		{
+			"typed": "/r/pQ7xT2mN9aBcDeF0",
+			"read": {
+				"code": "pQ7xT2mN9aBcDeF0",
+				"fragment": ""
+			}
+		},
+		{
+			"typed": "https://hollerkey.com/r/pQ7xT2mN9aBcDeF0?x=1",
+			"read": null
+		},
+		{
+			"typed": "https://hollerkey.com/r/short",
+			"read": null
+		},
+		{
+			"typed": "https://hollerkey.com/r/K7QM-4TZX",
+			"read": null
+		},
+		{
+			"typed": "https://example.com/",
+			"read": null
+		},
+		{
+			"typed": "hello there",
+			"read": null
+		},
+		{
+			"typed": "",
+			"read": null
+		}
+	],
 	"fragments": [
 		{
 			"hash": "",

@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
 	<!-- As Config/Info.plist, which release builds use: the launch screen is the chassis. -->
+	<!-- What the system shows when the console's scanner first asks for the camera (P4.2b).
+	     The site never asks: its Permissions-Policy keeps camera=() (D-18). -->
+	<key>NSCameraUsageDescription</key>
+	<string>HollerKey reads the QR code on an Invite Sheet to join its room. Nothing the camera sees is kept or sent.</string>
 	<!-- What the system shows when the app first asks for the microphone (P5.3). -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>HollerKey sends your voice to the people in your room, encrypted end to end, only while you talk.</string>

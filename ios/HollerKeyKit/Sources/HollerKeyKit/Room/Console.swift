@@ -114,6 +114,29 @@ public final class Console {
         }
     }
 
+    /// The invite in a channel code or link typed or pasted on the console (P4.2b), to open
+    /// as its link would: a whole link on its own server, a code on this one. Nil, with
+    /// `failure` saying so in the page's words, when it is neither.
+    public func join(_ typed: String) -> RoomLink? {
+        guard let link = RoomLink.entered(typed, on: server) else {
+            failure = EnteredCode.notACode
+            return nil
+        }
+        failure = nil
+        return link
+    }
+
+    /// The invite in a QR code the console's scanner read (P4.2b), or nil with `failure`
+    /// saying it is not one.
+    public func scanned(_ payload: String) -> RoomLink? {
+        guard let link = RoomLink.scanned(payload) else {
+            failure = RoomLink.notAnInvite
+            return nil
+        }
+        failure = nil
+        return link
+    }
+
     /// A new callsign, or with nil a new random one; false with `failure` saying why.
     @discardableResult
     public func rename(_ callsign: String?) async -> Bool {

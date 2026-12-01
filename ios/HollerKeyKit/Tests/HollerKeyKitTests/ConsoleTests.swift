@@ -132,6 +132,24 @@ import Testing
         #expect(server.sent.map { $0.url!.path } == ["/api/config"])
     }
 
+    @Test func aCodeOrALinkJoinsAndAnythingElseIsSaidInWords() throws {
+        let (console, server) = console([])
+        let own = Server(origin: "https://example.org")!
+        #expect(console.join("k7qm 4tzx") == RoomLink(server: own, code: "K7QM-4TZX"))
+        #expect(console.failure == nil)
+        #expect(console.join("K0QM-4TZX") == nil)
+        #expect(console.failure == EnteredCode.notACode)
+        let pasted = try #require(console.join("https://hollerkey.com/r/pQ7xT2mN9aBcDeF0"))
+        #expect(pasted.server == .live)
+        #expect(console.failure == nil)
+        #expect(console.scanned("K7QM-4TZX") == nil)
+        #expect(console.failure == RoomLink.notAnInvite)
+        #expect(console.scanned("https://example.org/r/pQ7xT2mN9aBcDeF0")?.server == own)
+        #expect(console.failure == nil)
+        // Reading a code asks the server nothing: the room's own join does.
+        #expect(server.sent.isEmpty)
+    }
+
     @Test func newLinkSecretsAreSixteenFreshBytes() {
         let one = Console.newLinkSecret()
         #expect(one.count == 16)

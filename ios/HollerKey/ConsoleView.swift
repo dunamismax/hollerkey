@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The console (the site's `/`, P3.1) as the app has it (P4.3a): the mark and the server it
 /// talks to, the guest's callsign (edit, randomize, burn), the four keys that each make a
-/// room in one tap, and the next room's options. Its words come from `RoomWords` and the
+/// room in one tap, the next room's options, and (P4.2b) a channel code or link typed,
+/// pasted or scanned from a QR code to join. Its words come from `RoomWords` and the
 /// console's own lines, as the page says them; its glyphs from `ArtLibrary`.
 struct ConsoleView: View {
     @Bindable var console: Console
@@ -17,7 +18,16 @@ struct ConsoleView: View {
     @State private var draft = ""
     @State private var confirmBurn = false
     @State private var showOptions = false
+    @State private var typedCode = ""
+    @State private var scanning = false
+    /// The invite the scanner read, opened once its sheet has gone.
+    @State private var scanned: RoomLink?
     @FocusState private var fieldFocused: Bool
+    @FocusState private var codeFocused: Bool
+    #if DEBUG
+        /// `HOLLERKEY_JOIN` acts once a launch, not each time the console comes back.
+        private static var joinedAtLaunch = false
+    #endif
 
     var body: some View {
         ScrollView {
@@ -25,12 +35,13 @@ struct ConsoleView: View {
                 header
                 callsign
                 keys
+                join
                 options
-                Text(console.failure ?? " ")
+                Text(codeRefused ? " " : console.failure ?? " ")
                     .font(.system(size: Metrics.textS))
                     .foregroundStyle(Palette.transmit.text)
                     .accessibilityIdentifier("console.failure")
-                    .accessibilityHidden(console.failure == nil)
+                    .accessibilityHidden(console.failure == nil || codeRefused)
                 Text("No sign-up, no text chat, no tracking, and no server that can hear you.")
                     .font(.system(size: Metrics.textS))
                     .foregroundStyle(Palette.haze.text)
@@ -43,6 +54,45 @@ struct ConsoleView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("console.ready")
         .task(id: console.server) { if console.guest == nil { await console.start() } }
+        #if DEBUG
+            // `HOLLERKEY_JOIN=<text>` types the text in the code field and presses Join at
+            // launch, and `HOLLERKEY_JOIN=scan` opens the scanner (which reads `HOLLERKEY_SCAN`),
+            // for a check by hand in the Simulator, which only an attended session can tap.
+            .task {
+                guard !Self.joinedAtLaunch, let text = ProcessInfo.processInfo.environment["HOLLERKEY_JOIN"] else {
+                    return
+                }
+                Self.joinedAtLaunch = true
+                // As a person would: once the console has made its guest (or said it cannot).
+                for _ in 0..<100 where console.guest == nil && console.failure == nil {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                if text == "scan" {
+                    scanning = true
+                } else {
+                    typedCode = text
+                    joinByCode()
+                }
+            }
+        #endif
+        .sheet(isPresented: $scanning, onDismiss: openScanned) {
+            QRScannerSheet { text in
+                guard let link = console.scanned(text) else { return false }
+                scanned = link
+                scanning = false
+                return true
+            } close: {
+                scanning = false
+            }
+        }
+    }
+
+    /// Opens what the scanner read once its sheet is gone, so a prompt about its server
+    /// (`Q-7`) is not asked over a sheet still leaving.
+    private func openScanned() {
+        guard let link = scanned else { return }
+        scanned = nil
+        open(link)
     }
 
     // MARK: - The parts
@@ -195,6 +245,66 @@ struct ConsoleView: View {
                 .accessibilityIdentifier("console.\(action.id)")
             }
         }
+    }
+
+    /// Join with a channel code (`K7QM-4TZX`), a link's code or a pasted link, as the page's
+    /// form does, or with the camera on an Invite Sheet's QR code.
+    private var join: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+            Text("Channel code or link")
+                .font(.system(size: Metrics.textS))
+                .foregroundStyle(Palette.mist.text)
+                .accessibilityHidden(true)
+            HStack(spacing: Metrics.step * 2) {
+                TextField("K7QM-4TZX", text: $typedCode)
+                    .font(.system(size: Metrics.textM, design: .monospaced))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .focused($codeFocused)
+                    .submitLabel(.join)
+                    .onSubmit(joinByCode)
+                    .padding(Metrics.step * 2)
+                    .frame(minHeight: 44)
+                    .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                    .foregroundStyle(Palette.paper.text)
+                    .accessibilityLabel("Channel code or link")
+                    .accessibilityIdentifier("console.code")
+                Button("Join", action: joinByCode)
+                    .buttonStyle(SmallKey())
+                    .disabled(typedCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("console.join")
+                Button {
+                    codeFocused = false
+                    scanning = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder").font(.system(size: Metrics.textL))
+                }
+                .buttonStyle(SmallKey())
+                .accessibilityLabel("Scan a QR code")
+                .accessibilityIdentifier("console.scan")
+            }
+            if codeRefused {
+                // Said beside the field, where the eyes are, not at the console's foot.
+                Text(EnteredCode.notACode)
+                    .font(.system(size: Metrics.textS))
+                    .foregroundStyle(Palette.transmit.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("console.code.failure")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Join with a code")
+    }
+
+    /// The last code typed was none: the page's words go under the field.
+    private var codeRefused: Bool { console.failure == EnteredCode.notACode }
+
+    private func joinByCode() {
+        guard let link = console.join(typedCode) else { return }
+        codeFocused = false
+        typedCode = ""
+        open(link)
     }
 
     private var options: some View {
