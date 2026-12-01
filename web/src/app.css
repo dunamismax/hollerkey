@@ -21,6 +21,7 @@
  */
 @source './routes';
 @source './lib/**/*.svelte';
+@source './lib/site/text.ts';
 @source not inline('{container,contents,filter,inline,outline,ring,static,table,transform,transition,visible}');
 
 /* Hover on every device, as the kit's own keys do; Tailwind's default skips touch screens. */

@@ -72,6 +72,10 @@ test('the privacy page and terms say what the code does', async ({ page }) => {
 	await expect(privacy).toContainText('180 days after your last visit');
 	await expect(privacy).toContainText('until nobody has joined it for 30 days');
 	await expect(privacy).toContainText('keeps no access log');
+	// The pages' shared classes are generated (text.ts is in app.css's @source).
+	const bullets = privacy.locator('ul').first();
+	expect(await bullets.evaluate((ul) => getComputedStyle(ul).listStyleType)).toBe('disc');
+	expect(await bullets.evaluate((ul) => getComputedStyle(ul).paddingLeft)).toBe('24px');
 	await page.goto('/terms');
 	await expect(page.getByRole('main')).toContainText(
 		'If 3 people report the same person from 3 different rooms and 3 different networks within 24 hours'
