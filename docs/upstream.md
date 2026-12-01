@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `e118bd5` (2026-11-30, "Verify backups with a restore drill and a live mid-hand restart (P7.2)").
+**Last reviewed:** `6042193` (2026-11-30, "Fit the hand replay's board at every pixel density").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-11-30 (run 12): `e118bd5`..`6042193`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `34cf246` | Fix the first ios-ui run's UI test failures and add P7.7's fold-ins | **deferred** in part to `P4.3a`'s `LayoutUITests`: the `reveal` helper (scroll until a row stands whole between the bar and the home-indicator strip, since XCUITest taps a visible sliver) for the first HollerKey UI test that taps a row near the bottom; HollerKey's waits are already 30 to 60 s. **skipped**: the moderation counts (HollerKey keeps no such counts) and the web manifest (`P3.5`'s PWA has its own). |
+| `e2f02f6` | Rewrite the README with screenshots | **skipped**: HollerKey's README was rewritten the same way in `b9d4e7c`. |
 
 ### Reviewed 2026-11-30 (run 11): `31a1977`..`e118bd5`
 
