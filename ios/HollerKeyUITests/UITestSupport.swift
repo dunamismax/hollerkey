@@ -42,6 +42,18 @@ extension XCUIApplication {
         return false
     }
 
+    /// Hands the running app a link, as the system does when one is tapped in another app,
+    /// and accepts the system's “Open in HollerKey?” if it asks. `open(_:)` is not that: it
+    /// ends the app and launches it again with the link (CI run 46539935217's log: the
+    /// simulator host terminated the app), so whatever the app was doing is gone.
+    func hand(_ url: URL, file: StaticString = #filePath, line: UInt = #line) {
+        XCUIDevice.shared.system.open(url)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        XCTAssertTrue(
+            wait(for: .runningForeground, timeout: UIWait.screen), "the app is not in front", file: file, line: line)
+    }
+
     /// Waits, at most 15 s, while the system shows a notification banner.
     func waitOutBanners() {
         let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")

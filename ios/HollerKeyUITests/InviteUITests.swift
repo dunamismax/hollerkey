@@ -5,6 +5,8 @@ import XCTest
 /// a server the app has not used is asked about first. The Simulator cannot resolve a
 /// universal link to a server on this Mac, so the links come through the debug build's
 /// `hollerkey-test://open?invite=…&server=…`, which goes through the same `onOpenURL`.
+/// A link that launches the app is `open(_:)`, which relaunches it; a link handed to the
+/// app while it runs is `hand(_:)`, through the system.
 @MainActor
 final class InviteUITests: XCTestCase {
     override func setUp() {
@@ -62,14 +64,14 @@ final class InviteUITests: XCTestCase {
         // The test's guest made it and is not in it: the app's guest is its one person.
         XCTAssertEqual(app.staticTexts["room.count"].label, "1 person here")
 
-        app.open(link(second))
+        app.hand(link(second))
         let card = app.descendants(matching: .any)["invite.card"]
         XCTAssertTrue(card.waitForExistence(timeout: UIWait.sheet), "no Invite Card")
         XCTAssertEqual(app.staticTexts["room.name"].label, name.label, "the room changed before a choice")
         app.buttons["invite.stay"].tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: UIWait.sheet))
 
-        app.open(link(second))
+        app.hand(link(second))
         XCTAssertTrue(card.waitForExistence(timeout: UIWait.sheet))
         let before = name.label
         app.buttons["invite.join"].tap()
@@ -97,7 +99,7 @@ final class InviteUITests: XCTestCase {
         XCTAssertTrue(prompt.waitForNonExistence(timeout: UIWait.sheet))
         XCTAssertTrue(app.descendants(matching: .any)["console.ready"].exists, "it went somewhere without a yes")
 
-        app.open(link(code, server: other))
+        app.hand(link(code, server: other))
         XCTAssertTrue(prompt.waitForExistence(timeout: UIWait.sheet))
         app.buttons["server.connect"].tap()
         XCTAssertTrue(app.staticTexts["room.name"].waitForExistence(timeout: UIWait.screen), "no room after a yes")

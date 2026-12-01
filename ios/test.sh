@@ -12,6 +12,8 @@
 #                        checks use 4380 to 4384, so both can run on one Mac)
 # HOLLERKEY_SIMULATOR    the simulator's name ("HollerKey Test"), made if missing
 # HOLLERKEY_DEVICE_TYPE  its device type when made (iPhone 17)
+# HOLLERKEY_ONLY         run only these UI tests: a class or class/method of
+#                        HollerKeyUITests, several split by spaces (InviteUITests)
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -99,11 +101,13 @@ print(ios[-1]["identifier"])')
 		echo "made simulator $simulator ($udid) on $runtime"
 	fi
 	echo "simulator: $simulator ($udid)"
+	only=()
+	for test in ${HOLLERKEY_ONLY:-}; do only+=("-only-testing:HollerKeyUITests/$test"); done
 	# xcodebuild hands TEST_RUNNER_ variables to the test runner without the prefix.
 	status=0
 	TEST_RUNNER_HOLLERKEY_SERVER="$HOLLERKEY_SERVER" xcodebuild test \
 		-project "$here/HollerKey.xcodeproj" -scheme HollerKey \
-		-destination "id=$udid" -derivedDataPath "$here/DerivedData" \
+		-destination "id=$udid" -derivedDataPath "$here/DerivedData" ${only[@]+"${only[@]}"} \
 		-resultBundlePath "$here/DerivedData/results/$(date +%Y%m%dT%H%M%S).xcresult" \
 		-quiet 2>&1 | tee "$logs/xcodebuild.log" || status=$?
 	if [ "$status" -ne 0 ]; then exit "$status"; fi
