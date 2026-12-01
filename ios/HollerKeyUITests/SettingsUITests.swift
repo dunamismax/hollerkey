@@ -53,13 +53,24 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["volume.value"].label, "Volume 100%")
         // XCUITest moves a slider near the position asked, not onto it: read what it set.
         slider.adjust(toNormalizedSliderPosition: 0.75)
-        let label = app.staticTexts["volume.value"].label
+        // On CI's slow runner the value can still move after `adjust` returns (run
+        // 46559777435 read 160% and the chip never said it): read it once it holds still.
+        let value = app.staticTexts["volume.value"]
+        var label = value.label
+        for _ in 0..<20 {
+            usleep(300_000)
+            let now = value.label
+            if now == label { break }
+            label = now
+        }
         let percent = try XCTUnwrap(Int(label.dropFirst("Volume ".count).dropLast()), label)
         XCTAssertTrue((130...190).contains(percent), "the slider set \(label)")
         app.buttons["volume.done"].tap()
-        // The chip says the volume given, as long as it is not 100%.
-        let marked = expectation(for: NSPredicate(format: "label CONTAINS %@", "\(percent)%"), evaluatedWith: chip)
+        // The chip says the volume given, as long as it is not 100%: wait for any volume on
+        // it, then name both if it is not the one the sheet said.
+        let marked = expectation(for: NSPredicate(format: "label MATCHES %@", ".*[0-9]+%.*"), evaluatedWith: chip)
         await fulfillment(of: [marked], timeout: UIWait.sheet)
+        XCTAssertTrue(chip.label.contains("\(percent)%"), "the sheet said \(label), the chip says \(chip.label)")
         chip.tap()
         XCTAssertTrue(app.buttons["volume.reset"].waitForExistence(timeout: UIWait.sheet))
         app.buttons["volume.reset"].tap()
