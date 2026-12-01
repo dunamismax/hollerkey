@@ -43,7 +43,7 @@ struct HollerKeyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            root
+            windowed
                 .preferredColorScheme(.dark)
                 .tint(Palette.amber.color)
                 .onOpenURL { url in
@@ -87,6 +87,41 @@ struct HollerKeyApp: App {
             }
         }
     }
+
+    /// The app's screens, or in a debug build given `HOLLERKEY_WINDOW=WxH` the same in a
+    /// window of that size at the screen's top left, as Split View and Stage Manager give it,
+    /// for `LayoutUITests` (P4.3a, RiverMind `210c120`).
+    @ViewBuilder private var windowed: some View {
+        #if DEBUG
+            if let size = Self.window {
+                root
+                    .frame(width: size.width, height: size.height)
+                    .background {
+                        // Where the window is, for the test: an element of its own, so the
+                        // screens inside keep their identifiers.
+                        Rectangle().fill(Color.black.opacity(0.01))
+                            .accessibilityElement()
+                            .accessibilityLabel("Window")
+                            .accessibilityIdentifier("debug.window")
+                    }
+                    .border(Color.gray)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color.black.ignoresSafeArea())
+            } else {
+                root
+            }
+        #else
+            root
+        #endif
+    }
+
+    #if DEBUG
+        static var window: CGSize? {
+            let parts = (ProcessInfo.processInfo.environment["HOLLERKEY_WINDOW"] ?? "").split(separator: "x")
+            guard parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]) else { return nil }
+            return CGSize(width: width, height: height)
+        }
+    #endif
 
     @ViewBuilder private var root: some View {
         if let link = opener.link, let connection = opener.connection {

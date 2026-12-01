@@ -48,7 +48,11 @@ struct RoomView: View {
                 endedView(end)
             } else if let room = connection.room {
                 GeometryReader { geometry in
-                    if geometry.size.width > geometry.size.height && geometry.size.width >= 640 {
+                    let size = geometry.size
+                    // Side by side when wider than tall and either wide enough or too short for
+                    // the stack (about 610 points): an iPhone held sideways, an iPad's Stage
+                    // Manager window down to 600 by 480 (LayoutUITests, P4.3a).
+                    if size.width > size.height && (size.width >= 640 || size.height < 610) {
                         HStack(alignment: .top, spacing: Metrics.step * 6) {
                             VStack(spacing: Metrics.step * 3) {
                                 header(room)
@@ -62,8 +66,9 @@ struct RoomView: View {
                                 key(room)
                                 controls(room)
                             }
-                            .frame(width: 360)
+                            .frame(width: Self.keyColumn(width: size.width))
                         }
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("room.wide")
                     } else {
                         VStack(spacing: Metrics.step * 3) {
@@ -133,6 +138,12 @@ struct RoomView: View {
         }
     }
 
+    /// The wide layout's key column: 360 points, less in a narrow window, so the status and
+    /// the members keep 220.
+    static func keyColumn(width: CGFloat) -> CGFloat {
+        min(360, max(300, width - 220 - Metrics.step * 6))
+    }
+
     // MARK: - The parts
 
     private func header(_ room: RoomState) -> some View {
@@ -172,11 +183,24 @@ struct RoomView: View {
     /// The lamps and one line: fixed height, so it never pushes the key.
     private var status: some View {
         VStack(alignment: .leading, spacing: Metrics.step * 2) {
-            HStack(spacing: Metrics.step * 4) {
-                lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
-                lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
-                lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
-                lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
+            // In a narrow column the lamps take two rows, inside the panel's fixed height.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.step * 4) {
+                    lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
+                    lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
+                    lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
+                    lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
+                }
+                VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                    HStack(spacing: Metrics.step * 4) {
+                        lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
+                        lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
+                    }
+                    HStack(spacing: Metrics.step * 4) {
+                        lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
+                        lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
+                    }
+                }
             }
             .font(.system(size: Metrics.textXS))
             .tracking(1.5)
@@ -289,44 +313,57 @@ struct RoomView: View {
                     .buttonStyle(SmallKey(wide: true))
                     .accessibilityIdentifier("room.share")
                 }
-                HStack(spacing: Metrics.step * 2) {
-                    if screen.walkie {
-                        Button(screen.toggle ? "Tap mode" : "Hold mode") { screen.toggle.toggle() }
-                            .buttonStyle(SmallKey(on: screen.toggle))
-                            .accessibilityAddTraits(screen.toggle ? .isSelected : [])
-                            .accessibilityIdentifier("voice.talkMode")
-                    }
-                    Button("Code") { showCode = true }
-                        .buttonStyle(SmallKey(on: screen.voice.strangers))
-                        .accessibilityLabel("Safety code")
-                        .accessibilityValue(screen.voice.code.joined(separator: " "))
-                        .accessibilityIdentifier("voice.code")
-                    #if DEBUG
-                        // Who the app hears, for ios/voice-crossplay.sh (P5.6a): not drawn.
-                        Text(screen.voice.heardSummary.isEmpty ? "none" : screen.voice.heardSummary)
-                            .font(.system(size: 1))
-                            .foregroundStyle(.clear)
-                            .frame(width: 1, height: 1)
-                            .accessibilityIdentifier("voice.heard")
-                    #endif
-                    Button(copied ? "Copied" : "Copy link") {
-                        UIPasteboard.general.url = link.url()
-                        copied = true
-                        Task {
-                            try? await Task.sleep(for: .seconds(2))
-                            copied = false
-                        }
-                    }
-                    .buttonStyle(SmallKey())
-                    .accessibilityIdentifier("room.copy")
-                    Spacer(minLength: 0)
-                    Button("Leave voice") { screen.leaveVoice() }
-                        .buttonStyle(SmallKey())
-                        .accessibilityIdentifier("voice.leave")
+                // Shorter words when the row cannot hold the full ones (the key column of a
+                // phone held sideways or a small window), meaning the same to VoiceOver.
+                ViewThatFits(in: .horizontal) {
+                    voiceRow(short: false)
+                    voiceRow(short: true)
                 }
             }
         }
         .frame(height: 44 * 2 + Metrics.step * 2, alignment: .top)
+    }
+
+    private func voiceRow(short: Bool) -> some View {
+        HStack(spacing: Metrics.step * 2) {
+            if screen.walkie {
+                Button(short ? (screen.toggle ? "Tap" : "Hold") : (screen.toggle ? "Tap mode" : "Hold mode")) {
+                    screen.toggle.toggle()
+                }
+                .buttonStyle(SmallKey(on: screen.toggle))
+                .accessibilityLabel(screen.toggle ? "Tap mode" : "Hold mode")
+                .accessibilityAddTraits(screen.toggle ? .isSelected : [])
+                .accessibilityIdentifier("voice.talkMode")
+            }
+            Button("Code") { showCode = true }
+                .buttonStyle(SmallKey(on: screen.voice.strangers))
+                .accessibilityLabel("Safety code")
+                .accessibilityValue(screen.voice.code.joined(separator: " "))
+                .accessibilityIdentifier("voice.code")
+            #if DEBUG
+                // Who the app hears, for ios/voice-crossplay.sh (P5.6a): not drawn.
+                Text(screen.voice.heardSummary.isEmpty ? "none" : screen.voice.heardSummary)
+                    .font(.system(size: 1))
+                    .foregroundStyle(.clear)
+                    .frame(width: 1, height: 1)
+                    .accessibilityIdentifier("voice.heard")
+            #endif
+            Button(copied ? "Copied" : short ? "Copy" : "Copy link") {
+                UIPasteboard.general.url = link.url()
+                copied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    copied = false
+                }
+            }
+            .buttonStyle(SmallKey())
+            .accessibilityLabel(copied ? "Copied" : "Copy link")
+            .accessibilityIdentifier("room.copy")
+            Spacer(minLength: 0)
+            Button("Leave voice") { screen.leaveVoice() }
+                .buttonStyle(SmallKey())
+                .accessibilityIdentifier("voice.leave")
+        }
     }
 
     private func control(_ title: String, _ glyph: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {

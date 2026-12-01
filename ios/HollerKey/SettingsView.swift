@@ -103,12 +103,14 @@ struct VolumeSheet: View {
                 .accessibilityValue("\(Int((volume.wrappedValue * 100).rounded())) percent")
                 .accessibilityIdentifier("volume.slider")
             HStack {
+                // The kit's key, a 44-point target: a frame outside a plain button left only
+                // its text to tap (the accessibility audit, P4.3a).
                 Button("100%") { volume.wrappedValue = 1 }
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(SmallKey())
                     .accessibilityIdentifier("volume.reset")
                 Spacer()
                 Button("Done", action: close)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(SmallKey(colours: ButtonPalette.amber))
                     .accessibilityIdentifier("volume.done")
             }
             Text("Only you hear this change, and only on this device.")
@@ -164,7 +166,7 @@ struct SafetyCodeSheet: View {
             HStack {
                 Spacer()
                 Button("Done", action: close)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .buttonStyle(SmallKey(colours: ButtonPalette.amber))
                     .accessibilityIdentifier("voice.codeDone")
             }
         }
