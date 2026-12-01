@@ -344,6 +344,24 @@ On ubuntu-vm (AMD Ryzen 7 5800H, 8 vCPUs, Linux x64, Node 26.13.1, load 1.4 to 2
 - **The live limits** (`deploy/hollerkey-voice.service`): **16 rooms and 128 people** (`VOICE_MAX_ROOMS`, `VOICE_MAX_PEOPLE`), with `MemoryHigh=384M` and `MemoryMax=768M` (the service idles at 40 MB). Sixteen rooms of 16 with two talking in each take 83% of the core and 152 MB, and two rooms of 50 with four talking 64% and 129 MB. At either limit a hello is refused with `full` (4503), as the recovery check shows. More workers (`Q-14`, more forwarded ports) would carry more rooms, never a bigger one.
 - **This Mac** was too busy with other projects' runs while the measure was due to be worth a row; ubuntu-vm is the machine being sized.
 
+### Control-plane load (P6.4)
+
+The room server's `/ws` under people who keep it busy, on a staging copy of the serving release beside the live site (`deploy/load-test.sh`, [CONTRIBUTING.md](../CONTRIBUTING.md#the-control-plane-load-check)): the live web unit's sandbox and limits (MemoryHigh 256 MB, MemoryMax 512 MB) on `127.0.0.1:4490`, its own secret and a fresh database, no voice service. `web/scripts/load-test.ts` timed each action from its message to the answer that shows it.
+
+On ubuntu-vm (as above), release `cdcc076`, 2026-12-01: 14 Walkie-Talkie channels of 5 and 6 meetings of 16, 166 people in 20 rooms (seated in 0.8 s), for three minutes, each person pressing the key or raising a hand every one to four seconds, someone in every room leaving and joining again about every 20 s, and each meeting's host removing someone, who came back as someone new (210 guests in all):
+
+| Action | Count | p50 | p95 | p99 | Max |
+| --- | --- | --- | --- | --- | --- |
+| All | 14,259 | 0.8 ms | 2.0 ms | 4.3 ms | 26.4 ms |
+| Join (by id or invite) | 371 | 2.6 ms | 17.9 ms | 24.8 ms | 26.4 ms |
+| Floor claim (granted 1,428, busy 2,779) | 4,207 | 0.5 ms | 1.2 ms | 1.8 ms | 6.6 ms |
+| Floor release | 1,428 | 0.6 ms | 1.4 ms | 2.0 ms | 7.7 ms |
+| Hand raised or lowered | 8,048 | 1.0 ms | 2.0 ms | 2.7 ms | 6.4 ms |
+| Leave | 161 | 0.5 ms | 1.2 ms | 1.6 ms | 5.9 ms |
+| Host's kick | 44 | 0.4 ms | 1.2 ms | 1.7 ms | 1.7 ms |
+
+No refusal, no error and no socket lost; the unit's memory peaked at 44 MB, well under its 256 MB `MemoryHigh`, and the host's one-minute load at 1.67; the live site's `/healthz` was ok after. The 150 ms target holds by two orders of magnitude, so the platform's default limits stand.
+
 ## Testing
 
 - **SFrame:** RFC 9605 appendix C vectors, byte for byte, plus the key id layout, tampering, replay, wrong-sender and wrong-epoch tests, in Vitest (`sframe.spec.ts`). `pnpm voice:check` runs the vectors again on each engine's WebCrypto and sends a real call through the worker, on a page built as the client is and served under the site's CSP (`web/voice/check/`); CI's `voice` job runs it.
