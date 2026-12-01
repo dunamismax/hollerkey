@@ -41,12 +41,14 @@ describe('the facts the policies state', () => {
 		expect(ROOM_CEILING).toBe(ROOM_CAPACITY);
 	});
 
-	it('keeps no access log, as the privacy page says', () => {
-		const site = readFileSync(
-			new URL('../../../../deploy/hollerkey.com.caddy', import.meta.url),
-			'utf8'
-		);
-		// No `log` directive in the site: Caddy writes no access log for it.
-		expect(site.split('\n').filter((line) => /^\s*log(\s|$)/.test(line))).toEqual([]);
+	it('keeps no access log, as the privacy page says, here or in the self-hosting kit', () => {
+		for (const file of ['deploy/hollerkey.com.caddy', 'deploy/docker/Caddyfile.example']) {
+			const site = readFileSync(new URL(`../../../../${file}`, import.meta.url), 'utf8');
+			// No `log` directive in the site: Caddy writes no access log for it.
+			expect(
+				site.split('\n').filter((line) => /^\s*log(\s|$)/.test(line)),
+				file
+			).toEqual([]);
+		}
 	});
 });

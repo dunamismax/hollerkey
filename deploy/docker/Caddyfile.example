@@ -1,0 +1,73 @@
+# HollerKey behind Caddy in Docker Compose (P6.1): deploy/docker/compose.yaml
+# mounts this file unless HOLLERKEY_CADDYFILE names another. It is
+# deploy/hollerkey.com.caddy for one domain, {$HOLLERKEY_DOMAIN}: Caddy
+# obtains and renews its certificate (point the name's DNS at this machine and
+# open ports 80 and 443 first). For `localhost`, Caddy signs one itself.
+#
+# The web server (127.0.0.1:4324) and the voice service (127.0.0.1:4325) share
+# this container's network, so they see Caddy on loopback and believe the
+# X-Forwarded-For it sends. The audio never passes through Caddy.
+
+{
+	# The web server and the voice service share this container's loopback:
+	# no admin API on it. Restart the container to load a change.
+	admin off
+}
+
+{$HOLLERKEY_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# The microphone for this site's own pages; never the camera or the location.
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+		-Server
+	}
+
+	request_body {
+		max_size 16KB
+	}
+
+	# The Node server sends each page's policy itself, with the hash of
+	# SvelteKit's start-up script, and leaves it off a 304. Never add a policy
+	# to a page or an asset here: Chromium applies a 304's headers to the cached
+	# page, and this stricter one would block the start-up script on reload.
+	handle /api/* {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4324
+	}
+
+	# The room protocol's socket. Matched by path alone: a handshake over HTTP/2
+	# carries no Upgrade header to match on.
+	handle /ws {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4324 {
+			stream_close_delay 5m
+		}
+	}
+
+	# Voice signalling, to the voice service, which checks the Origin itself.
+	handle /voice {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy 127.0.0.1:4325 {
+			stream_close_delay 5m
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:4324
+	}
+
+	handle_errors 502 503 504 {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-store"
+		respond "HollerKey is restarting. Try again in a minute." 503
+	}
+
+	# No access log: it would record every visitor's address and every invite
+	# link's path (D-3). Caddy's own log still records its errors.
+}

@@ -1,8 +1,11 @@
 <script lang="ts">
 	// Run your own (P3.5): HollerKey on a server of one's own, and the app
-	// pointed at it (D-12). docs/self-hosting.md (P6.1) has the steps.
+	// pointed at it (D-12). docs/self-hosting.md (P6.1) has the steps, and
+	// deploy/docker/ the Compose kit.
 	import PublicPage from '#lib/site/PublicPage.svelte';
 	import { SOURCE } from '#lib/site/policies.ts';
+
+	const GUIDE = `${SOURCE}/blob/main/docs/self-hosting.md`;
 	import { HEADING, LIST } from '#lib/site/text.ts';
 </script>
 
@@ -16,7 +19,10 @@
 		<h2 id="needs" class={HEADING}>What it needs</h2>
 		<ul class={LIST}>
 			<li>A Linux server or virtual machine with a public address and a domain name.</li>
-			<li>Node.js and PostgreSQL, with Caddy (or another server) in front for HTTPS.</li>
+			<li>
+				Docker with Compose, or Node.js and PostgreSQL with Caddy (or another server) in front for
+				HTTPS.
+			</li>
 			<li>
 				One open port for voice, on UDP and TCP (HollerKey uses 3479), forwarded to the server if it
 				is behind a router.
@@ -31,9 +37,13 @@
 	<section aria-labelledby="steps" class="flex flex-col gap-3">
 		<h2 id="steps" class={HEADING}>Setting it up</h2>
 		<p>
-			The <a href={SOURCE} rel="external">source</a> has the whole of it: how it is built, run under systemd
-			behind Caddy, and kept up to date. A Docker Compose kit that brings up the site, voice, the database
-			and HTTPS together is on its way.
+			The <a href={GUIDE} rel="external">self-hosting guide</a> has the whole of it. Its Docker Compose
+			kit brings up the site, voice, the database and HTTPS together in a few minutes: set your domain
+			and a database password, then start it. The guide also covers running it under systemd behind Caddy
+			as hollerkey.com does, firewall ports, dynamic DNS, and backing up and restoring.
+		</p>
+		<p>
+			Everything is in the <a href={SOURCE} rel="external">source</a>, free to run, read and change.
 		</p>
 	</section>
 

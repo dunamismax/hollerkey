@@ -212,8 +212,10 @@ LAN address in `VOICE_LISTEN_IPS`. Set `DATABASE_URL` to a migrated PostgreSQL
 18 database to keep guests and Persistent Channels across restarts.
 
 On a real server, Caddy takes the place of step 3: `deploy/` holds the systemd
-units, the Caddy site and the deploy script that run hollerkey.com. A turnkey
-Docker Compose kit and a self-hosting guide come with Phase 6.
+units, the Caddy site and the deploy script that run hollerkey.com, and
+`deploy/docker/` a Docker Compose kit that brings up the site, voice,
+PostgreSQL and HTTPS on one machine. [docs/self-hosting.md](docs/self-hosting.md)
+has both.
 
 ## Working on the project
 

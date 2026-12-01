@@ -1,0 +1,170 @@
+# HollerKey on one machine with Docker Compose (P6.1, D-12, docs/self-hosting.md).
+#
+#   cp .env.example .env     then set HOLLERKEY_DOMAIN and POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# Six services: Caddy (HTTPS, its certificate obtained and renewed by itself),
+# PostgreSQL 18 (persistent channels and safety records; an ephemeral room
+# never writes a row, D-6), a one-shot that makes the site's secret and the
+# voice key derived from it, a one-shot that applies the migrations, the web
+# server and the voice service.
+#
+# The web server and the voice service run inside Caddy's network namespace
+# (`network_mode: service:caddy`), so Caddy reaches them on 127.0.0.1 as on
+# hollerkey.com's host. Both believe X-Forwarded-For only from a loopback
+# peer: behind a proxy in a container of its own, every visitor would count
+# as the proxy's address, and one visitor's limits would hold everyone back.
+# Caddy's container therefore publishes the voice service's media port too.
+#
+# Keys stay apart as on hollerkey.com: the web server reads the site's secret,
+# and the voice service only the voice key derived from it, so it can sign no
+# session (AGENTS.md section 11).
+
+name: hollerkey
+
+# Each service that runs an image builds it, so `up --build` never looks for
+# a local tag on a registry; BuildKit builds each target once.
+x-web: &web-image
+  image: hollerkey-web:${HOLLERKEY_IMAGE_TAG:-local}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/Dockerfile
+    target: web
+    args:
+      REVISION: ${HOLLERKEY_REVISION:-}
+x-voice: &voice-image
+  image: hollerkey-voice:${HOLLERKEY_IMAGE_TAG:-local}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/Dockerfile
+    target: voice
+    args:
+      REVISION: ${HOLLERKEY_REVISION:-}
+
+services:
+  caddy:
+    image: caddy:2.11.4
+    restart: unless-stopped
+    ports:
+      - "${HOLLERKEY_HTTP_PORT:-80}:80"
+      - "${HOLLERKEY_HTTPS_PORT:-443}:443"
+      - "${HOLLERKEY_HTTPS_PORT:-443}:443/udp"
+      # The voice service's audio, straight to it (Caddy never carries it).
+      - "${HOLLERKEY_MEDIA_PORT:-3479}:${HOLLERKEY_MEDIA_PORT:-3479}/udp"
+      - "${HOLLERKEY_MEDIA_PORT:-3479}:${HOLLERKEY_MEDIA_PORT:-3479}/tcp"
+    environment:
+      HOLLERKEY_DOMAIN: ${HOLLERKEY_DOMAIN:?set HOLLERKEY_DOMAIN in .env}
+    volumes:
+      - ${HOLLERKEY_CADDYFILE:-./Caddyfile.example}:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  postgres:
+    image: postgres:18.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hollerkey
+      POSTGRES_DB: hollerkey
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hollerkey", "-d", "hollerkey"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Makes the site's secret once (32 random bytes, as hex) and derives the
+  # voice key from it on every start, as deploy/update.sh does on the host.
+  keys:
+    <<: *voice-image
+    user: root
+    network_mode: none
+    restart: "no"
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /keys/site/secret ]; then
+          node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex') + '\n')" > /keys/site/secret.new
+          mv /keys/site/secret.new /keys/site/secret
+        fi
+        node build/voice/voice.js derive-key < /keys/site/secret > /keys/voice/voice-key.new
+        mv /keys/voice/voice-key.new /keys/voice/voice-key
+        chown node:node /keys/site/secret /keys/voice/voice-key
+        chmod 0400 /keys/site/secret /keys/voice/voice-key
+    volumes:
+      - site-secret:/keys/site
+      - voice-key:/keys/voice
+
+  # Applies web/drizzle/'s migrations, then exits; the web server waits for it.
+  migrate:
+    <<: *web-image
+    restart: "no"
+    command: ["node", "build/migrate.js"]
+    environment:
+      DATABASE_URL: postgresql://hollerkey:${POSTGRES_PASSWORD}@postgres:5432/hollerkey
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *web-image
+    restart: unless-stopped
+    network_mode: service:caddy
+    environment:
+      HOST: 127.0.0.1
+      PORT: "4324"
+      ORIGIN: ${HOLLERKEY_ORIGIN:-https://${HOLLERKEY_DOMAIN}}
+      DATABASE_URL: postgresql://hollerkey:${POSTGRES_PASSWORD}@postgres:5432/hollerkey
+      HOLLERKEY_SECRET_FILE: /keys/secret
+      HOLLERKEY_VOICE_URL: http://127.0.0.1:4325
+      HOLLERKEY_APPLE_APP_IDS: ${HOLLERKEY_APPLE_APP_IDS:-}
+      SHUTDOWN_TIMEOUT: "10"
+    volumes:
+      - site-secret:/keys:ro
+    depends_on:
+      caddy:
+        condition: service_started
+      keys:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 15s
+
+  voice:
+    <<: *voice-image
+    restart: unless-stopped
+    network_mode: service:caddy
+    environment:
+      HOST: 127.0.0.1
+      PORT: "4325"
+      VOICE_ORIGINS: ${HOLLERKEY_ORIGIN:-https://${HOLLERKEY_DOMAIN}}
+      VOICE_KEY_FILE: /keys/voice-key
+      VOICE_MEDIA_PORT: ${HOLLERKEY_MEDIA_PORT:-3479}
+      VOICE_LISTEN_IPS: 0.0.0.0
+      # The address the audio is announced on: the domain's, looked up again
+      # every minute (a dynamic DNS name follows a changing address), or a
+      # fixed one.
+      VOICE_ANNOUNCED_HOST: ${HOLLERKEY_DOMAIN}
+      VOICE_ANNOUNCED_ADDRESS: ${HOLLERKEY_ANNOUNCED_ADDRESS:-}
+      # One worker per published port: worker n listens on the media port + n.
+      VOICE_WORKERS: "1"
+      VOICE_MAX_ROOMS: ${HOLLERKEY_MAX_ROOMS:-}
+      VOICE_MAX_PEOPLE: ${HOLLERKEY_MAX_PEOPLE:-}
+      SHUTDOWN_TIMEOUT: "5"
+    volumes:
+      - voice-key:/keys:ro
+    depends_on:
+      caddy:
+        condition: service_started
+      keys:
+        condition: service_completed_successfully
+    stop_grace_period: 10s
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres:
+  site-secret:
+  voice-key:
