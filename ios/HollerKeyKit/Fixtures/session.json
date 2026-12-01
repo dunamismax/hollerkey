@@ -56,7 +56,11 @@
 								"ref": "ref-1",
 								"callsign": "callsign-3"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			},
@@ -92,7 +96,11 @@
 								"ref": "ref-2",
 								"callsign": "callsign-2"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			},
@@ -310,7 +318,11 @@
 								"ref": "ref-2",
 								"callsign": "callsign-4"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			},
@@ -341,7 +353,11 @@
 								"ref": "ref-1",
 								"callsign": "callsign-3"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			}
@@ -406,7 +422,11 @@
 								"ref": "ref-2",
 								"callsign": "callsign-2"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			},
@@ -632,7 +652,11 @@
 								"ref": "ref-2",
 								"callsign": "callsign-4"
 							}
-						]
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
 					}
 				}
 			},
@@ -650,7 +674,7 @@
 				"type": "ErrorMessage",
 				"json": {
 					"type": "error",
-					"code": "code-8",
+					"code": "code-9",
 					"message": "That room is not open: it may have ended, or its link was used or is wrong."
 				}
 			},
@@ -669,6 +693,1375 @@
 					"type": "left",
 					"room": "id-1",
 					"reason": "left"
+				}
+			}
+		],
+		"charlie": [
+			{
+				"from": "client",
+				"type": "HelloMessage",
+				"json": {
+					"type": "hello",
+					"protocol": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "WelcomeMessage",
+				"json": {
+					"type": "welcome",
+					"protocol": 1,
+					"ref": "ref-3",
+					"callsign": "callsign-5"
+				}
+			},
+			{
+				"from": "client",
+				"type": "JoinMessage",
+				"json": {
+					"type": "join",
+					"room": "id-12",
+					"invite": null
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": [
+							{
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						]
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "LobbyAdmitMessage",
+				"json": {
+					"type": "lobby.admit",
+					"room": "id-12",
+					"ref": "ref-4"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [
+							1
+						],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HandDismissMessage",
+				"json": {
+					"type": "hand.dismiss",
+					"room": "id-12",
+					"member": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [
+							1
+						],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "MuteAllMessage",
+				"json": {
+					"type": "mute.all",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "client",
+				"type": "UnmuteAskMessage",
+				"json": {
+					"type": "unmute.ask",
+					"room": "id-12",
+					"member": 1
+				}
+			},
+			{
+				"from": "client",
+				"type": "RoomLockMessage",
+				"json": {
+					"type": "room.lock",
+					"room": "id-12",
+					"locked": true
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": true,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "RoomLockMessage",
+				"json": {
+					"type": "room.lock",
+					"room": "id-12",
+					"locked": false
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": [
+							{
+								"ref": "ref-5",
+								"callsign": "callsign-7"
+							}
+						]
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "LobbyDeclineMessage",
+				"json": {
+					"type": "lobby.decline",
+					"room": "id-12",
+					"ref": "ref-5"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "RoomModeMessage",
+				"json": {
+					"type": "room.mode",
+					"room": "id-12",
+					"mode": "walkie_talkie"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HostTransferMessage",
+				"json": {
+					"type": "host.transfer",
+					"room": "id-12",
+					"member": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 1,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "RoomLobbyMessage",
+				"json": {
+					"type": "room.lobby",
+					"room": "id-12",
+					"lobby": false
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "MemberKickMessage",
+				"json": {
+					"type": "member.kick",
+					"room": "id-12",
+					"member": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							}
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			}
+		],
+		"delta": [
+			{
+				"from": "client",
+				"type": "HelloMessage",
+				"json": {
+					"type": "hello",
+					"protocol": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "WelcomeMessage",
+				"json": {
+					"type": "welcome",
+					"protocol": 1,
+					"ref": "ref-4",
+					"callsign": "callsign-6"
+				}
+			},
+			{
+				"from": "client",
+				"type": "JoinMessage",
+				"json": {
+					"type": "join",
+					"room": null,
+					"invite": "code-8"
+				}
+			},
+			{
+				"from": "server",
+				"type": "WaitingMessage",
+				"json": {
+					"type": "waiting",
+					"room": "id-12",
+					"name": "name-5"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HandRaiseMessage",
+				"json": {
+					"type": "hand.raise",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [
+							1
+						],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HandRaiseMessage",
+				"json": {
+					"type": "hand.raise",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [
+							1
+						],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HandLowerMessage",
+				"json": {
+					"type": "hand.lower",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "MutedMessage",
+				"json": {
+					"type": "muted",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "server",
+				"type": "UnmuteAskedMessage",
+				"json": {
+					"type": "unmute.asked",
+					"room": "id-12"
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": true,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "meeting",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": null,
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 1,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "client",
+				"type": "HostTransferMessage",
+				"json": {
+					"type": "host.transfer",
+					"room": "id-12",
+					"member": 0
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": true,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "RoomMessage",
+				"json": {
+					"type": "room",
+					"room": {
+						"id": "id-12",
+						"name": "name-5",
+						"mode": "walkie_talkie",
+						"persistent": false,
+						"direct": false,
+						"status": "open",
+						"capacity": 50,
+						"expires_at": null,
+						"host": 0,
+						"floor": {
+							"control": "single",
+							"seconds": 60,
+							"holder": null,
+							"left_ms": null
+						},
+						"members": [
+							{
+								"member": 0,
+								"ref": "ref-3",
+								"callsign": "callsign-5"
+							},
+							{
+								"member": 1,
+								"ref": "ref-4",
+								"callsign": "callsign-6"
+							}
+						],
+						"locked": false,
+						"lobby": false,
+						"hands": [],
+						"waiting": []
+					}
+				}
+			},
+			{
+				"from": "server",
+				"type": "LeftMessage",
+				"json": {
+					"type": "left",
+					"room": "id-12",
+					"reason": "kicked"
+				}
+			},
+			{
+				"from": "client",
+				"type": "JoinMessage",
+				"json": {
+					"type": "join",
+					"room": null,
+					"invite": "code-8"
+				}
+			},
+			{
+				"from": "server",
+				"type": "ErrorMessage",
+				"json": {
+					"type": "error",
+					"code": "code-10",
+					"message": "The host removed you from this room."
+				}
+			}
+		],
+		"echo": [
+			{
+				"from": "client",
+				"type": "HelloMessage",
+				"json": {
+					"type": "hello",
+					"protocol": 1
+				}
+			},
+			{
+				"from": "server",
+				"type": "WelcomeMessage",
+				"json": {
+					"type": "welcome",
+					"protocol": 1,
+					"ref": "ref-5",
+					"callsign": "callsign-7"
+				}
+			},
+			{
+				"from": "client",
+				"type": "JoinMessage",
+				"json": {
+					"type": "join",
+					"room": null,
+					"invite": "code-8"
+				}
+			},
+			{
+				"from": "server",
+				"type": "ErrorMessage",
+				"json": {
+					"type": "error",
+					"code": "code-11",
+					"message": "This room is locked: nobody new can join it now."
+				}
+			},
+			{
+				"from": "client",
+				"type": "JoinMessage",
+				"json": {
+					"type": "join",
+					"room": null,
+					"invite": "code-8"
+				}
+			},
+			{
+				"from": "server",
+				"type": "WaitingMessage",
+				"json": {
+					"type": "waiting",
+					"room": "id-12",
+					"name": "name-5"
+				}
+			},
+			{
+				"from": "server",
+				"type": "LeftMessage",
+				"json": {
+					"type": "left",
+					"room": "id-12",
+					"reason": "declined"
 				}
 			}
 		]

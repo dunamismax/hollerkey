@@ -11,6 +11,8 @@ const settings = {
 	persistent: false,
 	direct: false,
 	expiresAt: null,
+	lobby: false,
+	hostKey: null,
 	floor: { control: 'single' as const, seconds: 60 }
 };
 

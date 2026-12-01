@@ -49,7 +49,8 @@ export const FloorPolicy = object({
 export const CreateRoomRequest = object({
 	mode: oneOf(ROOM_MODES),
 	persistent: optional(bool(), false),
-	floor: optional(nullable(FloorPolicy), null)
+	floor: optional(nullable(FloorPolicy), null),
+	lobby: optional(bool(), false)
 });
 
 /** An invite's lifetime and its count are checked against what may be chosen by the room server. */
@@ -95,6 +96,66 @@ export const FloorPolicyMessage = object({
 	seconds: int({ ge: 1, le: 3600 })
 });
 
+// Moderation (P2.4). A member number is 0 to 999 (`room.ts`); a reference is short.
+
+const memberNumber = int({ ge: 0, le: 999 });
+
+export const HandRaiseMessage = object({ type: literal('hand.raise'), room: roomId });
+
+export const HandLowerMessage = object({ type: literal('hand.lower'), room: roomId });
+
+export const HandDismissMessage = object({
+	type: literal('hand.dismiss'),
+	room: roomId,
+	member: memberNumber
+});
+
+export const HostTransferMessage = object({
+	type: literal('host.transfer'),
+	room: roomId,
+	member: memberNumber
+});
+
+export const RoomLockMessage = object({ type: literal('room.lock'), room: roomId, locked: bool() });
+
+export const RoomLobbyMessage = object({
+	type: literal('room.lobby'),
+	room: roomId,
+	lobby: bool()
+});
+
+export const LobbyAdmitMessage = object({
+	type: literal('lobby.admit'),
+	room: roomId,
+	ref: str({ maxLength: 64 })
+});
+
+export const LobbyDeclineMessage = object({
+	type: literal('lobby.decline'),
+	room: roomId,
+	ref: str({ maxLength: 64 })
+});
+
+export const MuteAllMessage = object({ type: literal('mute.all'), room: roomId });
+
+export const UnmuteAskMessage = object({
+	type: literal('unmute.ask'),
+	room: roomId,
+	member: memberNumber
+});
+
+export const RoomModeMessage = object({
+	type: literal('room.mode'),
+	room: roomId,
+	mode: oneOf(ROOM_MODES)
+});
+
+export const MemberKickMessage = object({
+	type: literal('member.kick'),
+	room: roomId,
+	member: memberNumber
+});
+
 /** Every message after the hello. */
 export const RoomRequest = tagged({
 	join: JoinMessage,
@@ -102,7 +163,19 @@ export const RoomRequest = tagged({
 	'floor.claim': FloorClaimMessage,
 	'floor.release': FloorReleaseMessage,
 	'floor.break_in': FloorBreakInMessage,
-	'floor.policy': FloorPolicyMessage
+	'floor.policy': FloorPolicyMessage,
+	'hand.raise': HandRaiseMessage,
+	'hand.lower': HandLowerMessage,
+	'hand.dismiss': HandDismissMessage,
+	'host.transfer': HostTransferMessage,
+	'room.lock': RoomLockMessage,
+	'room.lobby': RoomLobbyMessage,
+	'lobby.admit': LobbyAdmitMessage,
+	'lobby.decline': LobbyDeclineMessage,
+	'mute.all': MuteAllMessage,
+	'unmute.ask': UnmuteAskMessage,
+	'room.mode': RoomModeMessage,
+	'member.kick': MemberKickMessage
 });
 
 // Each schema produces exactly its type.
@@ -113,7 +186,8 @@ type Check<T extends true> = T;
 
 export type Checks = [
 	Check<Same<Infer<typeof RenameGuestRequest>, p.RenameGuestRequest>>,
-	Check<Same<Infer<typeof CreateRoomRequest>, p.CreateRoomRequest>>,
+	// The server reads a left-out `lobby` as false.
+	Check<Same<Infer<typeof CreateRoomRequest>, Required<p.CreateRoomRequest>>>,
 	Check<Same<Infer<typeof CreateInviteRequest>, p.CreateInviteRequest>>,
 	Check<Same<(typeof INVITE_KINDS)[number], p.InviteKind>>,
 	Check<Same<Infer<typeof RotateInvitesRequest>, p.RotateInvitesRequest>>,
@@ -129,5 +203,17 @@ export type Checks = [
 	Check<Same<Infer<typeof FloorBreakInMessage>, p.FloorBreakInMessage>>,
 	Check<Same<Infer<typeof FloorPolicyMessage>, p.FloorPolicyMessage>>,
 	Check<Same<(typeof FLOOR_CONTROLS)[number], p.FloorControl>>,
-	Check<Same<(typeof ROOM_MODES)[number], p.RoomMode>>
+	Check<Same<(typeof ROOM_MODES)[number], p.RoomMode>>,
+	Check<Same<Infer<typeof HandRaiseMessage>, p.HandRaiseMessage>>,
+	Check<Same<Infer<typeof HandLowerMessage>, p.HandLowerMessage>>,
+	Check<Same<Infer<typeof HandDismissMessage>, p.HandDismissMessage>>,
+	Check<Same<Infer<typeof HostTransferMessage>, p.HostTransferMessage>>,
+	Check<Same<Infer<typeof RoomLockMessage>, p.RoomLockMessage>>,
+	Check<Same<Infer<typeof RoomLobbyMessage>, p.RoomLobbyMessage>>,
+	Check<Same<Infer<typeof LobbyAdmitMessage>, p.LobbyAdmitMessage>>,
+	Check<Same<Infer<typeof LobbyDeclineMessage>, p.LobbyDeclineMessage>>,
+	Check<Same<Infer<typeof MuteAllMessage>, p.MuteAllMessage>>,
+	Check<Same<Infer<typeof UnmuteAskMessage>, p.UnmuteAskMessage>>,
+	Check<Same<Infer<typeof RoomModeMessage>, p.RoomModeMessage>>,
+	Check<Same<Infer<typeof MemberKickMessage>, p.MemberKickMessage>>
 ];

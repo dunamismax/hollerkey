@@ -112,7 +112,8 @@
 					: await createRoom({
 							mode: action,
 							persistent,
-							floor: action === 'walkie_talkie' ? { control, seconds: 60 } : null
+							floor: action === 'walkie_talkie' ? { control, seconds: 60 } : null,
+							lobby: false
 						});
 			// The secret is made here and travels in the fragment alone.
 			const fragment = locked ? fragmentOf(newLinkSecret()) : '';

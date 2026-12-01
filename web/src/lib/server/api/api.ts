@@ -264,7 +264,7 @@ export function createApi(site: Site, options: ApiOptions = {}): ApiHandler {
 		const guest = await guestOf(request);
 		const server = roomServer();
 		mayMakeRoom(guest);
-		const made = await server.create(guest, asked.mode, asked.persistent, asked.floor);
+		const made = await server.create(guest, asked.mode, asked.persistent, asked.floor, asked.lobby);
 		return json(made, 201);
 	};
 

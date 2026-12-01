@@ -138,7 +138,7 @@ Make a room. The maker is admitted and joins it on the socket by its id.
 { "mode": "walkie_talkie", "persistent": false, "floor": { "control": "single", "seconds": 60 } }
 ```
 
-`persistent` may be left out (`false`). `floor` sets how a Walkie-Talkie channel shares the air ([The floor](#the-floor-of-a-walkie-talkie-channel)); left out or `null`, a channel gets Single-Speaker Floor Control with a 60-second timer (`Q-18`). Other modes keep it for later and ignore it. A timer other than 15, 30, 60 or 120 seconds is a `400`. The answer is `201`:
+`persistent` and `lobby` may be left out (`false`). `lobby` turns on the room's waiting lobby ([Moderation](#moderation)). `floor` sets how a Walkie-Talkie channel shares the air ([The floor](#the-floor-of-a-walkie-talkie-channel)); left out or `null`, a channel gets Single-Speaker Floor Control with a 60-second timer (`Q-18`). Other modes keep it for later and ignore it. A timer other than 15, 30, 60 or 120 seconds is a `400`. The answer is `201`:
 
 ```json
 {
@@ -153,7 +153,11 @@ Make a room. The maker is admitted and joins it on the socket by its id.
     "expires_at": null,
     "host": null,
     "floor": { "control": "single", "seconds": 60, "holder": null, "left_ms": null },
-    "members": []
+    "members": [],
+    "locked": false,
+    "lobby": false,
+    "hands": [],
+    "waiting": []
   },
   "invite": {
     "id": "Hq0wq3mZ8cFtYb1x",
@@ -272,6 +276,18 @@ The server pings every socket every 15 seconds and ends one that has not answere
 | `floor.release` | `room` | The key came up. Ignored unless the guest holds the floor. |
 | `floor.break_in` | `room` | The host takes the floor from whoever holds it. |
 | `floor.policy` | `room`, `control`, `seconds` | The host changes the channel's floor: `single` or `open`, and the timer. |
+| `hand.raise` | `room` | Raise the guest's hand: the end of the room's queue. |
+| `hand.lower` | `room` | Lower the guest's own hand. |
+| `hand.dismiss` | `room`, `member` | The host lowers someone's hand. |
+| `host.transfer` | `room`, `member` | The host hands the room to another member. |
+| `room.lock` | `room`, `locked` | The host locks or unlocks the room. |
+| `room.lobby` | `room`, `lobby` | The host turns the waiting lobby on or off. Off lets in whoever waits, as far as the room has space. |
+| `lobby.admit` | `room`, `ref` | The host lets someone waiting in. |
+| `lobby.decline` | `room`, `ref` | The host turns someone waiting down. |
+| `mute.all` | `room` | The host asks everyone else to mute. |
+| `unmute.ask` | `room`, `member` | The host asks one member to unmute. |
+| `room.mode` | `room`, `mode` | The host switches the room's mode live. Not in a Drop a Line call. |
+| `member.kick` | `room`, `member` | The host removes a member, who cannot come back while the room runs. |
 
 Any other message is answered with `error`, code `bad_request`.
 
@@ -284,7 +300,10 @@ A guest is a **member** of a room while at least one of their sockets is in it: 
 | `welcome` | `protocol: 1`, `ref`, `callsign` | The answer to `hello`. |
 | `guest` | `ref`, `callsign` | The guest's own callsign changed, perhaps in another tab. |
 | `room` | `room`: the room's whole state | Sent to every socket in the room after each change: someone joined or left, took a new callsign, or answered a Drop a Line call. Also the answer to a `join`. |
-| `left` | `room`, `reason` | This socket is no longer in the room: `left` when the guest left it, `closed` when it closed. |
+| `left` | `room`, `reason` | This socket is no longer in the room: `left` when the guest left it (or stopped knocking), `closed` when the room closed with them waiting in its lobby, `kicked` when the host removed them, `declined` when the host turned their knock down. |
+| `waiting` | `room`, `name` | The join knocked: the socket waits in the room's lobby, outside the room and its voice, until a `room` message (admitted) or a `left` (`declined`, `closed`). |
+| `muted` | `room` | The host asked everyone to mute: the client mutes its microphone, or lets go of its key. |
+| `unmute.asked` | `room` | The host asks this guest to unmute. The client shows it; only the person's own gesture unmutes them. |
 | `floor.granted` | `room`, `left_ms` | The answer to a claim or a break-in that succeeded, on that socket alone: it may transmit now, for `left_ms` more milliseconds (`null` with Open PTT). |
 | `floor.busy` | `room`, `holder` | The answer to a claim while someone else holds the floor, on that socket alone: it may not transmit. |
 | `floor.state` | `room`, `floor` | The floor changed and nothing else did; sent to every socket in the room. A `room` message carries the floor too. |
@@ -303,9 +322,25 @@ A room's state:
 | `status` | `ringing` for a Drop a Line call nobody has answered yet, else `open`. |
 | `capacity` | 50, or 2 for a Drop a Line call. |
 | `expires_at` | For a Persistent Channel, when it is removed if nobody joins, in seconds since the epoch; else `null`. |
-| `host` | The member number of the room's host: its maker while they are in it, else whoever has been in it longest (`Q-17`). `null` while nobody is. |
+| `host` | The member number of the room's host ([Moderation](#moderation)). `null` while nobody is in the room. |
 | `floor` | A Walkie-Talkie channel's floor: `{ "control", "seconds", "holder", "left_ms" }`. `null` in the other modes. |
 | `members` | `{ "member", "ref", "callsign" }` for each person, in the order they joined. |
+| `locked` | Nobody new gets in. |
+| `lobby` | Newcomers knock and wait for the host. |
+| `hands` | The member numbers of raised hands, the first raised first. |
+| `waiting` | `{ "ref", "callsign" }` of each guest waiting in the lobby, the first to knock first, in the host's state alone; everyone else sees `[]`. |
+
+### Moderation
+
+Moderation (`P2.4`, `D-4`) works in every mode except where noted. Every message but `hand.raise` and `hand.lower` is the host's alone (`not_allowed` from anyone else); one that names the host themselves (a transfer, a kick, an unmute asked) is `bad_request`, and a member number nobody holds is `not_found`.
+
+- **The host.** The room's maker is its host. When the host leaves or their last socket drops, whoever has been in the room longest becomes host (`Q-17`), so a meeting never stalls locked or unmoderated. The host may hand the room on (`host.transfer`). A maker who returns takes the host back, unless they handed it on themselves. A Persistent Channel keeps a hash of its id and its maker's guest id (`rooms.host_token_hash`, the "host token"): after a restart, the guest whose session matches it takes the host on returning. The row names nobody.
+- **Hands.** Any member raises or lowers their hand; the queue is in the room's state for everyone (`hands`). A hand goes down with whoever leaves.
+- **The lock.** A locked room refuses anyone it has not admitted before with `room_locked`. Its members, and whoever it admitted (after a reload, say), come back. The lock is not kept: a Persistent Channel that leaves memory opens unlocked.
+- **The waiting lobby.** With `lobby` on, a guest the room has not admitted who joins through an invite **knocks**: the invite counts as used, and the socket hears `waiting`. They are not a member, are not in the voice service's list, and get no voice token (`403`) until the host sends `lobby.admit` with their `ref`; then every socket they knocked from is in the room, and everyone hears `room`. `lobby.decline` sends them `left` with `declined`; they never entered the room's MLS group. The room's maker never knocks, nor does anyone the room admitted before, nor someone joining a room with nobody in it (there is no host to answer). A lobby holds 50 people. A Persistent Channel keeps its lobby setting (`rooms.options.lobby`).
+- **Mute all, and asking to unmute.** `mute.all` sends `muted` to every other member's sockets; the client mutes. `unmute.ask` sends `unmute.asked` to one member; the client shows it and waits for the person. The server never unmutes anyone, and these change nothing in the room's state.
+- **Switching the mode.** `room.mode` switches between `walkie_talkie`, `call` and `meeting` live: nobody leaves the room or its voice, and the MLS group carries on. Leaving Walkie-Talkie mode frees the floor. A Persistent Channel keeps its new mode.
+- **A kick.** `member.kick` sends each socket of that member `left` with `kicked`, and the voice service hears the room's list without them at once: it proposes their MLS `Remove`, the next commit moves the epoch on, and they cannot open a single later frame ([voice.md](voice.md)). They may not come back while the room runs: through any invite they are refused `not_allowed`, and by the room's id `not_found`.
 
 ### The floor of a Walkie-Talkie channel
 
@@ -332,8 +367,9 @@ A client never sends audio for a claim before `floor.granted` arrives, and stops
 | `unauthorized` | There is no session, or the identity was burned. The socket closes. |
 | `rate_limited` | Too many messages, too many sockets for one guest, or too many rooms at once. |
 | `not_found` | No open room by that id admits the guest, or the invite opens no room. The two are not told apart. |
-| `room_full` | The room holds as many people as it can. |
-| `not_allowed` | Only the room's host may do that (break in, change the floor). |
+| `room_full` | The room holds as many people as it can, or its lobby is full. |
+| `not_allowed` | Only the room's host may do that (moderation, break in, change the floor); a Drop a Line call stays a call; or the host removed this guest from the room. |
+| `room_locked` | The room is locked: nobody new gets in. |
 
 ### Close codes
 

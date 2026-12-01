@@ -24,7 +24,11 @@ function roomOf(floor: p.FloorState | null): p.RoomMessage {
 			members: [
 				{ member: 0, ref: 'them', callsign: 'Echo Heron 42' },
 				{ member: 1, ref: 'me', callsign: 'Night Owl 7' }
-			]
+			],
+			locked: false,
+			lobby: false,
+			hands: [],
+			waiting: []
 		}
 	};
 }

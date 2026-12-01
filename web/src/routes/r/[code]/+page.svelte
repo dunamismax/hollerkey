@@ -22,6 +22,12 @@
 	// fragment included, makes a spoken channel code that works for an hour,
 	// and saves the room to this browser's channel dial (P2.5b).
 	// The full Invite Sheet is P3.4's.
+	//
+	// Moderation (P2.4): with the room's waiting lobby on, the page waits here
+	// for the host to let it in; a kick or a turned-down knock says so; the
+	// host's mute all mutes the microphone (or lets go of the key), and an
+	// unmute asked is only a notice: nothing unmutes without the person's own
+	// gesture. The host's controls are P3.3's.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -41,6 +47,13 @@
 	} from '#lib/room/words.ts';
 	import { readFragment } from '#lib/voice/psk.ts';
 
+	/** Why the page is no longer in the room, as the person reads it. */
+	const LEFT_WORDS: Record<string, string> = {
+		kicked: 'The host removed you from this room.',
+		declined: 'The host did not let you in.',
+		closed: 'This room has closed.'
+	};
+
 	// How far up the key a finger slides to latch it, in CSS pixels.
 	const LATCH_PX = 56;
 	// The timer ring's circumference in its own units (r = 48).
@@ -49,6 +62,11 @@
 	let me = $state<p.SessionResponse | null>(null);
 	let room = $state<p.RoomState | null>(null);
 	let failure = $state<string | null>(null);
+	/** The room's name while the page waits in its lobby for the host (P2.4). */
+	let waiting = $state<string | null>(null);
+	/** What the host asked, for a few seconds. */
+	let hostNote = $state<string | null>(null);
+	let hostNoteTimer: ReturnType<typeof setTimeout> | null = null;
 	let lost = $state(false);
 	let copied = $state(false);
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
@@ -156,6 +174,7 @@
 
 	onDestroy(() => {
 		if (tick) clearInterval(tick);
+		if (hostNoteTimer) clearTimeout(hostNoteTimer);
 		voice.destroy();
 		socket?.close();
 	});
@@ -197,6 +216,7 @@
 			case 'room':
 				room = message.room;
 				failure = null;
+				waiting = null;
 				if (me) voice.setRoom(message.room, me.ref);
 				try {
 					sessionStorage.setItem(stored(), message.room.id);
@@ -210,10 +230,28 @@
 			case 'guest':
 				if (me) me = { ...me, callsign: message.callsign };
 				return;
+			case 'waiting':
+				waiting = message.name;
+				failure = null;
+				return;
 			case 'left':
-				if (room && message.room === room.id) {
+				if ((room && message.room === room.id) || waiting !== null) {
 					room = null;
-					failure = 'You are no longer in this room.';
+					waiting = null;
+					failure = LEFT_WORDS[message.reason] ?? 'You are no longer in this room.';
+				}
+				return;
+			case 'muted':
+				// The host's mute all: the microphone goes off here. It never comes back on by itself.
+				if (room && message.room === room.id) {
+					if (walkie) voice.lift();
+					else if (voice.inVoice && !voice.selfMuted) voice.toggleSelfMute();
+					note('The host muted everyone.');
+				}
+				return;
+			case 'unmute.asked':
+				if (room && message.room === room.id) {
+					note('The host asks you to unmute. Your microphone stays off until you turn it on.');
 				}
 				return;
 			case 'error':
@@ -231,6 +269,12 @@
 				failure = message.message;
 				return;
 		}
+	}
+
+	function note(text: string): void {
+		hostNote = text;
+		if (hostNoteTimer) clearTimeout(hostNoteTimer);
+		hostNoteTimer = setTimeout(() => (hostNote = null), 8000);
 	}
 
 	function closed(): void {
@@ -512,6 +556,8 @@
 			<p class="line-clamp-2 text-s text-transmit" role="alert" data-testid="voice-failure">
 				{voice.failure}
 			</p>
+		{:else if hostNote}
+			<p class="line-clamp-2 text-s text-amber" role="status" data-testid="host-note">{hostNote}</p>
 		{:else if voice.notice || voice.micProblem || voice.denoiseProblem}
 			<p class="line-clamp-2 text-s text-amber" role="status" data-testid="voice-notice">
 				{voice.notice ?? voice.micProblem ?? voice.denoiseProblem}
@@ -584,6 +630,10 @@
 			</div>
 		{:else if failure}
 			<a class="ui-btn small" href={resolve('/')}>Back to the console</a>
+		{:else if waiting !== null}
+			<p class="flex items-center gap-2 text-m text-mist" role="status" data-testid="waiting">
+				<span class="ui-lamp standby"></span>Waiting for the host to let you in…
+			</p>
 		{:else}
 			<p class="flex items-center gap-2 text-m text-mist" role="status">
 				<span class="ui-lamp standby"></span>Tuning in…

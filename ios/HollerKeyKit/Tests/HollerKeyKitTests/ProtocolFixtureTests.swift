@@ -77,6 +77,21 @@ struct ProtocolFixtureTests {
         "FloorGrantedMessage": { try roundTrip(FloorGrantedMessage.self, $0) },
         "FloorBusyMessage": { try roundTrip(FloorBusyMessage.self, $0) },
         "FloorRevokedMessage": { try roundTrip(FloorRevokedMessage.self, $0) },
+        "HandRaiseMessage": { try roundTrip(HandRaiseMessage.self, $0) },
+        "HandLowerMessage": { try roundTrip(HandLowerMessage.self, $0) },
+        "HandDismissMessage": { try roundTrip(HandDismissMessage.self, $0) },
+        "HostTransferMessage": { try roundTrip(HostTransferMessage.self, $0) },
+        "RoomLockMessage": { try roundTrip(RoomLockMessage.self, $0) },
+        "RoomLobbyMessage": { try roundTrip(RoomLobbyMessage.self, $0) },
+        "LobbyAdmitMessage": { try roundTrip(LobbyAdmitMessage.self, $0) },
+        "LobbyDeclineMessage": { try roundTrip(LobbyDeclineMessage.self, $0) },
+        "MuteAllMessage": { try roundTrip(MuteAllMessage.self, $0) },
+        "UnmuteAskMessage": { try roundTrip(UnmuteAskMessage.self, $0) },
+        "RoomModeMessage": { try roundTrip(RoomModeMessage.self, $0) },
+        "MemberKickMessage": { try roundTrip(MemberKickMessage.self, $0) },
+        "WaitingMessage": { try roundTrip(WaitingMessage.self, $0) },
+        "MutedMessage": { try roundTrip(MutedMessage.self, $0) },
+        "UnmuteAskedMessage": { try roundTrip(UnmuteAskedMessage.self, $0) },
     ]
 
     static func same(_ typed: Typed, _ context: String) throws {
@@ -113,7 +128,7 @@ struct ProtocolFixtureTests {
             }
         }
         // Every kind of message either way is in the session.
-        #expect(kinds.count == 16, "\(kinds.sorted())")
+        #expect(kinds.count == 31, "\(kinds.sorted())")
     }
 
     @Test func eachSocketSawTheSessionInOrder() throws {

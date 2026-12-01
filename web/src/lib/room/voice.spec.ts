@@ -158,7 +158,11 @@ const ROOM: p.RoomState = {
 	members: [
 		{ member: 1, ref: 'me', callsign: 'Kilo' },
 		{ member: 2, ref: 'them', callsign: 'Lima' }
-	]
+	],
+	locked: false,
+	lobby: false,
+	hands: [],
+	waiting: []
 };
 
 let made: RoomVoice[] = [];

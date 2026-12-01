@@ -45,6 +45,19 @@
  * sockets `floor.revoked` when the server takes it back. The server arms the
  * holder's transmission timer (`floor.ts`) and frees the floor when it runs
  * out, so a stuck key never locks a channel.
+ *
+ * **Moderation (P2.4).** Any member raises or lowers their hand
+ * (`hand.raise`, `hand.lower`). The host (`room.ts` says who that is) may
+ * dismiss a hand, hand the room on (`host.transfer`), lock it (`room.lock`),
+ * turn the waiting lobby on or off (`room.lobby`), admit or decline whoever
+ * waits there (`lobby.admit`, `lobby.decline`), ask everyone else to mute
+ * (`mute.all`, heard as `muted`) or one person to unmute (`unmute.ask`, heard
+ * as `unmute.asked`: only their own gesture unmutes them), switch the mode
+ * (`room.mode`), and kick someone (`member.kick`). A kick takes them out of the
+ * room's voice list at once, which the voice service turns into an MLS
+ * `Remove` and a new epoch, so they cannot open another frame; they cannot
+ * come back while the room runs. Someone waiting in the lobby is in neither
+ * the room nor its voice: they get no voice token until they are admitted.
  */
 import type * as p from '../../protocol-v1.ts';
 import { publicRef, sameText } from '../api/auth.ts';
@@ -70,7 +83,16 @@ import { describe, Invalid, parse } from '../api/validate.ts';
 import type { Voice, VoiceGrantResponse } from '../api/voice.ts';
 import type { RoomMode } from '../db/schema.ts';
 import { DEFAULT_FLOOR, FLOOR_SECONDS_RULE, isFloorSeconds } from './floor.ts';
-import { isRoomId, newRoomId, RoomError, roomName, type Room, type RoomSettings } from './room.ts';
+import {
+	hostKey,
+	isRoomId,
+	newRoomId,
+	RoomError,
+	roomName,
+	type Member,
+	type Room,
+	type RoomSettings
+} from './room.ts';
 import { RoomClosed, RoomRunner, type RoomChanges } from './runner.ts';
 import { CHANNEL_SECONDS, type RoomStore, type StoredInvite } from './store.ts';
 
@@ -96,6 +118,12 @@ export const TOO_MANY_SPOKEN_MESSAGE = 'Too many channel codes tried: wait a min
 export const TOO_MANY_INVITES_MESSAGE = `A room holds at most ${INVITES_PER_ROOM} links that work: revoke one first.`;
 export const DIRECT_INVITE_MESSAGE = 'A Drop a Line call has its one link.';
 export const NO_INVITE_MESSAGE = 'That room has no such link.';
+export const LOCKED_MESSAGE = 'This room is locked: nobody new can join it now.';
+export const BANNED_MESSAGE = 'The host removed you from this room.';
+export const NO_MEMBER_MESSAGE = 'Nobody in the room has that number.';
+export const NOT_WAITING_MESSAGE = 'Nobody by that reference is waiting to get in.';
+export const NOT_YOURSELF_MESSAGE = 'You cannot do that to yourself.';
+export const DIRECT_MODE_MESSAGE = 'A Drop a Line call stays a call.';
 
 export interface RoomsLog {
 	error(line: string): void;
@@ -126,6 +154,28 @@ const notInRoom = () => new RequestError('not_found', NOT_IN_ROOM_MESSAGE);
 
 type FloorRequest =
 	p.FloorClaimMessage | p.FloorReleaseMessage | p.FloorBreakInMessage | p.FloorPolicyMessage;
+
+/** The messages of moderation (P2.4). */
+type ModerationRequest =
+	| p.HandRaiseMessage
+	| p.HandLowerMessage
+	| p.HandDismissMessage
+	| p.HostTransferMessage
+	| p.RoomLockMessage
+	| p.RoomLobbyMessage
+	| p.LobbyAdmitMessage
+	| p.LobbyDeclineMessage
+	| p.MuteAllMessage
+	| p.UnmuteAskMessage
+	| p.RoomModeMessage
+	| p.MemberKickMessage;
+
+const FLOOR_TYPES: ReadonlySet<string> = new Set([
+	'floor.claim',
+	'floor.release',
+	'floor.break_in',
+	'floor.policy'
+]);
 
 /** How a join gets in: through an invite, or by the room's id. */
 type Way =
@@ -186,12 +236,19 @@ export class Rooms implements RoomHandler {
 		guest: GuestRecord,
 		mode: RoomMode,
 		persistent: boolean,
-		floor: p.FloorPolicy | null = null
+		floor: p.FloorPolicy | null = null,
+		lobby = false
 	): Promise<p.CreateRoomResponse> {
 		if (floor && !isFloorSeconds(floor.seconds)) {
 			throw new HttpError(400, `Invalid request: floor.seconds: ${FLOOR_SECONDS_RULE}`);
 		}
-		return this.#make(guest, { mode, persistent, direct: false, floor: floor ?? DEFAULT_FLOOR });
+		return this.#make(guest, {
+			mode,
+			persistent,
+			direct: false,
+			floor: floor ?? DEFAULT_FLOOR,
+			lobby
+		});
 	}
 
 	/** `POST /api/rooms/quick`: Drop a Line, a call of two that rings until the other joins. */
@@ -200,22 +257,32 @@ export class Rooms implements RoomHandler {
 			mode: 'call',
 			persistent: false,
 			direct: true,
-			floor: DEFAULT_FLOOR
+			floor: DEFAULT_FLOOR,
+			lobby: false
 		});
 	}
 
 	async #make(
 		guest: GuestRecord,
-		kind: { mode: RoomMode; persistent: boolean; direct: boolean; floor: p.FloorPolicy }
+		kind: {
+			mode: RoomMode;
+			persistent: boolean;
+			direct: boolean;
+			floor: p.FloorPolicy;
+			lobby: boolean;
+		}
 	): Promise<p.CreateRoomResponse> {
 		if (this.#runners.size >= this.#maxRooms) {
 			throw new HttpError(503, BUSY_MESSAGE, { 'retry-after': '60' });
 		}
+		const id = newRoomId();
 		const settings: RoomSettings = {
-			id: newRoomId(),
+			id,
 			name: roomName(),
 			...kind,
 			floor: { ...kind.floor },
+			// A channel knows its maker after a restart by this alone (Q-17).
+			hostKey: kind.persistent ? hostKey(id, guest.guestId) : null,
 			expiresAt: kind.persistent ? Math.ceil(this.#clock()) + CHANNEL_SECONDS : null
 		};
 		// Drop a Line's link lets one person in; every other room's lasts as long as the room.
@@ -336,8 +403,17 @@ export class Rooms implements RoomHandler {
 	#tell(runner: RoomRunner, changes: RoomChanges): void {
 		const room = runner.room;
 		if (changes.state) {
-			const message: p.RoomMessage = { type: 'room', room: room.view(this.#now()) };
-			for (const socket of room.sockets()) socket.send(message);
+			const now = this.#now();
+			const message: p.RoomMessage = { type: 'room', room: room.view(now) };
+			const host = room.host;
+			// The host's sockets alone see who waits in the lobby.
+			const hostMessage: p.RoomMessage | null = host
+				? { type: 'room', room: room.view(now, true) }
+				: null;
+			for (const member of room.members.values()) {
+				const told = member === host && hostMessage ? hostMessage : message;
+				for (const socket of member.sockets) socket.send(told);
+			}
 		} else if (changes.floor && room.walkie) {
 			const message: p.FloorStateMessage = {
 				type: 'floor.state',
@@ -355,7 +431,7 @@ export class Rooms implements RoomHandler {
 	// The socket's messages after the hello.
 
 	async handle(connection: Connection, message: Record<string, unknown>): Promise<void> {
-		let request: p.JoinMessage | p.LeaveMessage | FloorRequest;
+		let request: p.JoinMessage | p.LeaveMessage | FloorRequest | ModerationRequest;
 		try {
 			request = parse(RoomRequest, message);
 		} catch (failure) {
@@ -364,7 +440,138 @@ export class Rooms implements RoomHandler {
 		}
 		if (request.type === 'join') await this.#join(connection, request);
 		else if (request.type === 'leave') await this.#leave(connection, request.room);
-		else await this.#floor(connection, request);
+		else if (FLOOR_TYPES.has(request.type)) await this.#floor(connection, request as FloorRequest);
+		else await this.#moderate(connection, request as ModerationRequest);
+	}
+
+	/** A message of moderation from a member's socket (P2.4); all but hands are the host's alone. */
+	async #moderate(connection: Connection, request: ModerationRequest): Promise<void> {
+		const runner = this.#runners.get(request.room);
+		const guestId = connection.guest.guestId;
+		if (!runner || !this.#socketsIn.get(connection)?.has(request.room)) throw notInRoom();
+		try {
+			await runner.change(async (room) => {
+				const member = room.members.get(guestId);
+				if (!member || !member.sockets.has(connection)) throw notInRoom();
+				if (request.type === 'hand.raise') {
+					room.raise(guestId);
+					return;
+				}
+				if (request.type === 'hand.lower') {
+					room.lower(guestId);
+					return;
+				}
+				if (room.host?.guestId !== guestId) {
+					throw new RequestError('not_allowed', ONLY_HOST_MESSAGE);
+				}
+				switch (request.type) {
+					case 'hand.dismiss':
+						room.lower(this.#numbered(room, request.member).guestId);
+						return;
+					case 'host.transfer':
+						room.transfer(this.#numbered(room, request.member, false).guestId);
+						return;
+					case 'room.lock':
+						room.setLocked(request.locked);
+						return;
+					case 'room.lobby':
+						if (room.settings.lobby === request.lobby) return;
+						// Stored first: a failed write leaves the room as it was.
+						if (room.settings.persistent) await this.#store.setLobby(room.id, request.lobby);
+						room.setLobby(request.lobby);
+						// Turning the lobby off lets in whoever waits, as far as the room has space.
+						if (!request.lobby) {
+							for (const waiter of [...room.waiting.values()]) {
+								if (room.members.size >= room.capacity) break;
+								await this.#admit(room, waiter.guestId);
+							}
+						}
+						return;
+					case 'lobby.admit': {
+						const waiter = room.waiterByRef(request.ref);
+						if (!waiter) throw new RequestError('not_found', NOT_WAITING_MESSAGE);
+						if (room.members.size >= room.capacity) {
+							throw new RequestError('room_full', 'This room is full.');
+						}
+						await this.#admit(room, waiter.guestId);
+						return;
+					}
+					case 'lobby.decline': {
+						const waiter = room.waiterByRef(request.ref);
+						if (!waiter) throw new RequestError('not_found', NOT_WAITING_MESSAGE);
+						for (const socket of room.unwait(waiter.guestId)) {
+							this.#untrack(socket, room.id);
+							socket.send({ type: 'left', room: room.id, reason: 'declined' });
+						}
+						return;
+					}
+					case 'mute.all': {
+						const muted: p.MutedMessage = { type: 'muted', room: room.id };
+						for (const other of room.members.values()) {
+							if (other.guestId === guestId) continue;
+							for (const socket of other.sockets) socket.send(muted);
+						}
+						return;
+					}
+					case 'unmute.ask': {
+						const asked: p.UnmuteAskedMessage = { type: 'unmute.asked', room: room.id };
+						for (const socket of this.#numbered(room, request.member, false).sockets) {
+							socket.send(asked);
+						}
+						return;
+					}
+					case 'room.mode': {
+						if (room.settings.mode === request.mode) return;
+						if (room.settings.direct) throw new RequestError('not_allowed', DIRECT_MODE_MESSAGE);
+						if (room.settings.persistent) await this.#store.setMode(room.id, request.mode);
+						room.setMode(request.mode);
+						return;
+					}
+					case 'member.kick': {
+						const kicked = this.#numbered(room, request.member, false);
+						for (const socket of room.kick(kicked.guestId)) {
+							this.#untrack(socket, room.id);
+							socket.send({ type: 'left', room: room.id, reason: 'kicked' });
+						}
+						this.#forgetMembership(kicked.guestId, room.id);
+						return;
+					}
+				}
+			});
+		} catch (failure) {
+			if (failure instanceof RoomClosed) throw notInRoom();
+			throw failure;
+		}
+	}
+
+	/** The member going by `number`, who may be the asker only if `self`. */
+	#numbered(room: Room, number: number, self = true): Member {
+		const found = room.byNumber(number);
+		if (!found) throw new RequestError('not_found', NO_MEMBER_MESSAGE);
+		if (!self && found.guestId === room.host?.guestId) {
+			throw new RequestError('bad_request', NOT_YOURSELF_MESSAGE);
+		}
+		return found;
+	}
+
+	/** Let someone waiting in the lobby in, with every socket they knocked from. */
+	async #admit(room: Room, guestId: string): Promise<void> {
+		const waiter = room.waiting.get(guestId);
+		if (!waiter) return;
+		const sockets = [...room.unwait(guestId)];
+		for (const socket of sockets) {
+			room.join(guestId, waiter.callsign, socket);
+			this.#track(socket, guestId, room.id);
+		}
+		await this.#keepChannel(room);
+	}
+
+	/** Someone new joined a Persistent Channel: it is kept 30 more days (Q-9). */
+	async #keepChannel(room: Room): Promise<void> {
+		if (!room.settings.persistent) return;
+		const expiresAt = Math.ceil(this.#clock()) + CHANNEL_SECONDS;
+		await this.#store.touch(room.id, expiresAt);
+		room.settings.expiresAt = expiresAt;
 	}
 
 	/** A floor message from a socket in a Walkie-Talkie channel (P2.3). */
@@ -523,7 +730,13 @@ export class Rooms implements RoomHandler {
 				const member = room.members.has(guestId);
 				const admitted = room.admitted.has(guestId);
 				if (way.by === 'id' && !admitted) throw notFound();
-				if (!member && room.members.size >= room.capacity) {
+				if (room.banned.has(guestId)) throw new RequestError('not_allowed', BANNED_MESSAGE);
+				// Whoever the room let in before, and its maker, come back past a lock and the lobby.
+				const known = admitted || room.isMaker(guestId);
+				if (!known && room.locked) throw new RoomError('room_locked', LOCKED_MESSAGE);
+				// With nobody in the room there is no host to answer a knock.
+				const knocks = !known && room.settings.lobby && !room.empty;
+				if (!member && !knocks && room.members.size >= room.capacity) {
 					throw new RoomError(
 						'room_full',
 						room.settings.direct ? 'This call already has two people.' : 'This room is full.'
@@ -536,16 +749,22 @@ export class Rooms implements RoomHandler {
 				} else if (!admitted && way.by === 'store') {
 					if (!(await this.#store.use(way.invite, this.#clock()))) throw notFound();
 				}
+				if (knocks) {
+					// Outside the room and its voice until the host answers.
+					room.knock(guestId, guest.callsign, connection);
+					this.#trackSocket(connection, room.id);
+					connection.send({ type: 'waiting', room: room.id, name: room.settings.name });
+					return;
+				}
 				const added = room.join(guestId, guest.callsign, connection);
 				this.#track(connection, guestId, room.id);
 				this.#cancel(room.id);
-				if (added && room.settings.persistent) {
-					const expiresAt = Math.ceil(this.#clock()) + CHANNEL_SECONDS;
-					await this.#store.touch(room.id, expiresAt);
-					room.settings.expiresAt = expiresAt;
-				}
+				if (added) await this.#keepChannel(room);
 				// Another socket of a member changes nothing the others see: it alone hears the room.
-				if (!added) connection.send({ type: 'room', room: room.view(this.#now()) });
+				if (!added) {
+					const host = room.host?.guestId === guestId;
+					connection.send({ type: 'room', room: room.view(this.#now(), host) });
+				}
 			});
 		} catch (failure) {
 			// A channel that emptied and left memory as this join waited is
@@ -583,9 +802,15 @@ export class Rooms implements RoomHandler {
 	async #leave(connection: Connection, roomId: string): Promise<void> {
 		const runner = this.#runners.get(roomId);
 		const guestId = connection.guest.guestId;
-		if (!runner || !this.#memberOf.get(guestId)?.has(roomId)) throw notInRoom();
+		const waits = runner?.room.waiting.get(guestId)?.sockets.has(connection) ?? false;
+		if (!runner || (!waits && !this.#memberOf.get(guestId)?.has(roomId))) throw notInRoom();
 		try {
 			await runner.change((room) => {
+				// Someone waiting stops knocking.
+				for (const socket of room.unwait(guestId)) {
+					this.#untrack(socket, room.id);
+					socket.send({ type: 'left', room: room.id, reason: 'left' });
+				}
 				for (const socket of room.leave(guestId)) {
 					this.#untrack(socket, room.id);
 					socket.send({ type: 'left', room: room.id, reason: 'left' });
@@ -629,7 +854,9 @@ export class Rooms implements RoomHandler {
 			let left = false;
 			try {
 				await runner.change((room) => {
-					if (!room.admitted.has(guestId) && !room.members.has(guestId)) return;
+					const known =
+						room.admitted.has(guestId) || room.members.has(guestId) || room.waiting.has(guestId);
+					if (!known) return;
 					const sockets = room.forget(guestId);
 					left = sockets.size > 0;
 					for (const socket of sockets) this.#untrack(socket, room.id);
@@ -723,12 +950,17 @@ export class Rooms implements RoomHandler {
 	}
 
 	#track(socket: Attached, guestId: string, roomId: string): void {
-		let rooms = this.#socketsIn.get(socket);
-		if (!rooms) this.#socketsIn.set(socket, (rooms = new Set()));
-		rooms.add(roomId);
+		this.#trackSocket(socket, roomId);
 		let memberOf = this.#memberOf.get(guestId);
 		if (!memberOf) this.#memberOf.set(guestId, (memberOf = new Set()));
 		memberOf.add(roomId);
+	}
+
+	/** The socket is in the room, as a member's or as one waiting in its lobby. */
+	#trackSocket(socket: Attached, roomId: string): void {
+		let rooms = this.#socketsIn.get(socket);
+		if (!rooms) this.#socketsIn.set(socket, (rooms = new Set()));
+		rooms.add(roomId);
 	}
 
 	#untrack(socket: Attached, roomId: string): void {
@@ -770,6 +1002,11 @@ export class Rooms implements RoomHandler {
 	 */
 	async #closeIfEmpty(runner: RoomRunner): Promise<void> {
 		if (!(await runner.closeIf((room) => room.empty))) return;
+		// Whoever still waits in the lobby hears that the room is gone.
+		for (const socket of runner.room.waitingSockets()) {
+			this.#untrack(socket, runner.id);
+			socket.send({ type: 'left', room: runner.id, reason: 'closed' });
+		}
 		this.#cancel(runner.id);
 		this.#stopFloor(runner.id);
 		if (this.#runners.get(runner.id) === runner) this.#runners.delete(runner.id);

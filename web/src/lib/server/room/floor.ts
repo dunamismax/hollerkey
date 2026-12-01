@@ -103,6 +103,13 @@ export class Floor {
 		return true;
 	}
 
+	/** The room left Walkie-Talkie mode: nobody holds the floor (P2.4). */
+	clear(): boolean {
+		if (!this.holder) return false;
+		this.#free();
+		return true;
+	}
+
 	/** A socket closed: whether it held the floor. */
 	dropSocket(socket: Attached): boolean {
 		if (this.holder?.socket !== socket) return false;

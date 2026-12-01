@@ -43,7 +43,10 @@ const SERVER_TYPES: Record<p.ServerMessage['type'], string> = {
 	'floor.state': 'FloorStateMessage',
 	'floor.granted': 'FloorGrantedMessage',
 	'floor.busy': 'FloorBusyMessage',
-	'floor.revoked': 'FloorRevokedMessage'
+	'floor.revoked': 'FloorRevokedMessage',
+	waiting: 'WaitingMessage',
+	muted: 'MutedMessage',
+	'unmute.asked': 'UnmuteAskedMessage'
 };
 const CLIENT_TYPES: Record<p.ClientMessage['type'], string> = {
 	hello: 'HelloMessage',
@@ -52,7 +55,19 @@ const CLIENT_TYPES: Record<p.ClientMessage['type'], string> = {
 	'floor.claim': 'FloorClaimMessage',
 	'floor.release': 'FloorReleaseMessage',
 	'floor.break_in': 'FloorBreakInMessage',
-	'floor.policy': 'FloorPolicyMessage'
+	'floor.policy': 'FloorPolicyMessage',
+	'hand.raise': 'HandRaiseMessage',
+	'hand.lower': 'HandLowerMessage',
+	'hand.dismiss': 'HandDismissMessage',
+	'host.transfer': 'HostTransferMessage',
+	'room.lock': 'RoomLockMessage',
+	'room.lobby': 'RoomLobbyMessage',
+	'lobby.admit': 'LobbyAdmitMessage',
+	'lobby.decline': 'LobbyDeclineMessage',
+	'mute.all': 'MuteAllMessage',
+	'unmute.ask': 'UnmuteAskMessage',
+	'room.mode': 'RoomModeMessage',
+	'member.kick': 'MemberKickMessage'
 };
 
 /** Fields whose strings are random, and the stand-in each is written as. */
@@ -275,6 +290,66 @@ async function record() {
 		{ type: 'CreateInviteRequest', json: { expires_in: 60, max_uses: null, spoken: false } },
 		null
 	);
+	// Moderation (P2.4), in a meeting with a waiting lobby: a knock admitted, hands
+	// raised, dismissed and lowered, mute all and an unmute asked, a lock that
+	// refuses a newcomer, a knock declined, a mode switch, the host handed on and
+	// back, the lobby off, and a kick that keeps its guest out.
+	const charlie = (await call('POST', '/api/session', null, null, 'SessionResponse')).cookie!;
+	const delta = (await call('POST', '/api/session', null, null, 'SessionResponse')).cookie!;
+	const echo = (await call('POST', '/api/session', null, null, 'SessionResponse')).cookie!;
+	const meeting = (await call(
+		'POST',
+		'/api/rooms',
+		charlie,
+		{
+			type: 'CreateRoomRequest',
+			json: { mode: 'meeting', persistent: false, floor: null, lobby: true }
+		},
+		'CreateRoomResponse'
+	)) as { json: p.CreateRoomResponse };
+	const hall = meeting.json.room.id;
+	const code = meeting.json.invite.code;
+	const c = socket('charlie', charlie);
+	const d = socket('delta', delta);
+	const e = socket('echo', echo);
+	await c.say({ type: 'hello', protocol: 1 });
+	await c.say({ type: 'join', room: hall, invite: null });
+	await d.say({ type: 'hello', protocol: 1 });
+	await d.say({ type: 'join', room: null, invite: code });
+	c.heard();
+	const deltaRef = (c.client.state(hall) as p.RoomState).waiting[0].ref;
+	await c.say({ type: 'lobby.admit', room: hall, ref: deltaRef });
+	d.heard();
+	const deltaNumber = (d.client.state(hall) as p.RoomState).members[1].member;
+	await d.say({ type: 'hand.raise', room: hall });
+	await c.say({ type: 'hand.dismiss', room: hall, member: deltaNumber });
+	await d.say({ type: 'hand.raise', room: hall });
+	await d.say({ type: 'hand.lower', room: hall });
+	await c.say({ type: 'mute.all', room: hall });
+	await c.say({ type: 'unmute.ask', room: hall, member: deltaNumber });
+	d.heard();
+	await c.say({ type: 'room.lock', room: hall, locked: true });
+	await e.say({ type: 'hello', protocol: 1 });
+	await e.say({ type: 'join', room: null, invite: code });
+	await c.say({ type: 'room.lock', room: hall, locked: false });
+	await e.say({ type: 'join', room: null, invite: code });
+	c.heard();
+	const echoRef = (c.client.state(hall) as p.RoomState).waiting[0].ref;
+	await c.say({ type: 'lobby.decline', room: hall, ref: echoRef });
+	e.heard();
+	await c.say({ type: 'room.mode', room: hall, mode: 'walkie_talkie' });
+	await c.say({ type: 'host.transfer', room: hall, member: deltaNumber });
+	d.heard();
+	const charlieNumber = (d.client.state(hall) as p.RoomState).members[0].member;
+	await d.say({ type: 'host.transfer', room: hall, member: charlieNumber });
+	c.heard();
+	await c.say({ type: 'room.lobby', room: hall, lobby: false });
+	d.heard();
+	await c.say({ type: 'member.kick', room: hall, member: deltaNumber });
+	d.heard();
+	await d.say({ type: 'join', room: null, invite: code });
+	c.heard();
+
 	s.rooms.stop();
 	return { http, sockets };
 }

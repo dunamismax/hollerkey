@@ -7,9 +7,10 @@
 // It holds what the server serves so far: the configuration, guest sessions,
 // the socket's opening, rooms (P2.1: making one, Drop a Line, joining and
 // leaving, voice tokens), a Walkie-Talkie channel's floor (P2.3) and invites
-// (P2.2: link policies, spoken codes, rotation and revocation). Each later
-// step adds the messages of what it builds (moderation) here, with the code
-// that serves them.
+// (P2.2: link policies, spoken codes, rotation and revocation), safety records
+// (P2.5a) and moderation (P2.4: hands, the host, lock, the waiting lobby,
+// mute all, mode switches, kicks). Each later step adds the messages of what
+// it builds here, with the code that serves them.
 //
 // Keep this layout: type declarations only, in alphabetical order, each union
 // on one line, and field names in snake_case as they are on the wire.
@@ -22,9 +23,21 @@ export type ClientMessage =
 	| FloorClaimMessage
 	| FloorPolicyMessage
 	| FloorReleaseMessage
+	| HandDismissMessage
+	| HandLowerMessage
+	| HandRaiseMessage
 	| HelloMessage
+	| HostTransferMessage
 	| JoinMessage
-	| LeaveMessage;
+	| LeaveMessage
+	| LobbyAdmitMessage
+	| LobbyDeclineMessage
+	| MemberKickMessage
+	| MuteAllMessage
+	| RoomLobbyMessage
+	| RoomLockMessage
+	| RoomModeMessage
+	| UnmuteAskMessage;
 
 /** `GET /api/config`: what a client needs to know before it does anything. */
 export interface ConfigResponse {
@@ -69,6 +82,8 @@ export interface CreateRoomRequest {
 	persistent: boolean;
 	/** A Walkie-Talkie channel's floor; null (or left out) for the default, Single-Speaker Floor Control for 60 seconds (Q-18). Other modes ignore it. */
 	floor: FloorPolicy | null;
+	/** Newcomers knock and wait for the host to let them in (the waiting lobby); false or left out to let them straight in. Build 1 of the app leaves it out. */
+	lobby?: boolean;
 }
 
 /** `POST /api/rooms` and `POST /api/rooms/quick` answer with the room made and its first invite. */
@@ -79,7 +94,13 @@ export interface CreateRoomResponse {
 
 /** Stable codes clients branch on. */
 export type ErrorCode =
-	'bad_request' | 'unauthorized' | 'rate_limited' | 'not_found' | 'room_full' | 'not_allowed';
+	| 'bad_request'
+	| 'unauthorized'
+	| 'rate_limited'
+	| 'not_found'
+	| 'room_full'
+	| 'not_allowed'
+	| 'room_locked';
 
 /** A refused message. Nothing changed. */
 export interface ErrorMessage {
@@ -185,16 +206,46 @@ export interface GuestResponse {
 	callsign: string;
 }
 
+/** The host lowers someone's raised hand. */
+export interface HandDismissMessage {
+	type: 'hand.dismiss';
+	room: string;
+	/** Their member number. */
+	member: number;
+}
+
+/** A member lowers their own hand. */
+export interface HandLowerMessage {
+	type: 'hand.lower';
+	room: string;
+}
+
+/** A member raises their hand: they join the end of the room's queue to speak. */
+export interface HandRaiseMessage {
+	type: 'hand.raise';
+	room: string;
+}
+
 /** The first message on every socket. */
 export interface HelloMessage {
 	type: 'hello';
 	protocol: 1;
 }
 
+/** The host hands the room to another member, who becomes its host. */
+export interface HostTransferMessage {
+	type: 'host.transfer';
+	room: string;
+	member: number;
+}
+
 /** Every HTTP error: a status code and a sentence for the person. */
 export interface HttpError {
 	detail: string;
 }
+
+/** How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th. */
+export type InviteKind = 'permanent' | 'expiring' | 'one_time' | 'max_uses';
 
 /** A way into a room: its code, and the path of its link on the server's own origin. */
 export interface InviteLink {
@@ -213,9 +264,6 @@ export interface InviteLink {
 	/** How many people it lets in: 1 for a one-time invite; null for anyone. */
 	max_uses: number | null;
 }
-
-/** How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th. */
-export type InviteKind = 'permanent' | 'expiring' | 'one_time' | 'max_uses';
 
 /**
  * Join a room, by an invite's code (a link's, or a spoken `XXXX-XXXX`) or, for a guest the room admitted before
@@ -241,8 +289,46 @@ export interface LeftMessage {
 	reason: LeftReason;
 }
 
-/** Why a socket is no longer in a room: the guest left it, or it closed. */
-export type LeftReason = 'left' | 'closed';
+/** Why a socket is no longer in a room: the guest left it, it closed, the host removed them, or the host turned their knock down. */
+export type LeftReason = 'left' | 'closed' | 'kicked' | 'declined';
+
+/** The host lets someone waiting in the lobby into the room. */
+export interface LobbyAdmitMessage {
+	type: 'lobby.admit';
+	room: string;
+	/** The waiting person's reference. */
+	ref: string;
+}
+
+/** The host turns down someone waiting in the lobby: they never enter the room or its voice. */
+export interface LobbyDeclineMessage {
+	type: 'lobby.decline';
+	room: string;
+	ref: string;
+}
+
+/**
+ * The host removes a member: their sockets leave the room, the voice service
+ * removes them from the room's MLS group at once, and they cannot come back
+ * while the room runs.
+ */
+export interface MemberKickMessage {
+	type: 'member.kick';
+	room: string;
+	member: number;
+}
+
+/** The host asks everyone else to mute. */
+export interface MuteAllMessage {
+	type: 'mute.all';
+	room: string;
+}
+
+/** The host asked this guest to mute: the client mutes its microphone. It never unmutes one by itself. */
+export interface MutedMessage {
+	type: 'muted';
+	room: string;
+}
 
 /** Someone this guest muted or blocked. */
 export interface Relation {
@@ -263,6 +349,20 @@ export interface RenameGuestRequest {
 	callsign: string | null;
 }
 
+/** The host turns the waiting lobby on or off. Turning it off lets everyone waiting in. */
+export interface RoomLobbyMessage {
+	type: 'room.lobby';
+	room: string;
+	lobby: boolean;
+}
+
+/** The host locks the room, or unlocks it. A locked room lets nobody new in; whoever it admitted before may come back. */
+export interface RoomLockMessage {
+	type: 'room.lock';
+	room: string;
+	locked: boolean;
+}
+
 /** One person in a room. */
 export interface RoomMember {
 	/** Their number in the room's voice, kept while they stay. */
@@ -279,6 +379,13 @@ export interface RoomMessage {
 
 /** The three voice modes (D-4). */
 export type RoomMode = 'walkie_talkie' | 'call' | 'meeting';
+
+/** The host switches the room's mode live. Nobody leaves the room or its voice. */
+export interface RoomModeMessage {
+	type: 'room.mode';
+	room: string;
+	mode: RoomMode;
+}
 
 /** A room as its members see it. */
 export interface RoomState {
@@ -301,6 +408,14 @@ export interface RoomState {
 	floor: FloorState | null;
 	/** In the order they joined. */
 	members: RoomMember[];
+	/** Locked: nobody new gets in. */
+	locked: boolean;
+	/** Newcomers wait in the lobby until the host lets them in. */
+	lobby: boolean;
+	/** The member numbers of raised hands, the first raised first. */
+	hands: number[];
+	/** Who waits in the lobby, the first to knock first: only the host's sockets see them, and others an empty list. */
+	waiting: WaitingGuest[];
 }
 
 /** A Drop a Line call rings until the second person joins, and is open from then. Every other room is open. */
@@ -322,7 +437,10 @@ export type ServerMessage =
 	| FloorStateMessage
 	| FloorGrantedMessage
 	| FloorBusyMessage
-	| FloorRevokedMessage;
+	| FloorRevokedMessage
+	| WaitingMessage
+	| MutedMessage
+	| UnmuteAskedMessage;
 
 /** `POST /api/session`: the guest this client is, made on its first visit. */
 export interface SessionResponse {
@@ -338,6 +456,19 @@ export interface SetRelationRequest {
 	kind: RelationKind;
 }
 
+/** The host asks a member to unmute. Only that person's own gesture unmutes them. */
+export interface UnmuteAskMessage {
+	type: 'unmute.ask';
+	room: string;
+	member: number;
+}
+
+/** The host asked this guest to unmute: the client shows the request and waits for their gesture. */
+export interface UnmuteAskedMessage {
+	type: 'unmute.asked';
+	room: string;
+}
+
 /** `POST /api/rooms/{id}/voice`: a member's way into the room's voice, admitted once within a minute. */
 export interface VoiceGrantResponse {
 	room: string;
@@ -346,6 +477,20 @@ export interface VoiceGrantResponse {
 	token: string;
 	/** The voice service's path on the server's own origin: `/voice`. */
 	url: string;
+}
+
+/** Someone waiting in the lobby, as the host sees them: their callsign and nothing more. */
+export interface WaitingGuest {
+	ref: string;
+	callsign: string;
+}
+
+/** This socket knocked: it waits in the room's lobby for the host, outside the room and its voice. */
+export interface WaitingMessage {
+	type: 'waiting';
+	room: string;
+	/** The room's name, for the waiting screen. */
+	name: string;
 }
 
 /** The answer to a `hello`: the socket is open as this guest. */

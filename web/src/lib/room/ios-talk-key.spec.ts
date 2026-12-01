@@ -44,7 +44,11 @@ function room(floor: p.FloorState | null, members = [0, 1], id = ROOM): p.Server
 				member,
 				ref: member === 1 ? 'me' : `them${member}`,
 				callsign: names[member] ?? 'Someone'
-			}))
+			})),
+			locked: false,
+			lobby: false,
+			hands: [],
+			waiting: []
 		}
 	};
 }

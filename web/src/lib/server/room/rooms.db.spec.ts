@@ -5,12 +5,13 @@
 // revoked, rotated away or past use.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type * as p from '../../protocol-v1.ts';
-import { issueSession } from '../api/auth.ts';
+import { issueSession, publicRef } from '../api/auth.ts';
 import { inviteHash, spokenHash } from '../api/invites.ts';
 import { createRuntime, type Runtime } from '../api/runtime.ts';
 import { migrate } from '../db/migrate.ts';
 import { execute, resetDatabase, testDatabaseUrl } from '../db/testing.ts';
 import { Client } from './rooms.testing.ts';
+import { hostKey } from './room.ts';
 import { CHANNEL_SECONDS } from './store.ts';
 
 const url = testDatabaseUrl();
@@ -115,7 +116,7 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 				id: made.room.id,
 				name: made.room.name,
 				mode: 'meeting',
-				options: { floor: { control: 'single', seconds: 60 } },
+				options: { floor: { control: 'single', seconds: 60 }, lobby: false },
 				status: 'open'
 			}
 		]);
@@ -251,15 +252,13 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		expect(lateExpiring.client.last).toMatchObject({ type: 'error', code: 'not_found' });
 
 		// The host revokes the counted link: its row goes. After a restart the
-		// channel's host is whoever has been in it longest, here the caller.
+		// channel's maker takes the host back on returning (Q-17, P2.4); the
+		// caller, host until then, may revoke no more.
 		const back = await new Client(second.sockets, maker.cookie).open();
 		await back.join({ invite: made.invite.code });
-		const revoked = await send(
-			second.api,
-			'DELETE',
-			`/api/rooms/${made.room.id}/invites/${counted.id}`,
-			caller.cookie
-		);
+		const path = `/api/rooms/${made.room.id}/invites/${counted.id}`;
+		expect((await send(second.api, 'DELETE', path, caller.cookie)).status).toBe(403);
+		const revoked = await send(second.api, 'DELETE', path, maker.cookie);
 		expect(revoked.status).toBe(204);
 		expect(
 			await rows('SELECT 1 FROM room_invites WHERE code_hash = $1', [inviteHash(counted.code)])
@@ -276,7 +275,7 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 			second.api,
 			'POST',
 			`/api/rooms/${made.room.id}/invites/rotate`,
-			caller.cookie,
+			maker.cookie,
 			{ spoken: true }
 		);
 		expect(rotated.status).toBe(200);
@@ -339,7 +338,7 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 			floor: { control: 'open', seconds: 120, holder: null }
 		});
 		expect(await rows('SELECT options FROM rooms')).toEqual([
-			{ options: { floor: { control: 'open', seconds: 120 } } }
+			{ options: { floor: { control: 'open', seconds: 120 }, lobby: false } }
 		]);
 		await first.close();
 
@@ -363,6 +362,75 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		});
 	});
 
+	it('keeps a channel’s lobby, mode and maker’s key through a restart, and writes no row for a moderated ephemeral room (P2.4)', async () => {
+		const first = runtime();
+		await first.start();
+		const maker = await person(first);
+		const made = await make(first, maker.cookie, {
+			mode: 'meeting',
+			persistent: true,
+			lobby: true
+		});
+		const room = made.room.id;
+		await maker.client.join({ room });
+		await maker.client.say({ type: 'room.mode', room, mode: 'call' });
+		const [row] = await rows('SELECT mode, options, host_token_hash FROM rooms');
+		expect(row).toEqual({
+			mode: 'call',
+			options: { floor: { control: 'single', seconds: 60 }, lobby: true },
+			host_token_hash: hostKey(room, maker.guest.guestId)
+		});
+		// The row names nobody: no guest id or reference is in it.
+		const text = JSON.stringify(await rows('SELECT * FROM rooms'));
+		expect(text).not.toContain(maker.guest.guestId);
+		expect(text).not.toContain(publicRef(maker.guest.guestId));
+		await first.close();
+
+		// After a restart: someone else gets in first (nobody to knock to) and is host,
+		// until the maker comes back through the link and takes it.
+		const next = runtime();
+		await next.start();
+		const early = await person(next);
+		await early.client.join({ invite: made.invite.code });
+		expect(early.client.state(room)).toMatchObject({ mode: 'call', lobby: true, host: 0 });
+		const late = await person(next);
+		await late.client.join({ invite: made.invite.code });
+		expect(late.client.last).toMatchObject({ type: 'waiting', room });
+		const back = await new Client(next.sockets, maker.cookie).open();
+		await back.join({ invite: made.invite.code });
+		const state = back.state(room);
+		expect(state?.host).toBe(
+			state?.members.find((one) => one.callsign === maker.guest.callsign)?.member
+		);
+		expect(state?.waiting.map((one) => one.callsign)).toEqual([late.guest.callsign]);
+		await back.say({ type: 'room.lobby', room, lobby: false });
+		expect((await rows('SELECT options FROM rooms'))[0].options).toMatchObject({ lobby: false });
+		expect(back.state(room)?.members).toHaveLength(3);
+
+		// An ephemeral meeting with its lobby, lock, hands and a kick still writes nothing.
+		const loose = await make(next, maker.cookie, {
+			mode: 'meeting',
+			persistent: false,
+			lobby: true
+		});
+		await back.join({ room: loose.room.id });
+		await late.client.join({ invite: loose.invite.code });
+		await back.say({
+			type: 'lobby.admit',
+			room: loose.room.id,
+			ref: publicRef(late.guest.guestId)
+		});
+		await late.client.say({ type: 'hand.raise', room: loose.room.id });
+		await back.say({ type: 'room.lock', room: loose.room.id, locked: true });
+		const lateNumber = back
+			.state(loose.room.id)
+			?.members.find((one) => one.callsign === late.guest.callsign)?.member as number;
+		await back.say({ type: 'member.kick', room: loose.room.id, member: lateNumber });
+		expect(late.client.last).toEqual({ type: 'left', room: loose.room.id, reason: 'kicked' });
+		expect(await rows('SELECT id FROM rooms')).toEqual([{ id: room }]);
+		expect(await rows('SELECT count(*)::int AS n FROM room_invites')).toEqual([{ n: 1 }]);
+	});
+
 	it('checks as a release candidate that every open channel restores, changing nothing', async () => {
 		const live = runtime();
 		const maker = await person(live);
@@ -379,7 +447,7 @@ describe.skipIf(!url)('rooms on PostgreSQL', () => {
 		expect(await candidate.candidateChecks.rooms()).toBe(false);
 		await execute(
 			database,
-			`UPDATE rooms SET options = '{"floor": {"control": "single", "seconds": 60}}'::jsonb`
+			`UPDATE rooms SET options = '{"floor": {"control": "single", "seconds": 60}, "lobby": false}'::jsonb`
 		);
 		expect(JSON.stringify(await rows('SELECT * FROM rooms, room_invites'))).toBe(before);
 	});

@@ -36,7 +36,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -148,7 +152,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [
@@ -275,7 +283,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -399,7 +411,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -525,7 +541,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -631,7 +651,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -727,7 +751,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -834,7 +862,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -989,7 +1021,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1086,7 +1122,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1124,7 +1164,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1253,7 +1297,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1352,7 +1400,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1446,7 +1498,11 @@
 									"ref": "them2",
 									"callsign": "Relay Fox 3"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1510,7 +1566,11 @@
 									"ref": "them2",
 									"callsign": "Relay Fox 3"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [
@@ -1564,7 +1624,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],
@@ -1670,7 +1734,11 @@
 									"ref": "me",
 									"callsign": "Night Owl 7"
 								}
-							]
+							],
+							"locked": false,
+							"lobby": false,
+							"hands": [],
+							"waiting": []
 						}
 					},
 					"did": [],

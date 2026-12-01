@@ -63,6 +63,10 @@ export interface RoomStore {
 	touch(roomId: string, expiresAt: number): Promise<void>;
 	/** The host changed the channel's floor (P2.3). */
 	setFloor(roomId: string, floor: p.FloorPolicy): Promise<void>;
+	/** The host switched the channel's mode (P2.4). */
+	setMode(roomId: string, mode: RoomMode): Promise<void>;
+	/** The host turned the channel's waiting lobby on or off (P2.4). */
+	setLobby(roomId: string, lobby: boolean): Promise<void>;
 	/**
 	 * Remove the channels unused past their time, with their invites, and the
 	 * invites that no longer work; says how many channels.
@@ -146,6 +150,16 @@ export class MemoryRoomStore implements RoomStore {
 		if (room) room.floor = { ...floor };
 	}
 
+	async setMode(roomId: string, mode: RoomMode): Promise<void> {
+		const room = this.#rooms.get(roomId);
+		if (room) room.mode = mode;
+	}
+
+	async setLobby(roomId: string, lobby: boolean): Promise<void> {
+		const room = this.#rooms.get(roomId);
+		if (room) room.lobby = lobby;
+	}
+
 	async expire(now: number): Promise<number> {
 		let gone = 0;
 		for (const [id, room] of this.#rooms) {
@@ -181,6 +195,7 @@ function restore(row: {
 	name: string;
 	mode: string;
 	options: unknown;
+	hostTokenHash: string | null;
 	expiresAt: number | null;
 }): RoomSettings | null {
 	if (!isRoomId(row.id) || !isMode(row.mode)) return null;
@@ -195,7 +210,9 @@ function restore(row: {
 		direct: false,
 		expiresAt: row.expiresAt,
 		// A row from before P2.3, or one this release cannot read, gets the default floor.
-		floor: floorPolicyOf((row.options as Record<string, unknown>).floor)
+		floor: floorPolicyOf((row.options as Record<string, unknown>).floor),
+		lobby: (row.options as Record<string, unknown>).lobby === true,
+		hostKey: row.hostTokenHash
 	};
 }
 
@@ -257,7 +274,8 @@ export class DatabaseRoomStore implements RoomStore {
 				id: room.id,
 				name: room.name,
 				mode: room.mode,
-				options: { floor: { ...room.floor } },
+				options: { floor: { ...room.floor }, lobby: room.lobby },
+				hostTokenHash: room.hostKey,
 				expiresAt: room.expiresAt === null ? null : new Date(room.expiresAt * 1000)
 			});
 			await tx.insert(roomInvites).values(inviteRow(invite));
@@ -278,6 +296,7 @@ export class DatabaseRoomStore implements RoomStore {
 				name: rooms.name,
 				mode: rooms.mode,
 				options: rooms.options,
+				hostTokenHash: rooms.hostTokenHash,
 				expiresAt: epochOf(rooms.expiresAt)
 			})
 			.from(roomInvites)
@@ -369,12 +388,23 @@ export class DatabaseRoomStore implements RoomStore {
 	}
 
 	async setFloor(roomId: string, floor: p.FloorPolicy): Promise<void> {
-		// The other options P2.4 adds stay as they are.
+		// The other options (the lobby) stay as they are.
 		await this.db
 			.update(rooms)
 			.set({
 				options: sql`${rooms.options} || jsonb_build_object('floor', ${JSON.stringify(floor)}::jsonb)`
 			})
+			.where(eq(rooms.id, roomId));
+	}
+
+	async setMode(roomId: string, mode: RoomMode): Promise<void> {
+		await this.db.update(rooms).set({ mode }).where(eq(rooms.id, roomId));
+	}
+
+	async setLobby(roomId: string, lobby: boolean): Promise<void> {
+		await this.db
+			.update(rooms)
+			.set({ options: sql`${rooms.options} || jsonb_build_object('lobby', ${lobby}::boolean)` })
 			.where(eq(rooms.id, roomId));
 	}
 
@@ -398,6 +428,7 @@ export class DatabaseRoomStore implements RoomStore {
 				name: rooms.name,
 				mode: rooms.mode,
 				options: rooms.options,
+				hostTokenHash: rooms.hostTokenHash,
 				expiresAt: epochOf(rooms.expiresAt)
 			})
 			.from(rooms)

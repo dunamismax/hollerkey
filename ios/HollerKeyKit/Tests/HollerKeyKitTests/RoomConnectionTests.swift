@@ -189,6 +189,7 @@ final class Harness {
                 "status": "open", "capacity": 50, "expires_at": NSNull(), "host": 0,
                 "floor": ["control": "single", "seconds": 60, "holder": NSNull(), "left_ms": NSNull()],
                 "members": (0..<members).map { ["member": $0, "ref": "ref-\($0 + 1)", "callsign": "Name \($0)"] },
+                "locked": false, "lobby": false, "hands": [Int](), "waiting": [[String: Any]](),
             ] as [String: Any],
         ]
     }
@@ -452,7 +453,7 @@ final class Harness {
             case let .guest(guest): #expect(h.connection.guest?.callsign == guest.callsign, "\(name) step \(n)")
             case let .welcome(welcome): #expect(h.connection.guest == welcome)
             case let .error(error): #expect(h.connection.notice?.text == error.message, "\(name) step \(n)")
-            case .floorGranted, .floorBusy, .floorRevoked, .left, .unknown: break
+            case .floorGranted, .floorBusy, .floorRevoked, .left, .waiting, .muted, .unmuteAsked, .unknown: break
             }
             #expect(h.connection.ended == nil, "\(name) step \(n)")
         }
@@ -475,6 +476,10 @@ final class Harness {
         case let .join(m): #expect(connection.join(invite: try #require(m.invite)))
         case let .leave(m): #expect(m.room == connection.room?.id); connection.leave()
         case .hello: Issue.record("a second hello")
+        // Moderation (P2.4) is in the recording's other sockets: the app sends it from P4.3b.
+        case .handRaise, .handLower, .handDismiss, .hostTransfer, .roomLock, .roomLobby,
+             .lobbyAdmit, .lobbyDecline, .muteAll, .unmuteAsk, .roomMode, .memberKick:
+            Issue.record("moderation in the replayed sockets")
         }
     }
 }

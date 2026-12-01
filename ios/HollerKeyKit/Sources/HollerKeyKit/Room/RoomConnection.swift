@@ -439,7 +439,7 @@ public final class RoomConnection {
                 stop(.notFound(error.message))
                 break
             }
-            if room == nil, error.code == .roomFull {
+            if room == nil, error.code == .roomFull || error.code == .roomLocked || error.code == .notAllowed {
                 stop(.full(error.message))
                 break
             }
@@ -458,7 +458,8 @@ public final class RoomConnection {
                 break
             }
             notify(error.message)
-        case .floorGranted, .floorBusy, .floorRevoked, .unknown:
+        // The waiting lobby, mute all and an unmute asked (P2.4) are the full meeting screen's (P4.3b).
+        case .floorGranted, .floorBusy, .floorRevoked, .waiting, .muted, .unmuteAsked, .unknown:
             break
         }
         onMessage?(message)

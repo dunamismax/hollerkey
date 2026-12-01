@@ -13,9 +13,21 @@ public enum ClientMessage: Codable, Sendable, Hashable {
     case floorClaim(FloorClaimMessage)
     case floorPolicy(FloorPolicyMessage)
     case floorRelease(FloorReleaseMessage)
+    case handDismiss(HandDismissMessage)
+    case handLower(HandLowerMessage)
+    case handRaise(HandRaiseMessage)
     case hello(HelloMessage)
+    case hostTransfer(HostTransferMessage)
     case join(JoinMessage)
     case leave(LeaveMessage)
+    case lobbyAdmit(LobbyAdmitMessage)
+    case lobbyDecline(LobbyDeclineMessage)
+    case memberKick(MemberKickMessage)
+    case muteAll(MuteAllMessage)
+    case roomLobby(RoomLobbyMessage)
+    case roomLock(RoomLockMessage)
+    case roomMode(RoomModeMessage)
+    case unmuteAsk(UnmuteAskMessage)
 
     /// The `type` that names the message.
     public var type: String {
@@ -24,9 +36,21 @@ public enum ClientMessage: Codable, Sendable, Hashable {
         case .floorClaim: "floor.claim"
         case .floorPolicy: "floor.policy"
         case .floorRelease: "floor.release"
+        case .handDismiss: "hand.dismiss"
+        case .handLower: "hand.lower"
+        case .handRaise: "hand.raise"
         case .hello: "hello"
+        case .hostTransfer: "host.transfer"
         case .join: "join"
         case .leave: "leave"
+        case .lobbyAdmit: "lobby.admit"
+        case .lobbyDecline: "lobby.decline"
+        case .memberKick: "member.kick"
+        case .muteAll: "mute.all"
+        case .roomLobby: "room.lobby"
+        case .roomLock: "room.lock"
+        case .roomMode: "room.mode"
+        case .unmuteAsk: "unmute.ask"
         }
     }
 
@@ -41,9 +65,21 @@ public enum ClientMessage: Codable, Sendable, Hashable {
         case "floor.claim": self = .floorClaim(try FloorClaimMessage(from: decoder))
         case "floor.policy": self = .floorPolicy(try FloorPolicyMessage(from: decoder))
         case "floor.release": self = .floorRelease(try FloorReleaseMessage(from: decoder))
+        case "hand.dismiss": self = .handDismiss(try HandDismissMessage(from: decoder))
+        case "hand.lower": self = .handLower(try HandLowerMessage(from: decoder))
+        case "hand.raise": self = .handRaise(try HandRaiseMessage(from: decoder))
         case "hello": self = .hello(try HelloMessage(from: decoder))
+        case "host.transfer": self = .hostTransfer(try HostTransferMessage(from: decoder))
         case "join": self = .join(try JoinMessage(from: decoder))
         case "leave": self = .leave(try LeaveMessage(from: decoder))
+        case "lobby.admit": self = .lobbyAdmit(try LobbyAdmitMessage(from: decoder))
+        case "lobby.decline": self = .lobbyDecline(try LobbyDeclineMessage(from: decoder))
+        case "member.kick": self = .memberKick(try MemberKickMessage(from: decoder))
+        case "mute.all": self = .muteAll(try MuteAllMessage(from: decoder))
+        case "room.lobby": self = .roomLobby(try RoomLobbyMessage(from: decoder))
+        case "room.lock": self = .roomLock(try RoomLockMessage(from: decoder))
+        case "room.mode": self = .roomMode(try RoomModeMessage(from: decoder))
+        case "unmute.ask": self = .unmuteAsk(try UnmuteAskMessage(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .tag, in: try decoder.container(keyedBy: TagKey.self),
@@ -57,9 +93,21 @@ public enum ClientMessage: Codable, Sendable, Hashable {
         case let .floorClaim(message): try message.encode(to: encoder)
         case let .floorPolicy(message): try message.encode(to: encoder)
         case let .floorRelease(message): try message.encode(to: encoder)
+        case let .handDismiss(message): try message.encode(to: encoder)
+        case let .handLower(message): try message.encode(to: encoder)
+        case let .handRaise(message): try message.encode(to: encoder)
         case let .hello(message): try message.encode(to: encoder)
+        case let .hostTransfer(message): try message.encode(to: encoder)
         case let .join(message): try message.encode(to: encoder)
         case let .leave(message): try message.encode(to: encoder)
+        case let .lobbyAdmit(message): try message.encode(to: encoder)
+        case let .lobbyDecline(message): try message.encode(to: encoder)
+        case let .memberKick(message): try message.encode(to: encoder)
+        case let .muteAll(message): try message.encode(to: encoder)
+        case let .roomLobby(message): try message.encode(to: encoder)
+        case let .roomLock(message): try message.encode(to: encoder)
+        case let .roomMode(message): try message.encode(to: encoder)
+        case let .unmuteAsk(message): try message.encode(to: encoder)
         }
     }
 }
@@ -191,21 +239,26 @@ public struct CreateRoomRequest: Codable, Sendable, Hashable {
     public var persistent: Bool
     /// A Walkie-Talkie channel's floor; null (or left out) for the default, Single-Speaker Floor Control for 60 seconds (Q-18). Other modes ignore it.
     public var floor: FloorPolicy?
+    /// Newcomers knock and wait for the host to let them in (the waiting lobby); false or left out to let them straight in. Build 1 of the app leaves it out.
+    public var lobby: Bool?
 
     public init(
         mode: RoomMode,
         persistent: Bool,
-        floor: FloorPolicy? = nil
+        floor: FloorPolicy? = nil,
+        lobby: Bool? = nil
     ) {
         self.mode = mode
         self.persistent = persistent
         self.floor = floor
+        self.lobby = lobby
     }
 
     enum CodingKeys: String, CodingKey {
         case mode
         case persistent
         case floor
+        case lobby
     }
 
     public init(from decoder: any Decoder) throws {
@@ -213,6 +266,7 @@ public struct CreateRoomRequest: Codable, Sendable, Hashable {
         mode = try container.decode(RoomMode.self, forKey: .mode)
         persistent = try container.decode(Bool.self, forKey: .persistent)
         floor = try container.decodeIfPresent(FloorPolicy.self, forKey: .floor)
+        lobby = try container.decodeIfPresent(Bool.self, forKey: .lobby)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -220,6 +274,7 @@ public struct CreateRoomRequest: Codable, Sendable, Hashable {
         try container.encode(mode, forKey: .mode)
         try container.encode(persistent, forKey: .persistent)
         if let floor { try container.encode(floor, forKey: .floor) } else { try container.encodeNil(forKey: .floor) }
+        try container.encodeIfPresent(lobby, forKey: .lobby)
     }
 }
 
@@ -279,6 +334,7 @@ public struct ErrorCode: RawRepresentable, Codable, Sendable, Hashable, CustomSt
     public static let notFound = ErrorCode(rawValue: "not_found")
     public static let roomFull = ErrorCode(rawValue: "room_full")
     public static let notAllowed = ErrorCode(rawValue: "not_allowed")
+    public static let roomLocked = ErrorCode(rawValue: "room_locked")
 
     /// The values this build knows, in the protocol's order.
     public static let known: [ErrorCode] = [
@@ -288,6 +344,7 @@ public struct ErrorCode: RawRepresentable, Codable, Sendable, Hashable, CustomSt
         .notFound,
         .roomFull,
         .notAllowed,
+        .roomLocked,
     ]
 
     /// Whether this build knows the value.
@@ -809,6 +866,100 @@ public struct GuestResponse: Codable, Sendable, Hashable {
     }
 }
 
+/// The host lowers someone's raised hand.
+public struct HandDismissMessage: Codable, Sendable, Hashable {
+    public static let type = "hand.dismiss"
+
+    public var room: String
+    /// Their member number.
+    public var member: Int
+
+    public init(
+        room: String,
+        member: Int
+    ) {
+        self.room = room
+        self.member = member
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case member
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        member = try container.decode(Int.self, forKey: .member)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(member, forKey: .member)
+    }
+}
+
+/// A member lowers their own hand.
+public struct HandLowerMessage: Codable, Sendable, Hashable {
+    public static let type = "hand.lower"
+
+    public var room: String
+
+    public init(
+        room: String
+    ) {
+        self.room = room
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+    }
+}
+
+/// A member raises their hand: they join the end of the room's queue to speak.
+public struct HandRaiseMessage: Codable, Sendable, Hashable {
+    public static let type = "hand.raise"
+
+    public var room: String
+
+    public init(
+        room: String
+    ) {
+        self.room = room
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+    }
+}
+
 /// The first message on every socket.
 public struct HelloMessage: Codable, Sendable, Hashable {
     public static let type = "hello"
@@ -828,6 +979,41 @@ public struct HelloMessage: Codable, Sendable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.type, forKey: .type)
         try container.encode(Self.protocolVersion, forKey: .protocolVersion)
+    }
+}
+
+/// The host hands the room to another member, who becomes its host.
+public struct HostTransferMessage: Codable, Sendable, Hashable {
+    public static let type = "host.transfer"
+
+    public var room: String
+    public var member: Int
+
+    public init(
+        room: String,
+        member: Int
+    ) {
+        self.room = room
+        self.member = member
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case member
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        member = try container.decode(Int.self, forKey: .member)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(member, forKey: .member)
     }
 }
 
@@ -854,6 +1040,42 @@ public struct HttpError: Codable, Sendable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(detail, forKey: .detail)
     }
+}
+
+/// How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th.
+///
+/// A value this build does not know decodes as itself.
+public struct InviteKind: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    public init(from decoder: any Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public var description: String { rawValue }
+
+    public static let permanent = InviteKind(rawValue: "permanent")
+    public static let expiring = InviteKind(rawValue: "expiring")
+    public static let oneTime = InviteKind(rawValue: "one_time")
+    public static let maxUses = InviteKind(rawValue: "max_uses")
+
+    /// The values this build knows, in the protocol's order.
+    public static let known: [InviteKind] = [
+        .permanent,
+        .expiring,
+        .oneTime,
+        .maxUses,
+    ]
+
+    /// Whether this build knows the value.
+    public var isKnown: Bool { Self.known.contains(self) }
 }
 
 /// A way into a room: its code, and the path of its link on the server's own origin.
@@ -922,42 +1144,6 @@ public struct InviteLink: Codable, Sendable, Hashable {
         if let expiresAt { try container.encode(expiresAt, forKey: .expiresAt) } else { try container.encodeNil(forKey: .expiresAt) }
         if let maxUses { try container.encode(maxUses, forKey: .maxUses) } else { try container.encodeNil(forKey: .maxUses) }
     }
-}
-
-/// How an invite stops working: when revoked, at a time, after its first join (Drop a Line's), or after its n-th.
-///
-/// A value this build does not know decodes as itself.
-public struct InviteKind: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
-    public let rawValue: String
-
-    public init(rawValue: String) { self.rawValue = rawValue }
-
-    public init(from decoder: any Decoder) throws {
-        rawValue = try decoder.singleValueContainer().decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public var description: String { rawValue }
-
-    public static let permanent = InviteKind(rawValue: "permanent")
-    public static let expiring = InviteKind(rawValue: "expiring")
-    public static let oneTime = InviteKind(rawValue: "one_time")
-    public static let maxUses = InviteKind(rawValue: "max_uses")
-
-    /// The values this build knows, in the protocol's order.
-    public static let known: [InviteKind] = [
-        .permanent,
-        .expiring,
-        .oneTime,
-        .maxUses,
-    ]
-
-    /// Whether this build knows the value.
-    public var isKnown: Bool { Self.known.contains(self) }
 }
 
 /// Join a room, by an invite's code (a link's, or a spoken `XXXX-XXXX`) or, for a guest the room admitted before
@@ -1061,7 +1247,7 @@ public struct LeftMessage: Codable, Sendable, Hashable {
     }
 }
 
-/// Why a socket is no longer in a room: the guest left it, or it closed.
+/// Why a socket is no longer in a room: the guest left it, it closed, the host removed them, or the host turned their knock down.
 ///
 /// A value this build does not know decodes as itself.
 public struct LeftReason: RawRepresentable, Codable, Sendable, Hashable, CustomStringConvertible {
@@ -1082,15 +1268,185 @@ public struct LeftReason: RawRepresentable, Codable, Sendable, Hashable, CustomS
 
     public static let left = LeftReason(rawValue: "left")
     public static let closed = LeftReason(rawValue: "closed")
+    public static let kicked = LeftReason(rawValue: "kicked")
+    public static let declined = LeftReason(rawValue: "declined")
 
     /// The values this build knows, in the protocol's order.
     public static let known: [LeftReason] = [
         .left,
         .closed,
+        .kicked,
+        .declined,
     ]
 
     /// Whether this build knows the value.
     public var isKnown: Bool { Self.known.contains(self) }
+}
+
+/// The host lets someone waiting in the lobby into the room.
+public struct LobbyAdmitMessage: Codable, Sendable, Hashable {
+    public static let type = "lobby.admit"
+
+    public var room: String
+    /// The waiting person's reference.
+    public var ref: String
+
+    public init(
+        room: String,
+        ref: String
+    ) {
+        self.room = room
+        self.ref = ref
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case ref
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        ref = try container.decode(String.self, forKey: .ref)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(ref, forKey: .ref)
+    }
+}
+
+/// The host turns down someone waiting in the lobby: they never enter the room or its voice.
+public struct LobbyDeclineMessage: Codable, Sendable, Hashable {
+    public static let type = "lobby.decline"
+
+    public var room: String
+    public var ref: String
+
+    public init(
+        room: String,
+        ref: String
+    ) {
+        self.room = room
+        self.ref = ref
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case ref
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        ref = try container.decode(String.self, forKey: .ref)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(ref, forKey: .ref)
+    }
+}
+
+/// The host removes a member: their sockets leave the room, the voice service
+/// removes them from the room's MLS group at once, and they cannot come back
+/// while the room runs.
+public struct MemberKickMessage: Codable, Sendable, Hashable {
+    public static let type = "member.kick"
+
+    public var room: String
+    public var member: Int
+
+    public init(
+        room: String,
+        member: Int
+    ) {
+        self.room = room
+        self.member = member
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case member
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        member = try container.decode(Int.self, forKey: .member)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(member, forKey: .member)
+    }
+}
+
+/// The host asks everyone else to mute.
+public struct MuteAllMessage: Codable, Sendable, Hashable {
+    public static let type = "mute.all"
+
+    public var room: String
+
+    public init(
+        room: String
+    ) {
+        self.room = room
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+    }
+}
+
+/// The host asked this guest to mute: the client mutes its microphone. It never unmutes one by itself.
+public struct MutedMessage: Codable, Sendable, Hashable {
+    public static let type = "muted"
+
+    public var room: String
+
+    public init(
+        room: String
+    ) {
+        self.room = room
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+    }
 }
 
 /// Someone this guest muted or blocked.
@@ -1206,6 +1562,76 @@ public struct RenameGuestRequest: Codable, Sendable, Hashable {
     }
 }
 
+/// The host turns the waiting lobby on or off. Turning it off lets everyone waiting in.
+public struct RoomLobbyMessage: Codable, Sendable, Hashable {
+    public static let type = "room.lobby"
+
+    public var room: String
+    public var lobby: Bool
+
+    public init(
+        room: String,
+        lobby: Bool
+    ) {
+        self.room = room
+        self.lobby = lobby
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case lobby
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        lobby = try container.decode(Bool.self, forKey: .lobby)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(lobby, forKey: .lobby)
+    }
+}
+
+/// The host locks the room, or unlocks it. A locked room lets nobody new in; whoever it admitted before may come back.
+public struct RoomLockMessage: Codable, Sendable, Hashable {
+    public static let type = "room.lock"
+
+    public var room: String
+    public var locked: Bool
+
+    public init(
+        room: String,
+        locked: Bool
+    ) {
+        self.room = room
+        self.locked = locked
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case locked
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        locked = try container.decode(Bool.self, forKey: .locked)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(locked, forKey: .locked)
+    }
+}
+
 /// One person in a room.
 public struct RoomMember: Codable, Sendable, Hashable {
     /// Their number in the room's voice, kept while they stay.
@@ -1307,6 +1733,41 @@ public struct RoomMode: RawRepresentable, Codable, Sendable, Hashable, CustomStr
     public var isKnown: Bool { Self.known.contains(self) }
 }
 
+/// The host switches the room's mode live. Nobody leaves the room or its voice.
+public struct RoomModeMessage: Codable, Sendable, Hashable {
+    public static let type = "room.mode"
+
+    public var room: String
+    public var mode: RoomMode
+
+    public init(
+        room: String,
+        mode: RoomMode
+    ) {
+        self.room = room
+        self.mode = mode
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case mode
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        mode = try container.decode(RoomMode.self, forKey: .mode)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(mode, forKey: .mode)
+    }
+}
+
 /// A room as its members see it.
 public struct RoomState: Codable, Sendable, Hashable {
     public var id: String
@@ -1328,6 +1789,14 @@ public struct RoomState: Codable, Sendable, Hashable {
     public var floor: FloorState?
     /// In the order they joined.
     public var members: [RoomMember]
+    /// Locked: nobody new gets in.
+    public var locked: Bool
+    /// Newcomers wait in the lobby until the host lets them in.
+    public var lobby: Bool
+    /// The member numbers of raised hands, the first raised first.
+    public var hands: [Int]
+    /// Who waits in the lobby, the first to knock first: only the host's sockets see them, and others an empty list.
+    public var waiting: [WaitingGuest]
 
     public init(
         id: String,
@@ -1340,7 +1809,11 @@ public struct RoomState: Codable, Sendable, Hashable {
         expiresAt: Double? = nil,
         host: Int? = nil,
         floor: FloorState? = nil,
-        members: [RoomMember]
+        members: [RoomMember],
+        locked: Bool,
+        lobby: Bool,
+        hands: [Int],
+        waiting: [WaitingGuest]
     ) {
         self.id = id
         self.name = name
@@ -1353,6 +1826,10 @@ public struct RoomState: Codable, Sendable, Hashable {
         self.host = host
         self.floor = floor
         self.members = members
+        self.locked = locked
+        self.lobby = lobby
+        self.hands = hands
+        self.waiting = waiting
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1367,6 +1844,10 @@ public struct RoomState: Codable, Sendable, Hashable {
         case host
         case floor
         case members
+        case locked
+        case lobby
+        case hands
+        case waiting
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1382,6 +1863,10 @@ public struct RoomState: Codable, Sendable, Hashable {
         host = try container.decodeIfPresent(Int.self, forKey: .host)
         floor = try container.decodeIfPresent(FloorState.self, forKey: .floor)
         members = try container.decode([RoomMember].self, forKey: .members)
+        locked = try container.decode(Bool.self, forKey: .locked)
+        lobby = try container.decode(Bool.self, forKey: .lobby)
+        hands = try container.decode([Int].self, forKey: .hands)
+        waiting = try container.decode([WaitingGuest].self, forKey: .waiting)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -1397,6 +1882,10 @@ public struct RoomState: Codable, Sendable, Hashable {
         if let host { try container.encode(host, forKey: .host) } else { try container.encodeNil(forKey: .host) }
         if let floor { try container.encode(floor, forKey: .floor) } else { try container.encodeNil(forKey: .floor) }
         try container.encode(members, forKey: .members)
+        try container.encode(locked, forKey: .locked)
+        try container.encode(lobby, forKey: .lobby)
+        try container.encode(hands, forKey: .hands)
+        try container.encode(waiting, forKey: .waiting)
     }
 }
 
@@ -1469,6 +1958,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     case floorGranted(FloorGrantedMessage)
     case floorBusy(FloorBusyMessage)
     case floorRevoked(FloorRevokedMessage)
+    case waiting(WaitingMessage)
+    case muted(MutedMessage)
+    case unmuteAsked(UnmuteAskedMessage)
     /// A message this build does not know, kept whole.
     case unknown(String, JSONValue)
 
@@ -1484,6 +1976,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
         case .floorGranted: "floor.granted"
         case .floorBusy: "floor.busy"
         case .floorRevoked: "floor.revoked"
+        case .waiting: "waiting"
+        case .muted: "muted"
+        case .unmuteAsked: "unmute.asked"
         case let .unknown(tag, _): tag
         }
     }
@@ -1504,6 +1999,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
         case "floor.granted": self = .floorGranted(try FloorGrantedMessage(from: decoder))
         case "floor.busy": self = .floorBusy(try FloorBusyMessage(from: decoder))
         case "floor.revoked": self = .floorRevoked(try FloorRevokedMessage(from: decoder))
+        case "waiting": self = .waiting(try WaitingMessage(from: decoder))
+        case "muted": self = .muted(try MutedMessage(from: decoder))
+        case "unmute.asked": self = .unmuteAsked(try UnmuteAskedMessage(from: decoder))
         default: self = .unknown(tag, try JSONValue(from: decoder))
         }
     }
@@ -1519,6 +2017,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
         case let .floorGranted(message): try message.encode(to: encoder)
         case let .floorBusy(message): try message.encode(to: encoder)
         case let .floorRevoked(message): try message.encode(to: encoder)
+        case let .waiting(message): try message.encode(to: encoder)
+        case let .muted(message): try message.encode(to: encoder)
+        case let .unmuteAsked(message): try message.encode(to: encoder)
         case let .unknown(_, value): try value.encode(to: encoder)
         }
     }
@@ -1588,6 +2089,70 @@ public struct SetRelationRequest: Codable, Sendable, Hashable {
     }
 }
 
+/// The host asks a member to unmute. Only that person's own gesture unmutes them.
+public struct UnmuteAskMessage: Codable, Sendable, Hashable {
+    public static let type = "unmute.ask"
+
+    public var room: String
+    public var member: Int
+
+    public init(
+        room: String,
+        member: Int
+    ) {
+        self.room = room
+        self.member = member
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case member
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        member = try container.decode(Int.self, forKey: .member)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(member, forKey: .member)
+    }
+}
+
+/// The host asked this guest to unmute: the client shows the request and waits for their gesture.
+public struct UnmuteAskedMessage: Codable, Sendable, Hashable {
+    public static let type = "unmute.asked"
+
+    public var room: String
+
+    public init(
+        room: String
+    ) {
+        self.room = room
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+    }
+}
+
 /// `POST /api/rooms/{id}/voice`: a member's way into the room's voice, admitted once within a minute.
 public struct VoiceGrantResponse: Codable, Sendable, Hashable {
     public var room: String
@@ -1630,6 +2195,73 @@ public struct VoiceGrantResponse: Codable, Sendable, Hashable {
         try container.encode(member, forKey: .member)
         try container.encode(token, forKey: .token)
         try container.encode(url, forKey: .url)
+    }
+}
+
+/// Someone waiting in the lobby, as the host sees them: their callsign and nothing more.
+public struct WaitingGuest: Codable, Sendable, Hashable {
+    public var ref: String
+    public var callsign: String
+
+    public init(
+        ref: String,
+        callsign: String
+    ) {
+        self.ref = ref
+        self.callsign = callsign
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ref
+        case callsign
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ref = try container.decode(String.self, forKey: .ref)
+        callsign = try container.decode(String.self, forKey: .callsign)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ref, forKey: .ref)
+        try container.encode(callsign, forKey: .callsign)
+    }
+}
+
+/// This socket knocked: it waits in the room's lobby for the host, outside the room and its voice.
+public struct WaitingMessage: Codable, Sendable, Hashable {
+    public static let type = "waiting"
+
+    public var room: String
+    /// The room's name, for the waiting screen.
+    public var name: String
+
+    public init(
+        room: String,
+        name: String
+    ) {
+        self.room = room
+        self.name = name
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case room
+        case name
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        room = try container.decode(String.self, forKey: .room)
+        name = try container.decode(String.self, forKey: .name)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Self.type, forKey: .type)
+        try container.encode(room, forKey: .room)
+        try container.encode(name, forKey: .name)
     }
 }
 
