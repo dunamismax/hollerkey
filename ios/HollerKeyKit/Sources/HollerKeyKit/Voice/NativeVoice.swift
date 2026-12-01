@@ -37,6 +37,10 @@ public final class NativeVoice: VoiceEngine {
     /// Called when something takes the audio away (a phone call): the room screen lets go
     /// of the talk key, and with it the floor.
     @ObservationIgnored public var onInterrupted: (@MainActor () -> Void)?
+    /// Everyone else heard speaking just now, by room member number (P4.3b).
+    public private(set) var speaking: Set<Int> = []
+    /// The telemetry drawer's figures, read with the meter (P4.3b); nil out of voice.
+    public private(set) var telemetry: VoiceTelemetry?
 
     /// The volume this person gave someone, 0 to 2, by their public reference (P5.3):
     /// applied to that person's stream whenever who is heard changes.
@@ -182,6 +186,8 @@ public final class NativeVoice: VoiceEngine {
         level = 0
         epoch = nil
         hearing = []
+        speaking = []
+        telemetry = nil
         code = []
         codeOf = nil
     }
@@ -229,6 +235,9 @@ public final class NativeVoice: VoiceEngine {
         guard phase == .inVoice else { return false }
         return audio.playCue(samples)
     }
+
+    /// A Room Secret is bound into the group as an External PSK.
+    private var isLocked: Bool { if case .secret = secret() { true } else { false } }
 
     public func setBitrate(_ bitrate: Int) {
         self.bitrate = bitrate
@@ -376,6 +385,13 @@ public final class NativeVoice: VoiceEngine {
                 guard let self, let session = self.session else { continue }
                 self.level = Int((session.level * 12).rounded())
                 self.hearing = session.heard
+                let speaking = Set(session.speaking)
+                if speaking != self.speaking { self.speaking = speaking }
+                let received = VoiceTelemetry.received(session.received)
+                let telemetry = VoiceTelemetry(
+                    epoch: self.epoch?.epoch, leaf: self.epoch?.leaf, secret: self.isLocked, bitrate: self.bitrate,
+                    loss: received.loss, jitter: received.jitter)
+                if telemetry != self.telemetry { self.telemetry = telemetry }
             }
         }
     }

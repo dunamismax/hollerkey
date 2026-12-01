@@ -227,6 +227,15 @@ public final class RoomScreen {
         return nil
     }
 
+    /// Whether a member's speaking ring is lit (P4.3b): this guest's own while their
+    /// microphone's level shows on the meter, anyone else's from what this device hears of
+    /// them after decryption; none out of voice.
+    public func isSpeaking(_ member: RoomMember) -> Bool {
+        guard inVoice else { return false }
+        if member.ref == me?.ref { return voice.level >= 1 && !voice.listening }
+        return voice.speaking.contains(member.member)
+    }
+
     // MARK: - Voice
 
     /// Joins the room's voice; the join keys stay disabled while it is under way.

@@ -49,6 +49,11 @@ public protocol VoiceEngine: AnyObject {
     /// Who this device hears, for the checks (`ios/voice-crossplay.sh`, P5.6a): each stream
     /// as `member:frames:refused`, frames being those opened and played; empty out of voice.
     var heardSummary: String { get }
+    /// The room member numbers of everyone else heard speaking just now, from what this
+    /// device decrypts (the strip's speaking rings, P4.3b).
+    var speaking: Set<Int> { get }
+    /// The telemetry drawer's figures (P4.3b); nil out of voice.
+    var telemetry: VoiceTelemetry? { get }
 }
 
 public extension VoiceEngine {
@@ -56,6 +61,8 @@ public extension VoiceEngine {
     var code: [String] { [] }
     var strangers: Bool { false }
     var heardSummary: String { "" }
+    var speaking: Set<Int> { [] }
+    var telemetry: VoiceTelemetry? { nil }
 }
 
 /// The voice of a build without the native engine (until `P5.3`): joining fails, in words.

@@ -133,8 +133,10 @@ struct RoomView: View {
             }
         }
         .sheet(isPresented: $showCode) {
-            SafetyCodeSheet(code: screen.voice.code, strangers: screen.voice.strangers) { showCode = false }
-                .presentationDetents([.height(320)])
+            SafetyCodeSheet(code: screen.voice.code, strangers: screen.voice.strangers, telemetry: screen.voice.telemetry) {
+                showCode = false
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $tuning) { member in
             PersonSheet(
@@ -502,7 +504,8 @@ struct RoomView: View {
                             volume: you ? nil : preferences.volume(for: member.ref),
                             hand: screen.handPlace(of: member),
                             mutedHere: !you && preferences.isMuted(member.ref),
-                            blocked: screen.blocked.contains(member.ref)
+                            blocked: screen.blocked.contains(member.ref),
+                            speaking: screen.isSpeaking(member)
                         )
                         .onTapGesture { if !you { tuning = member } }
                         .accessibilityAddTraits(you ? [] : .isButton)
@@ -696,6 +699,8 @@ struct MemberChip: View {
     var hand: Int?
     var mutedHere = false
     var blocked = false
+    /// Heard speaking just now: a lit ring, as the page's (colour alone, never a moving one).
+    var speaking = false
 
     var body: some View {
         HStack(spacing: Metrics.step * 2) {
@@ -722,9 +727,13 @@ struct MemberChip: View {
         .background(Palette.raised.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
         .overlay(
             RoundedRectangle(cornerRadius: Metrics.radiusS)
-                .stroke(holder ? Palette.transmit.color : .clear, lineWidth: 1)
+                .stroke(
+                    speaking ? Palette.signal.color : holder ? Palette.transmit.color : .clear,
+                    lineWidth: speaking ? 2 : 1)
         )
+        .shadow(color: speaking ? Palette.signal.color.opacity(0.6) : .clear, radius: 4)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(speaking ? "Speaking" : "")
         .accessibilityIdentifier("room.member")
     }
 }

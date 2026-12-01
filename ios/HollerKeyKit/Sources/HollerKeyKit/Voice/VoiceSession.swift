@@ -182,6 +182,18 @@ final class VoiceSession {
 
     var sendTally: SFrameTally? { sender?.sframe.tally }
 
+    /// The room member numbers of everyone heard speaking just now (the rings, P4.3b).
+    var speaking: [Int] {
+        let roster = member?.roster ?? []
+        return listeners.values.compactMap { entry in
+            guard entry.listener.speaking else { return nil }
+            return roster.first { $0.leaf == entry.listener.leaf }?.identity?.member
+        }
+    }
+
+    /// What has arrived on every stream heard (the telemetry drawer, P4.3b).
+    var received: [ReceiveStats] { listeners.values.map { $0.listener.received } }
+
     // MARK: - What the person does
 
     /// Starts or stops sending: a walkie-talkie's key, or a mute. Starting asks the

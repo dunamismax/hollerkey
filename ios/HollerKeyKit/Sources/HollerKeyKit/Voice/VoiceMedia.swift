@@ -117,6 +117,9 @@ final class VoiceListener: Sendable {
     private let frames: AsyncStream<[UInt8]>.Continuation
     private let task: Task<Void, Never>
     private let heard = Meter()
+    /// The speaking gate and the stream's receive statistics (P4.3b's rings and drawer).
+    private let gate = Speaking()
+    private let stats = Mutex(ReceiveStats())
 
     init(peer: String, leaf: Int, ssrc: UInt32, store: SFrameKeyStore, audio: any VoiceAudio) throws {
         self.peer = peer
@@ -128,6 +131,7 @@ final class VoiceListener: Sendable {
         let (stream, continuation) = AsyncStream<[UInt8]>.makeStream(bufferingPolicy: .bufferingNewest(50))
         frames = continuation
         let heard = heard
+        let gate = gate
         let name = peer
         task = Task.detached(priority: .userInitiated) {
             for await frame in stream {
@@ -135,6 +139,9 @@ final class VoiceListener: Sendable {
                     continue
                 }
                 heard.set(frameLevel(of: samples))
+                let loudness = rms(samples)
+                let now = ProcessInfo.processInfo.systemUptime
+                gate.heard(rms: loudness, now: now)
                 audio.play(samples, stream: name)
             }
         }
@@ -143,14 +150,37 @@ final class VoiceListener: Sendable {
     /// The level of the last frame heard, 0 to 1, after decryption: the speaking ring.
     var level: Float { heard.value }
 
+    /// Whether this person is speaking: a frame heard loud within the gate's hold.
+    var speaking: Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        return gate.lit(at: now)
+    }
+
+    /// What has arrived on this stream, as RFC 3550 counts it.
+    var received: ReceiveStats { stats.withLock { $0 } }
+
     func take(_ payload: Data) {
         frames.yield([UInt8](payload))
+    }
+
+    /// A packet arrived: counted, then handed on to be opened and played.
+    func take(_ packet: VoicePacket) {
+        let now = ProcessInfo.processInfo.systemUptime
+        stats.withLock { $0.packet(sequence: packet.sequence, time: packet.time, arrival: now) }
+        take(packet.payload)
     }
 
     func close() {
         frames.finish()
         task.cancel()
     }
+}
+
+/// A speaking gate that the decoding task feeds and the meter reads.
+final class Speaking: Sendable {
+    private let gate = Mutex(SpeakingGate())
+    func heard(rms: Float, now: Double) { gate.withLock { _ = $0.update(rms: rms, now: now) } }
+    func lit(at now: Double) -> Bool { gate.withLock { $0.lit(at: now) } }
 }
 
 /// A level that one thread sets and another reads.
@@ -178,6 +208,6 @@ final class VoiceRoutes: Sendable {
 
     /// Called on the transport's thread.
     func deliver(_ packet: VoicePacket) {
-        listeners.withLock { $0[packet.ssrc] }?.take(packet.payload)
+        listeners.withLock { $0[packet.ssrc] }?.take(packet)
     }
 }

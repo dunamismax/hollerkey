@@ -150,6 +150,7 @@ for (member, level, tally) in session.heard {
 }
 typealias Stream = CheckAudio.Stream
 let sent = session.sendTally
+let received = VoiceTelemetry.received(session.received)
 print(
     json([
         "leaf": session.leaf ?? -1,
@@ -163,6 +164,10 @@ print(
         "sent": ["frames": sent?.frames ?? 0, "unsent": sent?.unsent ?? 0],
         "heard": report,
         "people": roster.map { ["member": $0.member, "sending": $0.sending] },
+        // The speaking rings and the telemetry drawer's figures (P4.3b), as the app has them.
+        "speaking": session.speaking.sorted(),
+        "loss": received.loss ?? -1,
+        "jitterMs": received.jitter ?? -1,
     ]))
 session.close()
 exit(0)

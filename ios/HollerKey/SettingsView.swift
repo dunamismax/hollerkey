@@ -132,13 +132,24 @@ struct SettingsView: View {
 
 /// The room's safety code (P4.3a): the four words everyone in this epoch of the room's group
 /// sees alike, browser or app, to read aloud; and the stranger alert when the group holds
-/// someone the room does not.
+/// someone the room does not. Under it, the page's telemetry drawer (P4.3b): what protects
+/// the voice and how it travels, never a key or a secret.
 struct SafetyCodeSheet: View {
     let code: [String]
     let strangers: Bool
+    var telemetry: VoiceTelemetry?
     let close: () -> Void
 
     var body: some View {
+        ScrollView {
+            content
+        }
+        .background(Palette.chassis.color.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("voice.codeSheet")
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: Metrics.step * 4) {
             Text("SAFETY CODE")
                 .font(.system(size: Metrics.textXS))
@@ -174,11 +185,53 @@ struct SafetyCodeSheet: View {
                     .buttonStyle(SmallKey(colours: ButtonPalette.amber))
                     .accessibilityIdentifier("voice.codeDone")
             }
+            if let telemetry { TelemetryList(telemetry: telemetry) }
         }
         .padding(Metrics.step * 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.chassis.color.ignoresSafeArea())
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The telemetry drawer's lines, as the page's TelemetrySheet.svelte has them.
+struct TelemetryList: View {
+    let telemetry: VoiceTelemetry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+            Text("TELEMETRY")
+                .font(.system(size: Metrics.textXS))
+                .tracking(1.5)
+                .foregroundStyle(Palette.mist.text)
+                .accessibilityAddTraits(.isHeader)
+            Grid(alignment: .leading, horizontalSpacing: Metrics.step * 4, verticalSpacing: Metrics.step * 2) {
+                row("Frames", "SFrame AES_128_GCM_SHA256_128", id: "telemetry.cipher")
+                row("Group", "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519", id: "telemetry.group")
+                row("Epoch", telemetry.epochText, id: "telemetry.epoch")
+                row("Room Secret", telemetry.secret ? "PSK bound" : "None", id: "telemetry.psk")
+                row("Opus", "\(telemetry.bitrate / 1000) kbps", id: "telemetry.bitrate")
+                row("Round trip", telemetry.roundTripText, id: "telemetry.rtt")
+                row("Jitter", telemetry.jitterText, id: "telemetry.jitter")
+                row("Loss", telemetry.lossText, id: "telemetry.loss")
+                row("Transport", telemetry.transport, id: "telemetry.transport")
+            }
+            Text("The voice service forwards frames it cannot open and never records them. Jitter and loss are of what this device receives.")
+                .font(.system(size: Metrics.textXS))
+                .foregroundStyle(Palette.mist.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("voice.codeSheet")
+        .accessibilityIdentifier("telemetry")
+    }
+
+    private func row(_ name: String, _ value: String, id: String) -> some View {
+        GridRow {
+            Text(name).font(.system(size: Metrics.textS)).foregroundStyle(Palette.mist.text)
+            Text(value)
+                .font(.system(size: Metrics.textS, design: .monospaced))
+                .foregroundStyle(Palette.paper.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(id)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

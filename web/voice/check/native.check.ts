@@ -37,6 +37,11 @@ type NativeReport = {
 	reached: boolean;
 	sent: { frames: number; unsent: number };
 	heard: NativeHeard[];
+	/** Room members the app heard speaking as it reported (P4.3b's rings). */
+	speaking: number[];
+	/** Of what the app received, lost of expected and the jitter in ms (P4.3b's drawer). */
+	loss: number;
+	jitterMs: number;
 };
 
 const freq = (member: number) => 400 + 150 * member;
@@ -163,6 +168,12 @@ for (const order of ['the page makes the group', 'the app makes the group'] as c
 			// Named, so a refusal says which (once at load 160, Firefox, build run 14).
 			expect(Object.entries(heard.refused).filter(([, count]) => count > 0)).toEqual([]);
 			expect(heard.rms).toBeGreaterThan(0.005);
+			// The page's tone lights its ring in the app, and the app measures what it receives.
+			expect(done.speaking).toEqual([0]);
+			expect(done.loss).toBeGreaterThanOrEqual(0);
+			expect(done.loss).toBeLessThan(0.05);
+			expect(done.jitterMs).toBeGreaterThanOrEqual(0);
+			expect(done.jitterMs).toBeLessThan(200);
 			if (browserName === 'chromium' && process.platform === 'darwin') {
 				// Chromium here sends the check page's tone, at the page's frequency.
 				expect(Math.abs(heard.peakHz - freq(0))).toBeLessThan(20);
