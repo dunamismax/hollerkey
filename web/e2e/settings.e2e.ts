@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { expect, noOverflow, test } from './fixtures.ts';
+import { canRenderAudio } from '../voice/check/browsers.ts';
 import { MICROPHONE } from './voice-people.ts';
 
 // /settings (P3.4): voice's settings as this browser keeps them, a microphone
@@ -7,13 +9,18 @@ import { MICROPHONE } from './voice-people.ts';
 // the keys, and Burn Identity behind its confirmation. Nothing is sent but the
 // session and the burn.
 
-test.use({ permissions: ['microphone'] });
+// Firefox knows no `microphone` permission (it is allowed through its launch
+// settings, and the tone stands in for the device anyway).
+test.use({
+	permissions: async ({ browserName }, use) => use(browserName === 'firefox' ? [] : ['microphone'])
+});
 
 // The tone, leaving the stored settings alone: this test keeps its own.
 const TONE = MICROPHONE.replace(/\ttry \{ localStorage[^\n]*\n/, '');
 
 test('keeps voice settings in this browser, checks the microphone, and burns the identity', async ({
 	page,
+	browserName,
 	cspViolations
 }) => {
 	expect(TONE).not.toContain('localStorage');
@@ -62,19 +69,10 @@ test('keeps voice settings in this browser, checks the microphone, and burns the
 	await page.getByTestId('setting-gate').uncheck();
 	await page.getByTestId('setting-beep').click();
 
-	// The microphone check: the tone lights the meter; heard back on request; stopped.
-	await page.getByTestId('mic-start').click();
-	await expect(page.getByTestId('mic-check')).toHaveAttribute('data-checking', 'true');
-	await expect
-		.poll(async () => Number(await page.getByTestId('mic-level').getAttribute('data-level')), {
-			timeout: 10_000
-		})
-		.toBeGreaterThan(4);
-	await page.getByTestId('mic-hear').check();
-	await expect(page.getByTestId('mic-hear')).toBeChecked();
-	await page.getByTestId('mic-stop').click();
-	await expect(page.getByTestId('mic-check')).toHaveAttribute('data-checking', 'false');
-	await expect(page.getByTestId('mic-hear')).toBeDisabled();
+	// The microphone check: the tone lights the meter; heard back on request;
+	// stopped. Firefox with no sound device (Linux CI) never starts the tone's
+	// AudioContext, so there is nothing for the meter to show.
+	if (canRenderAudio(browserName)) await micCheck(page);
 
 	await expect(page.getByTestId('shortcuts')).toContainText('Space or V, held');
 	await noOverflow(page);
@@ -104,3 +102,18 @@ test('keeps voice settings in this browser, checks the microphone, and burns the
 	).toEqual([]);
 	expect(cspViolations).toEqual([]);
 });
+
+async function micCheck(page: Page): Promise<void> {
+	await page.getByTestId('mic-start').click();
+	await expect(page.getByTestId('mic-check')).toHaveAttribute('data-checking', 'true');
+	await expect
+		.poll(async () => Number(await page.getByTestId('mic-level').getAttribute('data-level')), {
+			timeout: 10_000
+		})
+		.toBeGreaterThan(4);
+	await page.getByTestId('mic-hear').check();
+	await expect(page.getByTestId('mic-hear')).toBeChecked();
+	await page.getByTestId('mic-stop').click();
+	await expect(page.getByTestId('mic-check')).toHaveAttribute('data-checking', 'false');
+	await expect(page.getByTestId('mic-hear')).toBeDisabled();
+}
