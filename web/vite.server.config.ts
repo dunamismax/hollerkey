@@ -1,10 +1,11 @@
 import { defineConfig } from 'vite';
 
-// Bundles the custom server (server/index.ts) and the migrator
-// (scripts/db-migrate.ts) with their dependencies into build/start.js and
-// build/migrate.js, beside the adapter-node output, so a release needs no
-// node_modules: `node build/start.js` serves, and `node build/migrate.js`
-// applies the release's drizzle/ (deploy/update.sh).
+// Bundles the custom server (server/index.ts), the migrator
+// (scripts/db-migrate.ts) and the owner's counts (scripts/counts.ts, P6.2) with
+// their dependencies into build/start.js, build/migrate.js and build/counts.js,
+// beside the adapter-node output, so a release needs no node_modules:
+// `node build/start.js` serves, `node build/migrate.js` applies the release's
+// drizzle/, and `node build/counts.js` prints the counts (deploy/update.sh).
 export default defineConfig({
 	build: {
 		ssr: true,
@@ -15,7 +16,8 @@ export default defineConfig({
 		rollupOptions: {
 			input: {
 				start: 'server/index.ts',
-				migrate: 'scripts/db-migrate.ts'
+				migrate: 'scripts/db-migrate.ts',
+				counts: 'scripts/counts.ts'
 			},
 			// ws loads these native speed-ups only if they are installed.
 			external: ['bufferutil', 'utf-8-validate'],

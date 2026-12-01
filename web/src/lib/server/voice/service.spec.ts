@@ -107,7 +107,7 @@ class Page {
 			},
 			close: (code, reason) => {
 				this.closed ??= { code, reason };
-				this.session.closed();
+				this.session.closed(code);
 			}
 		});
 	}
@@ -231,8 +231,8 @@ class Page {
 		return answer;
 	}
 
-	leave(): void {
-		this.session.closed();
+	leave(code = 1001): void {
+		this.session.closed(code);
 	}
 }
 
@@ -374,9 +374,13 @@ describe('who the voice service lets in', () => {
 		const other = new Page(voice, 1);
 		await other.hello();
 		// The same member again, from a reloaded client.
+		clock += 27.6;
 		const again = new Page(voice, 0);
 		await again.hello();
 		expect(first.closed?.code).toBe(CLOSE.replaced);
+		// The line says how long they were in and how their socket closed, nobody
+		// named (P6.2): the replaced socket by the service's code, not the client's.
+		expect(lines).toContain('room 1: someone left after 27.6 s, code 4409 (1 in voice)');
 		expect(other.pending()).toContainEqual({ notice: 'left', peer: first.welcome!.peer });
 		expect(again.welcome!.peers.map(({ peer }) => peer)).toEqual([other.welcome!.peer]);
 		const pages = [again, other];
@@ -388,9 +392,24 @@ describe('who the voice service lets in', () => {
 		expect(voice.counts).toEqual({ rooms: 1, people: MAX_PEOPLE });
 		const extra = new Page(voice, MAX_PEOPLE);
 		expect(await extra.hello()).toEqual({ id: 1, ok: false, error: 'too-many' });
-		for (const page of pages) page.leave();
+		clock += 0.9;
+		pages[0].leave(1006);
+		for (const page of pages.slice(1)) page.leave();
 		await settle();
 		expect(voice.counts).toEqual({ rooms: 0, people: 0 });
+		expect(lines).toContain(
+			`room 1: someone left after 0.9 s, code 1006 (${MAX_PEOPLE - 1} in voice)`
+		);
+		// The owner's counts: one room, everyone let in, departures by code.
+		expect(voice.tally).toMatchObject({
+			rooms: 0,
+			people: 0,
+			rooms_opened: 1,
+			joins: MAX_PEOPLE + 1,
+			refused: { 'too-many': 1 },
+			left: { '4409': 1, '1006': 1, '1001': MAX_PEOPLE - 1 }
+		});
+		expect(voice.tally.since).toBeLessThan(clock);
 	});
 });
 
@@ -1033,6 +1052,7 @@ describe('people silenced, and limits on guests', () => {
 		expect(silent.closed).toEqual({ code: CLOSE.protocol, reason: 'no hello' });
 		expect(prompt.closed).toBeNull();
 		expect(lines).toContain('closed a socket that said no hello');
+		expect(voice.tally).toMatchObject({ joins: 1, dropped: 1 });
 		prompt.leave();
 	});
 
@@ -1079,6 +1099,8 @@ describe('recovery and capacity', () => {
 		expect(again.iceParameters.usernameFragment).not.toBe(send.iceParameters.usernameFragment);
 		expect(again.iceParameters.password).not.toBe(send.iceParameters.password);
 		expect(again.iceParameters.iceLite).toBe(true);
+		// Counted for the owner (P6.2), as nothing more than a number.
+		expect(voice.tally.ice_restarts).toBe(1);
 		// The producer is still there: a second is refused as before.
 		expect(
 			await a.ask('produce', { transport: send.transport, rtpParameters: OPUS(5555) as never })
@@ -1203,6 +1225,7 @@ describe('recovery and capacity', () => {
 		).toBeTruthy();
 		expect(back).toBeLessThan(5000);
 		expect(lines.some((line) => line.startsWith('media worker 0 died'))).toBe(true);
+		expect(voice.tally.media_deaths).toBe(1);
 		expect(lines).toContain('media worker 0 started again');
 		c.leave();
 		d.leave();

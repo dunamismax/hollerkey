@@ -28,6 +28,7 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { sql } from 'drizzle-orm';
+import { errorCount, storedCounts, voiceTally, type SiteCounts } from './counts.ts';
 import { createDatabase, createPool, schema } from '../db/pool.ts';
 import { createApi, type ApiHandler } from './api.ts';
 import type { Secret } from './auth.ts';
@@ -107,6 +108,8 @@ export interface Runtime {
 	 * `rooms`, that every open Persistent Channel restores. All only read.
 	 */
 	candidateChecks: Record<string, () => Promise<boolean>>;
+	/** The owner's counts (P6.2): the running rooms, the database's totals and the voice service's tally. */
+	counts(): Promise<SiteCounts>;
 }
 
 export interface RuntimeOptions {
@@ -119,6 +122,7 @@ export interface RuntimeOptions {
 }
 
 export function createRuntime(env: Env = process.env, options: RuntimeOptions = {}): Runtime {
+	const since = Date.now() / 1000;
 	const loaded = options.candidate ? null : loadSecret(env);
 	const secret = loaded ?? randomBytes(32);
 	const url = env.DATABASE_URL || null;
@@ -188,6 +192,20 @@ export function createRuntime(env: Env = process.env, options: RuntimeOptions = 
 		ephemeralSecret: loaded === null,
 		checks,
 		candidateChecks,
+		async counts() {
+			const [stored, voiceCounts] = await Promise.all([
+				db ? storedCounts(db) : null,
+				voiceUrl ? voiceTally(voiceUrl) : null
+			]);
+			return {
+				since,
+				now: Date.now() / 1000,
+				rooms: rooms.tally(),
+				stored,
+				errors: errorCount(),
+				voice: voiceCounts
+			};
+		},
 		async start() {
 			await tidy();
 			timer = setInterval(() => {

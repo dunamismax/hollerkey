@@ -55,7 +55,8 @@ export interface Transport {
 
 export interface Session {
 	receive(text: string): void;
-	closed(): void;
+	/** The socket closed, with the code it closed with (1006 when it was cut off). */
+	closed(code?: number): void;
 }
 
 export type VoiceServiceOptions = {
@@ -102,6 +103,11 @@ type Peer = {
 	consumers: Map<string, ms.Consumer>;
 	// What the person last said of themself (`status`).
 	status: PeerStatus;
+	// When they were let in, in seconds, and the code their socket closed
+	// with, the service's own or the client's: the line saying they left gives
+	// both, a count and a duration with nobody named (P6.2).
+	joined: number;
+	closed: number | null;
 };
 
 type Accepted = Extract<Outcome, { accepted: true }>;
@@ -212,6 +218,36 @@ function withoutAudioLevel(capabilities: ms.RtpCapabilities): ms.RtpCapabilities
 	};
 }
 
+/** The counts behind {@link VoiceService.tally}, each since the service started (P6.2). */
+type Tally = {
+	/** People let into a room's voice. */
+	joins: number;
+	/** People who left, by the code their socket closed with (`4409`, `1006`, …). */
+	left: Record<string, number>;
+	/** Hellos refused, by the code the client was told (`bad-token`, `not-member`, `full`, …). */
+	refused: Record<string, number>;
+	/** Sockets closed for saying no hello, sending too much or not speaking voice signalling. */
+	dropped: number;
+	/** Requests that failed in the service itself, not by a rule. */
+	failed_requests: number;
+	/** Media transports whose ICE lost its path, and clients that asked for ICE again. */
+	paths_lost: number;
+	ice_restarts: number;
+	/** Media transports whose DTLS handshake failed. */
+	dtls_failed: number;
+	/** Media workers that died and were replaced. */
+	media_deaths: number;
+};
+
+/** What `GET /counts` answers on the voice service's loopback port (P6.2): numbers, never who. */
+export type VoiceTally = Tally & {
+	/** When the service started, in seconds since the epoch. */
+	since: number;
+	rooms: number;
+	people: number;
+	rooms_opened: number;
+};
+
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class VoiceService {
@@ -225,6 +261,18 @@ export class VoiceService {
 	#opening = new Map<string, Promise<Room>>();
 	#allowed = new Map<string, Allowed>();
 	#roomsOpened = 0;
+	#since: number;
+	#tally: Tally = {
+		joins: 0,
+		left: {},
+		refused: {},
+		dropped: 0,
+		failed_requests: 0,
+		paths_lost: 0,
+		ice_restarts: 0,
+		dtls_failed: 0,
+		media_deaths: 0
+	};
 	#closing = false;
 	#hellos: Buckets;
 	#messages: Buckets;
@@ -250,6 +298,7 @@ export class VoiceService {
 		this.#media = media;
 		this.#log = (line) => log(redact(line));
 		this.#now = now ?? (() => Date.now() / 1000);
+		this.#since = this.#now();
 		this.#rate = rate ?? RATE;
 		const hellos = guestHellos ?? GUEST_HELLOS;
 		const messages = guestMessages ?? GUEST_MESSAGES;
@@ -260,6 +309,20 @@ export class VoiceService {
 		this.#maxPeople = maxPeople ?? Infinity;
 		media.onreset = () => this.#reset();
 		media.ondied = (slot) => this.#mediaDied(slot);
+	}
+
+	/** What the service has seen since it started (P6.2): counts alone, never who. */
+	get tally(): VoiceTally {
+		return {
+			since: this.#since,
+			...this.counts,
+			rooms_opened: this.#roomsOpened,
+			...structuredClone(this.#tally)
+		};
+	}
+
+	#count(name: Exclude<keyof Tally, 'refused' | 'left'>): void {
+		this.#tally[name]++;
 	}
 
 	// How many rooms are open and how many people are in them.
@@ -293,13 +356,14 @@ export class VoiceService {
 				answer({ id, ok: false, error: 'failed' });
 			}
 		};
-		const depart = async () => {
+		const depart = async (code: number | null) => {
 			gone = true;
 			if (departed) return;
 			departed = true;
 			await hello;
 			if (joined) {
 				const { room, peer } = joined;
+				peer.closed ??= code;
 				await room.serial(() => this.#depart(room, peer));
 			}
 		};
@@ -308,12 +372,13 @@ export class VoiceService {
 			gone = true;
 			clearTimeout(deadline);
 			transport.close(code, why);
-			void depart();
+			void depart(code);
 		};
 		// A socket that has not been let in by then is closed.
 		const deadline = setTimeout(() => {
 			if (joined) return;
 			this.#log('closed a socket that said no hello');
+			this.#count('dropped');
 			shut(CLOSE.protocol, 'no hello');
 		}, this.#helloMs);
 		deadline.unref?.();
@@ -333,6 +398,7 @@ export class VoiceService {
 				} catch (error) {
 					refuse(message.id, error);
 					const code = error instanceof Failure ? error.code : 'failed';
+					this.#tally.refused[code] = (this.#tally.refused[code] ?? 0) + 1;
 					shut(
 						code === 'bad-token'
 							? CLOSE.unauthorised
@@ -365,6 +431,7 @@ export class VoiceService {
 				} catch (error) {
 					if (!(error instanceof Failure)) {
 						this.#log(`room ${room.number}: ${message.type} failed: ${reason(error)}`);
+						this.#count('failed_requests');
 					}
 					if (!replied) refuse(message.id, error);
 				}
@@ -375,6 +442,7 @@ export class VoiceService {
 			receive: (text) => {
 				if (gone) return;
 				if (text.length > MAX_MESSAGE_BYTES) {
+					this.#count('dropped');
 					shut(CLOSE.protocol, 'too large');
 					return;
 				}
@@ -385,12 +453,14 @@ export class VoiceService {
 				const guest = (joined as { peer: Peer } | null)?.peer.identity.publicRef;
 				if (tokens < 1 || (guest !== undefined && !this.#messages.allow(guest))) {
 					this.#log('closed a socket that sent too much');
+					this.#count('dropped');
 					shut(CLOSE.rate, 'too many messages');
 					return;
 				}
 				tokens -= 1;
 				const message = parse(text);
 				if (!message || (!joined && !hello && message.type !== 'hello')) {
+					this.#count('dropped');
 					shut(CLOSE.protocol, 'not voice signalling v1');
 					return;
 				}
@@ -400,9 +470,9 @@ export class VoiceService {
 					this.#log(`a request failed: ${reason(error)}`);
 				});
 			},
-			closed: () => {
+			closed: (code) => {
 				clearTimeout(deadline);
-				void depart();
+				void depart(code ?? null);
 			}
 		};
 	}
@@ -519,18 +589,28 @@ export class VoiceService {
 		const peer: Peer = {
 			id: randomBytes(9).toString('base64url'),
 			identity,
-			transport,
+			// Whatever the service closes the socket with is the code it left by.
+			transport: {
+				send: (text) => transport.send(text),
+				close: (code, why) => {
+					peer.closed ??= code;
+					transport.close(code, why);
+				}
+			},
 			leaf: null,
 			send: null,
 			recv: null,
 			producer: null,
 			consumers: new Map(),
-			status: { muted: false, deafened: false }
+			status: { muted: false, deafened: false },
+			joined: this.#now(),
+			closed: null
 		};
 		const peers = [...room.peers.values()].map((other) => room.info(other));
 		room.peers.set(peer.id, peer);
 		room.most = Math.max(room.most, room.peers.size);
 		this.#log(`room ${room.number}: someone joined (${room.peers.size} in voice)`);
+		this.#count('joins');
 		const welcome: Requests['hello']['response'] = {
 			v: VOICE_PROTOCOL,
 			peer: peer.id,
@@ -570,7 +650,14 @@ export class VoiceService {
 		peer.send?.close();
 		peer.recv?.close();
 		room.tellAll({ notice: 'left', peer: peer.id });
-		this.#log(`room ${room.number}: someone left (${room.peers.size} in voice)`);
+		// How long they were in and how their socket closed, nobody named (P6.2):
+		// RiverMind found its two-iPhone bug from exactly this timing.
+		const code = peer.closed === null ? 'none' : String(peer.closed);
+		this.#tally.left[code] = (this.#tally.left[code] ?? 0) + 1;
+		const lasted = Math.max(0, this.#now() - peer.joined).toFixed(1);
+		this.#log(
+			`room ${room.number}: someone left after ${lasted} s, code ${code} (${room.peers.size} in voice)`
+		);
 		if (room.peers.size === 0) {
 			this.#shut(room);
 			return;
@@ -626,6 +713,13 @@ export class VoiceService {
 				transport.on('listenserverclose', () => {
 					if (peer[direction] === transport) peer[direction] = null;
 				});
+				// A connection that fails or loses its path is counted, never whose (P6.2).
+				transport.on('icestatechange', (state) => {
+					if (state === 'disconnected') this.#count('paths_lost');
+				});
+				transport.on('dtlsstatechange', (state) => {
+					if (state === 'failed') this.#count('dtls_failed');
+				});
 				reply({
 					transport: transport.id,
 					iceParameters: transport.iceParameters,
@@ -647,6 +741,7 @@ export class VoiceService {
 				// The client lost its path to the media server: new ICE credentials,
 				// and everything on the transport stands.
 				const transport = this.#transport(peer, message.transport);
+				this.#count('ice_restarts');
 				reply({ iceParameters: await transport.restartIce() });
 				return;
 			}
@@ -952,6 +1047,7 @@ export class VoiceService {
 	// by themselves into a new room and a new group, on the least-loaded worker.
 	// Rooms on the other workers go on. The rooms' member lists stand.
 	#mediaDied(slot: Slot): void {
+		this.#count('media_deaths');
 		const ended = this.#end('the media server is starting again', (room) => room.slot === slot);
 		this.#log(
 			`media worker ${slot.index} died with ${ended.rooms} rooms open and ${ended.people} in voice`

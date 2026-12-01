@@ -35,6 +35,8 @@
 // /healthz answers {"status":"ok","revision":"<commit>","media":"ok","address":"ok",
 // "workers":1,"rooms":0,"people":0}, `workers` counting those up, and 503 while
 // no media worker can carry audio or when the announced name never resolved.
+// GET /counts answers what the service has seen since it started (`VoiceTally`,
+// P6.2): rooms, people, joins, departures by close code, refusals, failures.
 // POST /members takes the room server's list of who may be in a room's voice,
 // signed with the voice key (src/lib/server/voice/members.ts): 204, or 401.
 import { existsSync, readFileSync } from 'node:fs';
@@ -203,6 +205,15 @@ const http = createServer((request, response) => {
 		members(request, response);
 		return;
 	}
+	// What the service has seen since it started, counts alone (P6.2): read by the
+	// web server for the owner's counts (build/counts.js). Like /healthz, only on
+	// loopback: Caddy routes /voice alone here.
+	if (path === '/counts' && request.method === 'GET') {
+		response
+			.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+			.end(`${JSON.stringify(service.tally)}\n`);
+		return;
+	}
 	if (path !== '/healthz') {
 		response.writeHead(404, { 'content-type': 'text/plain' }).end('not found\n');
 		return;
@@ -265,7 +276,7 @@ function accept(ws: WebSocket): void {
 		if (binary) ws.close(CLOSE.protocol, 'text frames only');
 		else session.receive(data.toString());
 	});
-	ws.on('close', () => session.closed());
+	ws.on('close', (code) => session.closed(code));
 	// A frame over the limit or a broken connection: ws closes the socket itself.
 	ws.on('error', () => {});
 }

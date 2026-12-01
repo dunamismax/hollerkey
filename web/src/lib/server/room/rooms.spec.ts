@@ -152,6 +152,39 @@ describe('joining and leaving', () => {
 		expect(maker.client.state(made.room.id)?.members.map((one) => one.member)).toEqual([0, 2, 3]);
 	});
 
+	it('counts the running rooms for the owner, by kind, and never which or who (P6.2)', async () => {
+		const s = setup();
+		const maker = await person(s);
+		const meeting = await makeRoom(s.api, maker.cookie, { mode: 'meeting', persistent: false });
+		await maker.client.join({ room: meeting.room.id });
+		const second = await person(s);
+		await second.client.join({ invite: meeting.invite.code });
+		const channel = await makeRoom(s.api, second.cookie, {
+			mode: 'walkie_talkie',
+			persistent: true
+		});
+		await second.client.join({ room: channel.room.id });
+		expect(s.rooms.tally()).toEqual({
+			walkie_talkie: 1,
+			call: 0,
+			meeting: 1,
+			persistent: 1,
+			direct: 0,
+			members: 3,
+			connected: 3,
+			waiting: 0,
+			hands: 0,
+			floor_held: 0
+		});
+		await second.client.say({ type: 'floor.claim', room: channel.room.id });
+		await second.client.say({ type: 'hand.raise', room: meeting.room.id });
+		expect(s.rooms.tally()).toMatchObject({ hands: 1, floor_held: 1 });
+		const text = JSON.stringify(s.rooms.tally());
+		for (const secret of [meeting.room.id, channel.room.id, maker.ref, second.ref]) {
+			expect(text).not.toContain(secret);
+		}
+	});
+
 	it('answers a wrong, malformed or unknown way in the same as a room that is gone', async () => {
 		const s = setup();
 		const maker = await person(s);

@@ -18,6 +18,10 @@
 //   The secret, the database and the allowed origins are read as
 //   src/lib/server/api/runtime.ts says (HOLLERKEY_SECRET_FILE, DATABASE_URL,
 //   HOLLERKEY_ALLOWED_ORIGINS).
+//   HOLLERKEY_ADMIN_SOCKET  a Unix socket for the owner's counts (P6.2,
+//                           server/admin.ts), read by `node build/counts.js`.
+//                           The live unit names one in its RuntimeDirectory; a
+//                           candidate never opens it.
 //   SHUTDOWN_TIMEOUT        seconds a SIGTERM waits for open requests (10)
 //   ORIGIN, PROTOCOL_HEADER, HOST_HEADER, ADDRESS_HEADER, XFF_DEPTH and
 //   BODY_SIZE_LIMIT are read by SvelteKit's handler, as documented for adapter-node.
@@ -28,7 +32,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { countErrors } from '../src/lib/server/api/counts.ts';
 import { createRuntime } from '../src/lib/server/api/runtime.ts';
+import { createAdmin, listenAdmin } from './admin.ts';
 import { appIdsFrom, createApp, type Handler } from './app.ts';
 
 // Bundled as build/start.js the handler sits beside this file; run from the source
@@ -51,6 +57,8 @@ function readRevision(file: string): string | null {
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? '127.0.0.1';
 const candidate = process.env.HOLLERKEY_CANDIDATE === '1';
+// The owner's counts include the errors this server logs (P6.2).
+if (!candidate) countErrors();
 const runtime = createRuntime(process.env, { candidate });
 // Finish what a crash left half-done before taking a request. A candidate never
 // does: the live server owns the database's rows.
@@ -76,9 +84,18 @@ app.server.listen(port, host, () => {
 	}
 });
 
+// The owner's counts are read here, and only here (P6.2).
+const adminSocket = process.env.HOLLERKEY_ADMIN_SOCKET;
+const admin = !candidate && adminSocket ? createAdmin(() => runtime.counts()) : null;
+if (admin && adminSocket) {
+	await listenAdmin(admin, adminSocket);
+	console.log(`The owner's counts listen on ${adminSocket}`);
+}
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 	process.once(signal, () => {
 		console.log(`${signal}: finishing open requests`);
+		admin?.close();
 		app
 			.close()
 			.then(() => runtime.close())

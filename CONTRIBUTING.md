@@ -200,6 +200,7 @@ A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seco
 | `hollerkey.com.caddy` | The Caddy site: `/voice` to the voice service, everything else to the site, HSTS, rate limits, and no access log. |
 | `voice-firewall.nft` | Caps TCP connections to `3479` at 32 per IPv4 address or IPv6 `/64`, in its own `inet hollerkey_voice` table. |
 | `update.sh` | The fix-forward deploy of `origin/main`: build, stage, dump and migrate, candidate checks, switch, verify, voice, Caddy, record. |
+| `restore-drill.sh` | The restore drill (`P6.2`): a backup of `hollerkey` onto a scratch database, read by the serving release, then dropped. |
 | `smoke.sh` | The quick check of a server: `deploy/smoke.sh https://hollerkey.com`. |
 | `ci-status.py` | Whether CI's `changes` and `quick` jobs passed a commit, so the deploy need not run Vitest again. A `quick` job skipped for a text-only push passes when the nearest earlier commit with a run passed. Tested by `web/scripts/ci-status.spec.ts`. |
 
@@ -210,6 +211,27 @@ bash /home/sawyer/github/hollerkey/deploy/update.sh
 ```
 
 It stops at the first failure and says which step. Until the switch the old release keeps serving; after it, fix forward with a new commit, never by pointing `current` back. Check the deployed site from the Mac with `pnpm e2e:live` (from `web/`; `LIVE_URL` points it elsewhere): it makes one guest there and burns it again.
+
+### Watching it
+
+- **Uptime.** The host's status service (`status.dunamismax.com`, `Q-13`) probes `https://hollerkey.com/healthz`, both certificates and both units (`hollerkey-web`, `hollerkey-voice`), and flags the host's checkout when it falls behind `origin/main` (`update.sh` fast-forwards it after each deploy).
+- **The owner's counts** (`P6.2`). As root on the host, `/opt/node-26/bin/node /srv/hollerkey.com/current/build/counts.js` asks the live web server, through its admin socket (`/run/hollerkey-web/admin.sock`, root and the service alone), for numbers and never who: the running rooms by mode, Persistent Channels, Drop a Line calls, members (and how many connected), people in lobbies, raised hands and held floors; guests, channels, voice reports and suspensions from the database, in all and in the last day; errors logged since start; and the voice service's tally from its loopback `/counts` (rooms, people, joins, departures by close code, refused hellos by code, dropped sockets, failed requests, lost media paths, ICE restarts, DTLS failures, media worker deaths). `update.sh` prints them after every deploy. No room id, invite, callsign, address or guest id is in any of them.
+- **The voice log.** `journalctl -u hollerkey-voice` says, for each departure, how long that person was in voice and the code their socket closed with (`room 3: someone left after 27.6 s, code 1006 (1 in voice)`), nobody named. A cut-off connection is `1006`; the service's own codes are `CLOSE` in `web/src/lib/voice/signalling.ts`.
+
+### Backups and a restore
+
+The host's nightly `ubuntu-vm-backup` run (07:30 UTC) dumps every PostgreSQL database with `pg_dump --format=custom`, restores each into a throwaway cluster to check it, uploads it encrypted with restic, then restores that off-site snapshot and runs the application drill, which starts the backed-up `hollerkey-web` release against it and checks its voice service. Its log (`journalctl -u ubuntu-vm-backup`) says `restored hollerkey; … passed` and `hollerkey-web …: voice service healthy`. The releases and `/var/lib/hollerkey/` (the secret and the voice key) are in the same snapshot.
+
+The site's own check on top of that is the restore drill, as root on the host:
+
+```sh
+bash /home/sawyer/github/hollerkey/deploy/restore-drill.sh          # the latest off-site snapshot's dump
+bash /home/sawyer/github/hollerkey/deploy/restore-drill.sh /var/backups/hollerkey.com/pre-migrate-<commit>.dump
+```
+
+Inside `with-deploy-lock`, it fetches `hollerkey.dump` from the latest restic snapshot (checked against the manifest's SHA-256), restores it onto a scratch database `hollerkey_restore_drill`, checks every migration is there and no invite lacks its channel, prints each table's rows beside the live database's, then starts the serving release as a candidate on a free port in `4400-4499` against it, whose `/healthz` passes only when its `database`, `schema` and `rooms` checks do (every open Persistent Channel restores). It drops the scratch database and stops the candidate however it ends, and prints counts alone.
+
+For a real recovery, follow `ubuntu-vm-backup`'s `docs/RESTORE.md`, which restores with `--create` and the original owners and grants. The Docker kit's own backup and restore are in [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Git
 

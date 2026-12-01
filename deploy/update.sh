@@ -252,7 +252,7 @@ build)
         echo "Vitest: passed in CI for $commit, not run again"
     fi
     pnpm run build
-    for built in start.js migrate.js handler.js client; do
+    for built in start.js migrate.js counts.js handler.js client; do
         [[ -e build/$built ]] || die "the build has no $built"
     done
     if [[ -e build/voice/voice.js && ! -e build/voice/mediasoup-worker ]]; then
@@ -480,6 +480,10 @@ activate)
             die "the voice process is $exe in $cwd, not $voice_from on Node 26"
         echo "voice: $exe in $cwd at $revision"
     fi
+    # The owner's counts (P6.2), through the admin socket, with the voice service's tally.
+    counts=$("$NODE" "$release/build/counts.js") ||
+        die "the owner's counts do not answer: fix it in a new commit"
+    echo "$counts" | sed 's/^/counts: /'
 
     step "8. Caddy"
     fragment=$release/deploy/$SITE.caddy
@@ -502,6 +506,14 @@ activate)
         while read -r old; do
             [[ $RELEASES/$old == "$release" || $RELEASES/$old == "$voice_from" ]] || rm -rf "${RELEASES:?}/$old"
         done
+    # The host's status service reads sawyer's checkout as behind until it moves to
+    # what is live (P6.2). Only ever a fast-forward of a clean checkout; never fatal.
+    if sudo -u sawyer git -C "$REPO" diff --quiet HEAD 2>/dev/null &&
+        sudo -u sawyer git -C "$REPO" merge --ff-only --quiet "$commit" 2>/dev/null; then
+        echo "the checkout is at $commit"
+    else
+        echo "the checkout was left where it is (not clean, or not behind $commit)"
+    fi
     systemctl --no-pager --lines=5 status "$UNIT.service" || true
     ;;
 

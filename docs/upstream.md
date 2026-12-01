@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `8571c36` (2026-12-01, "Rank every pair against every runout from additive keys (P9.1)").
+**Last reviewed:** `162550f` (2026-12-01, "Publish six- and nine-seat LBR and record every champion's (P9.1)").
 
 ## How to check
 
@@ -23,6 +23,13 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-12-01 (run 22): `8571c36`..`162550f`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `af46c07` | Publish the heads-up champions' LBR and AIVAT reports (P9.1) | **skipped**: its `AGENTS.md` lines name the poker bots' evaluation commands. The other four (`63cd75c`, `f4e9c08`, `aa0bdd1`, `162550f`) are bot evaluation alone. |
+| `a262910`, `e118bd5` (reviewed before) | The owner's counts; the restore drill | **ported** in `P6.2` (build run 22): `server/admin.ts`, `build/counts.js`, the voice service's `/counts` tally, `deploy/restore-drill.sh` (the release read back as a candidate instead of RiverMind's moderation commands). |
 
 ### Reviewed 2026-11-30 (run 14): `6042193`..`a68e30e`
 

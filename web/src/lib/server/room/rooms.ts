@@ -181,6 +181,24 @@ const FLOOR_TYPES: ReadonlySet<string> = new Set([
 type Way =
 	{ by: 'id' } | { by: 'memory'; invite: InviteRecord } | { by: 'store'; invite: StoredInvite };
 
+/** The running rooms, counted (`Rooms.tally`, P6.2). */
+export interface RoomTally {
+	/** Rooms by their mode now. */
+	walkie_talkie: number;
+	call: number;
+	meeting: number;
+	/** Of them, Persistent Channels and Drop a Line calls. */
+	persistent: number;
+	direct: number;
+	/** Members, and of them those with a socket open. */
+	members: number;
+	connected: number;
+	/** People knocking in a lobby, hands raised, and channels whose floor is held. */
+	waiting: number;
+	hands: number;
+	floor_held: number;
+}
+
 export class Rooms implements RoomHandler {
 	readonly #store: RoomStore;
 	readonly #guests: GuestStore;
@@ -220,6 +238,36 @@ export class Rooms implements RoomHandler {
 	/** How many rooms are in memory. */
 	get size(): number {
 		return this.#runners.size;
+	}
+
+	/**
+	 * The running rooms, counted for the owner (P6.2): how many of each kind and
+	 * how many people in them, never which room or who.
+	 */
+	tally(): RoomTally {
+		const tally: RoomTally = {
+			walkie_talkie: 0,
+			call: 0,
+			meeting: 0,
+			persistent: 0,
+			direct: 0,
+			members: 0,
+			connected: 0,
+			waiting: 0,
+			hands: 0,
+			floor_held: 0
+		};
+		for (const { room } of this.#runners.values()) {
+			tally[room.settings.mode]++;
+			if (room.settings.persistent) tally.persistent++;
+			if (room.settings.direct) tally.direct++;
+			tally.members += room.members.size;
+			for (const member of room.members.values()) if (member.sockets.size > 0) tally.connected++;
+			tally.waiting += room.waiting.size;
+			tally.hands += room.hands.length;
+			if (room.walkie && room.floor.holder !== null) tally.floor_held++;
+		}
+		return tally;
 	}
 
 	/** The running room with this id (for tests). */
