@@ -21,7 +21,7 @@ final class TalkKeyReader {
     private var editing = Set<ObjectIdentifier>()
     private var observers: [NSObjectProtocol] = []
 
-    static let keys: [GCKeyCode: KeyboardKey] = [.spacebar: .talk, .keyV: .talk, .keyD: .deafen, .keyM: .mute]
+    static let keys: [GCKeyCode: KeyboardKey] = [.spacebar: .talk, .keyV: .talk, .keyD: .deafen, .keyM: .mute, .keyH: .hand]
 
     func start(down: @escaping (KeyboardKey) -> Void, up: @escaping (KeyboardKey) -> Void) {
         stop()

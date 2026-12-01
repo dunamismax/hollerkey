@@ -25,9 +25,10 @@ public enum VoicePreset: String, CaseIterable, Sendable, Codable {
     }
 }
 
-/// What a person chose about voice on this device (P5.3): the Opus preset, and the volume
-/// they gave each person, from 0 to 200%, by that person's public reference, as the page
-/// keeps them (settings.ts). Kept in the app's own `UserDefaults`; never uploaded.
+/// What a person chose about voice on this device (P5.3): the Opus preset, the volume they
+/// gave each person, from 0 to 200%, and whom they muted here (P4.3b), by that person's
+/// public reference, as the page keeps them (settings.ts `volumes`, `mutes`). Kept in the
+/// app's own `UserDefaults`; never uploaded.
 @MainActor
 @Observable
 public final class VoicePreferences {
@@ -38,6 +39,8 @@ public final class VoicePreferences {
     private struct Stored: Codable {
         var preset: String?
         var volumes: [Volume]?
+        /// Whom this person muted here; absent in what earlier builds kept.
+        var mutes: [String]?
     }
 
     private struct Volume: Codable {
@@ -52,6 +55,8 @@ public final class VoicePreferences {
     /// Volumes in the order they were last set, the oldest first.
     private var order: [String] = []
     private var volumes: [String: Double] = [:]
+    /// Muted here, the oldest first.
+    private var mutes: [String] = []
     @ObservationIgnored private let defaults: UserDefaults?
 
     public init(defaults: UserDefaults? = nil) {
@@ -64,6 +69,7 @@ public final class VoicePreferences {
         for one in stored.volumes ?? [] where Self.isRef(one.ref) {
             setVolume(one.volume, for: one.ref, saving: false)
         }
+        for ref in stored.mutes ?? [] where Self.isRef(ref) { setMuted(true, for: ref, saving: false) }
     }
 
     /// From 0 to 2, to the hundredth; anything else is 1 (settings.ts `clampVolume`).
@@ -78,6 +84,25 @@ public final class VoicePreferences {
 
     public func setVolume(_ volume: Double, for ref: String) {
         setVolume(volume, for: ref, saving: true)
+    }
+
+    /// Whether this person muted them here: their audio plays at nothing on this device
+    /// alone, and their volume is kept for when they are unmuted.
+    public func isMuted(_ ref: String) -> Bool { mutes.contains(ref) }
+
+    public func setMuted(_ muted: Bool, for ref: String) {
+        setMuted(muted, for: ref, saving: true)
+    }
+
+    /// What their audio is played at: their volume, or nothing while muted here.
+    public func gain(for ref: String) -> Double { isMuted(ref) ? 0 : volume(for: ref) }
+
+    private func setMuted(_ muted: Bool, for ref: String, saving: Bool) {
+        guard Self.isRef(ref) else { return }
+        mutes.removeAll { $0 == ref }
+        if muted { mutes.append(ref) }
+        if mutes.count > Self.most { mutes.removeFirst(mutes.count - Self.most) }
+        if saving { save() }
     }
 
     private func setVolume(_ volume: Double, for ref: String, saving: Bool) {
@@ -95,7 +120,8 @@ public final class VoicePreferences {
     private func save() {
         guard let defaults else { return }
         let stored = Stored(
-            preset: preset.rawValue, volumes: order.map { Volume(ref: $0, volume: volumes[$0] ?? 1) })
+            preset: preset.rawValue, volumes: order.map { Volume(ref: $0, volume: volumes[$0] ?? 1) },
+            mutes: mutes)
         defaults.set(try? JSONEncoder().encode(stored), forKey: Self.key)
     }
 }

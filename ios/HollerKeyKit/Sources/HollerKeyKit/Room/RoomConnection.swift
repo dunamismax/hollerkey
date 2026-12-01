@@ -45,6 +45,8 @@ public enum RoomEnd: Sendable, Hashable {
     case full(String)
     /// The session ended or the identity was burned (`4401`).
     case unauthorized(String)
+    /// The host removed this guest, or turned their knock down (P4.3b), in the page's words.
+    case removed(String)
 }
 
 /// Where the app keeps the room id each invite led to, per server, so a relaunch or a
@@ -93,11 +95,21 @@ public final class RoomConnection {
         min(pow(2, Double(min(retries, 10))), maxBackoff)
     }
 
+    /// What the page says when the host removed this guest, or turned their knock down.
+    public static let kicked = "The host removed you from this room."
+    public static let declined = "The host did not let you in."
+    /// What the page says to the host's mute all, and to an unmute asked.
+    public static let mutedByHost = "The host muted everyone."
+    public static let unmuteAsked = "The host asks you to unmute. Your microphone stays off until you turn it on."
+
     /// Who the server took this guest to be.
     public private(set) var guest: WelcomeMessage?
     /// The invite this connection follows, and the room it led to.
     public private(set) var invite: String?
     public private(set) var room: RoomState?
+    /// The room's name while this socket knocks in its waiting lobby (P4.3b): outside the
+    /// room and its voice until the host lets it in.
+    public private(set) var waiting: String?
     public private(set) var status: ConnectionStatus = .idle
     /// Whether a socket is open and has said hello.
     public private(set) var connected = false
@@ -166,6 +178,7 @@ public final class RoomConnection {
         closeSocket()
         self.invite = invite
         room = nil
+        waiting = nil
         ended = nil
         notice = nil
         sessionChecked = false
@@ -207,6 +220,63 @@ public final class RoomConnection {
     @discardableResult public func setFloor(_ control: FloorControl, seconds: Int) -> Bool {
         guard let room else { return false }
         return send(.floorPolicy(FloorPolicyMessage(room: room.id, control: control, seconds: seconds)))
+    }
+
+    // MARK: - Hands and the host's controls (P2.4's protocol, P4.3b)
+
+    @discardableResult public func raiseHand(_ up: Bool) -> Bool {
+        guard let room else { return false }
+        return send(up ? .handRaise(HandRaiseMessage(room: room.id)) : .handLower(HandLowerMessage(room: room.id)))
+    }
+
+    @discardableResult public func dismissHand(member: Int) -> Bool {
+        guard let room else { return false }
+        return send(.handDismiss(HandDismissMessage(room: room.id, member: member)))
+    }
+
+    @discardableResult public func lock(_ locked: Bool) -> Bool {
+        guard let room else { return false }
+        return send(.roomLock(RoomLockMessage(room: room.id, locked: locked)))
+    }
+
+    @discardableResult public func setLobby(_ lobby: Bool) -> Bool {
+        guard let room else { return false }
+        return send(.roomLobby(RoomLobbyMessage(room: room.id, lobby: lobby)))
+    }
+
+    @discardableResult public func setMode(_ mode: RoomMode) -> Bool {
+        guard let room else { return false }
+        return send(.roomMode(RoomModeMessage(room: room.id, mode: mode)))
+    }
+
+    @discardableResult public func muteAll() -> Bool {
+        guard let room else { return false }
+        return send(.muteAll(MuteAllMessage(room: room.id)))
+    }
+
+    @discardableResult public func askUnmute(member: Int) -> Bool {
+        guard let room else { return false }
+        return send(.unmuteAsk(UnmuteAskMessage(room: room.id, member: member)))
+    }
+
+    @discardableResult public func kick(member: Int) -> Bool {
+        guard let room else { return false }
+        return send(.memberKick(MemberKickMessage(room: room.id, member: member)))
+    }
+
+    @discardableResult public func makeHost(member: Int) -> Bool {
+        guard let room else { return false }
+        return send(.hostTransfer(HostTransferMessage(room: room.id, member: member)))
+    }
+
+    @discardableResult public func admit(ref: String) -> Bool {
+        guard let room else { return false }
+        return send(.lobbyAdmit(LobbyAdmitMessage(room: room.id, ref: ref)))
+    }
+
+    @discardableResult public func decline(ref: String) -> Bool {
+        guard let room else { return false }
+        return send(.lobbyDecline(LobbyDeclineMessage(room: room.id, ref: ref)))
     }
 
     /// Join another room through an invite on this socket, as the page does after a
@@ -398,6 +468,7 @@ public final class RoomConnection {
         closeSocket()
         ended = end
         room = nil
+        waiting = nil
         status = .idle
         suspended = false
     }
@@ -414,6 +485,8 @@ public final class RoomConnection {
         case let .room(update):
             // The room this connection follows, or the one its join opened.
             guard room == nil || room?.id == update.room.id else { break }
+            // Let in from the lobby, or in at once.
+            waiting = nil
             room = update.room
             status = .open
             retries = 0
@@ -423,9 +496,25 @@ public final class RoomConnection {
             guard state.room == room?.id else { break }
             room?.floor = state.floor
         case let .left(left):
-            guard left.room == room?.id else { break }
+            guard left.room == room?.id || (room == nil && waiting != nil) else { break }
             if let invite { memory?.save(room: nil, for: invite) }
-            stop(left.reason == .closed ? .closed : .left)
+            switch left.reason {
+            case .closed: stop(.closed)
+            case .kicked: stop(.removed(Self.kicked))
+            case .declined: stop(.removed(Self.declined))
+            default: stop(.left)
+            }
+        case let .waiting(knock):
+            guard room == nil else { break }
+            waiting = knock.name
+            status = .open
+            retries = 0
+        case let .muted(muted):
+            guard muted.room == room?.id else { break }
+            notify(Self.mutedByHost)
+        case let .unmuteAsked(asked):
+            guard asked.room == room?.id else { break }
+            notify(Self.unmuteAsked)
         case let .error(error):
             if room == nil, error.code == .notFound, joinedBy == .id, let invite {
                 // The room no longer knows this guest by id: through the invite then.
@@ -458,8 +547,7 @@ public final class RoomConnection {
                 break
             }
             notify(error.message)
-        // The waiting lobby, mute all and an unmute asked (P2.4) are the full meeting screen's (P4.3b).
-        case .floorGranted, .floorBusy, .floorRevoked, .waiting, .muted, .unmuteAsked, .unknown:
+        case .floorGranted, .floorBusy, .floorRevoked, .unknown:
             break
         }
         onMessage?(message)

@@ -9,6 +9,8 @@ public enum KeyboardKey: Sendable, Hashable {
     case deafen
     /// M, in a Call or a Meeting.
     case mute
+    /// H: the raised hand, up or down (P4.3b, the page's `H`).
+    case hand
 
     /// The key for a key's characters, without modifiers; nil for the rest.
     public init?(_ characters: String) {
@@ -16,6 +18,7 @@ public enum KeyboardKey: Sendable, Hashable {
         case " ", "v": self = .talk
         case "d": self = .deafen
         case "m": self = .mute
+        case "h": self = .hand
         default: return nil
         }
     }
@@ -63,6 +66,9 @@ public final class RoomScreen {
     }
     /// When the holder's turn ends, by the device's clock; nil when nobody holds the floor.
     public private(set) var floorEnds: Date?
+    /// Whom this guest blocked (P4.3b), by reference: from the server's relations, kept
+    /// as blocks and unblocks are made here.
+    public private(set) var blocked: Set<String> = []
 
     @ObservationIgnored private var key: TalkKey?
     @ObservationIgnored private let settings: UserDefaults
@@ -109,6 +115,55 @@ public final class RoomScreen {
     public var holder: RoomMember? {
         guard let number = room?.floor?.holder else { return nil }
         return room?.members.first { $0.member == number }
+    }
+
+    // MARK: - Hands and the host (P4.3b)
+
+    /// Whether this guest is the room's host.
+    public var isHost: Bool {
+        guard let me, let host = room?.host else { return false }
+        return me.member == host
+    }
+
+    /// The raised hands, the first raised first.
+    public var hands: [RoomMember] {
+        guard let room else { return [] }
+        return room.hands.compactMap { number in room.members.first { $0.member == number } }
+    }
+
+    /// A member's place in the hand queue, from 1; nil with their hand down.
+    public func handPlace(of member: RoomMember) -> Int? {
+        room?.hands.firstIndex(of: member.member).map { $0 + 1 }
+    }
+
+    public var handRaised: Bool { me.map { handPlace(of: $0) != nil } ?? false }
+
+    /// Raises this guest's hand, or lowers it.
+    public func toggleHand() {
+        connection.raiseHand(!handRaised)
+    }
+
+    /// Blocks someone, or unblocks them: audio stops both ways at the voice service.
+    public func setBlocked(_ on: Bool, ref: String) async throws {
+        if on {
+            try await connection.client.setRelation(ref: ref, kind: .block)
+            blocked.insert(ref)
+        } else {
+            try await connection.client.clearRelation(ref: ref)
+            blocked.remove(ref)
+        }
+    }
+
+    /// Reports what someone said in this room's voice.
+    public func report(ref: String) async throws {
+        guard let room else { return }
+        try await connection.client.report(room: room.id, ref: ref)
+    }
+
+    /// Whom this guest blocked before, from the server; nothing changes when it cannot say.
+    public func loadRelations() async {
+        guard let kept = try? await connection.client.relations() else { return }
+        blocked = Set(kept.relations.filter { $0.kind == .block }.map(\.ref))
     }
 
     public var transmitting: Bool { talk == .transmitting }
@@ -237,8 +292,14 @@ public final class RoomScreen {
     /// A key of a hardware keyboard went down (`TalkKeyReader`): Space or V held talks, D
     /// deafens, M mutes in a Call. Never while a field has the keyboard, or with a modifier.
     public func keyDown(_ key: KeyboardKey) {
+        // The hand needs no voice, as the page's `H`.
+        if key == .hand {
+            if room != nil { toggleHand() }
+            return
+        }
         guard inVoice else { return }
         switch key {
+        case .hand: break
         case .talk: if walkie { press() }
         case .deafen: toggleDeafen()
         case .mute: toggleMute()
@@ -263,6 +324,14 @@ public final class RoomScreen {
         key?.heard(message)
         switch message {
         case .left: latched = false
+        case let .muted(muted) where muted.room == room?.id:
+            // The host's mute all: the microphone goes off here, as the page's. It never
+            // comes back on by itself.
+            if walkie {
+                lift()
+            } else if inVoice, !voice.muted {
+                voice.setMuted(true)
+            }
         case .room, .floorState, .floorGranted, .floorRevoked: floorChanged()
         default: break
         }

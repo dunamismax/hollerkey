@@ -142,12 +142,12 @@ final class Guest: @unchecked Sendable {
             server: server, session: session, cookie: cookie, callsign: try XCTUnwrap(answer["callsign"] as? String))
     }
 
-    func makeChannel() async throws -> String {
+    func makeChannel(mode: String = "walkie_talkie") async throws -> String {
         var request = URLRequest(url: URL(string: server + "/api/rooms")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
-        request.httpBody = Data(#"{"mode":"walkie_talkie","persistent":false}"#.utf8)
+        request.httpBody = Data(#"{"mode":"\#(mode)","persistent":false}"#.utf8)
         let (body, _) = try await session.data(for: request)
         let answer = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         return try XCTUnwrap((answer["invite"] as? [String: Any])?["code"] as? String)
@@ -170,6 +170,39 @@ final class Guest: @unchecked Sendable {
         try await send(["type": "join", "room": NSNull(), "invite": invite])
         room = try await waitFor("room")["room"].flatMap { ($0 as? [String: Any])?["id"] as? String }
         XCTAssertNotNil(room)
+    }
+
+    /// Knocks through the invite of a room whose lobby is on, and waits to be told to wait.
+    func knock(invite: String) async throws {
+        var request = URLRequest(url: URL(string: server.replacingOccurrences(of: "http", with: "ws") + "/ws")!)
+        request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        let socket = session.webSocketTask(with: request)
+        socket.resume()
+        self.socket = socket
+        reader = Task.detached { [weak self] in
+            while !Task.isCancelled {
+                guard let message = try? await socket.receive() else { return }
+                if case let .string(text) = message { self?.lock.withLock { self?.inbox.append(text) } }
+            }
+        }
+        try await send(["type": "hello", "protocol": 1])
+        try await send(["type": "join", "room": NSNull(), "invite": invite])
+        _ = try await waitFor("waiting")
+    }
+
+    /// Waits until the host lets this knock in: the room arrives.
+    func admitted() async throws {
+        room = try await waitFor("room")["room"].flatMap { ($0 as? [String: Any])?["id"] as? String }
+    }
+
+    func raiseHand() async throws {
+        try await send(["type": "hand.raise", "room": try XCTUnwrap(room)])
+    }
+
+    /// Leaves the room, as Leave does: the host passes to whoever has been in longest.
+    func leave() async throws {
+        try await send(["type": "leave", "room": try XCTUnwrap(room)])
+        _ = try await waitFor("left")
     }
 
     func claim() async throws {

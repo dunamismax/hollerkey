@@ -116,6 +116,28 @@ public struct APIClient: Sendable {
         try await send("POST", "/api/rooms/\(Self.segment(room))/voice", body: Optional<Empty>.none)
     }
 
+    /// `GET /api/relations`: everyone this guest muted or blocked (P2.5a).
+    public func relations() async throws -> RelationsResponse {
+        try await send("GET", "/api/relations")
+    }
+
+    /// `PUT /api/relations/{ref}`: mute or block someone in a room with this guest. A block
+    /// stops audio both ways at the voice service, in every room the two share.
+    public func setRelation(ref: String, kind: RelationKind) async throws {
+        let _: Empty? = try await send("PUT", "/api/relations/\(Self.segment(ref))", body: SetRelationRequest(kind: kind))
+    }
+
+    /// `DELETE /api/relations/{ref}`: undo a mute or a block.
+    public func clearRelation(ref: String) async throws {
+        let _: Empty? = try await send("DELETE", "/api/relations/\(Self.segment(ref))", body: Optional<Empty>.none)
+    }
+
+    /// `POST /api/reports`: report what someone said in a room's voice. Nothing was recorded:
+    /// the report names them and the room.
+    public func report(room: String, ref: String) async throws {
+        let _: Empty? = try await send("POST", "/api/reports", body: CreateReportRequest(room: room, ref: ref))
+    }
+
     /// The handshake of a WebSocket on this server (`/ws`, `/voice`), with the session
     /// cookie, the build's header and no `Origin`, as the API's requests go.
     public func webSocketRequest(_ path: String) -> URLRequest {

@@ -36,9 +36,10 @@ struct RoomView: View {
 
     @State private var reader = TalkKeyReader()
     @State private var copied = false
-    /// The person whose volume is being set, from the member strip.
+    /// The person whose sheet is open, from the member strip.
     @State private var tuning: RoomMember?
     @State private var showCode = false
+    @State private var showHost = false
     @Environment(\.scenePhase) private var scenePhase
     private let preferences = HollerKeyApp.preferences
 
@@ -130,12 +131,24 @@ struct RoomView: View {
                 .presentationDetents([.height(320)])
         }
         .sheet(item: $tuning) { member in
-            VolumeSheet(
-                callsign: member.callsign, ref: member.ref, preferences: preferences,
+            PersonSheet(
+                member: member, screen: screen, preferences: preferences,
                 changed: { (screen.voice as? NativeVoice)?.applyVolumes() }, close: { tuning = nil }
             )
-            .presentationDetents([.height(300)])
+            .presentationDetents(screen.isHost ? [.large] : [.medium, .large])
         }
+        .sheet(isPresented: $showHost) {
+            HostSheet(screen: screen) { showHost = false }
+                .presentationDetents([.large])
+        }
+        // A sheet about someone who has gone, or host controls no longer this guest's, closes.
+        .onChange(of: connection.room?.members.map(\.ref) ?? []) { _, refs in
+            if let tuning, !refs.contains(tuning.ref) { self.tuning = nil }
+        }
+        .onChange(of: screen.isHost) { _, host in
+            if !host { showHost = false }
+        }
+        .task { await screen.loadRelations() }
     }
 
     /// The wide layout's key column: 360 points, less in a narrow window, so the status and
@@ -171,6 +184,13 @@ struct RoomView: View {
                     .accessibilityIdentifier("room.kind")
             }
             Spacer(minLength: 0)
+            if screen.isHost {
+                Button("Host") { showHost = true }
+                    .buttonStyle(SmallKey(on: !room.waiting.isEmpty))
+                    .accessibilityLabel("Host controls")
+                    .accessibilityValue(waitingValue)
+                    .accessibilityIdentifier("room.host")
+            }
             Button("Leave") {
                 screen.leaveVoice()
                 leave()
@@ -298,6 +318,11 @@ struct RoomView: View {
                     .accessibilityIdentifier("voice.listen")
                 }
                 .disabled(screen.joining)
+                // The hand and the host's controls need no voice, as the page's.
+                HStack(spacing: Metrics.step * 2) {
+                    handKey(stacked: false)
+                    Spacer(minLength: 0)
+                }
             } else {
                 HStack(spacing: Metrics.step * 2) {
                     control(screen.voice.deafened ? "Hear" : "Deafen", "deafen", on: screen.voice.deafened, id: "voice.deafen") {
@@ -307,6 +332,7 @@ struct RoomView: View {
                         screen.toggleListening()
                     }
                     control("Beeps", "signal", on: screen.earcons, id: "voice.earcons") { screen.earcons.toggle() }
+                    handKey(stacked: true)
                     ShareLink(item: link.url()) {
                         glyphLabel("Share", "link").labelStyle(StackedLabel())
                     }
@@ -366,6 +392,30 @@ struct RoomView: View {
         }
     }
 
+    /// The raised hand (P4.3b): in the row of voice controls in voice, beside the join keys
+    /// out of it, since a hand needs no voice, as the page's.
+    private func handKey(stacked: Bool) -> some View {
+        Button {
+            screen.toggleHand()
+        } label: {
+            if stacked {
+                glyphLabel(screen.handRaised ? "Lower" : "Hand", "hand").labelStyle(StackedLabel())
+            } else {
+                glyphLabel(screen.handRaised ? "Lower hand" : "Raise hand", "hand")
+            }
+        }
+        .buttonStyle(SmallKey(on: screen.handRaised, wide: stacked))
+        .accessibilityLabel(screen.handRaised ? "Lower your hand" : "Raise your hand")
+        .accessibilityAddTraits(screen.handRaised ? .isSelected : [])
+        .accessibilityIdentifier("room.hand")
+    }
+
+    /// How many wait in the lobby, for the Host key's VoiceOver value.
+    private var waitingValue: String {
+        let waiting = screen.room?.waiting.count ?? 0
+        return waiting == 0 ? "" : waiting == 1 ? "1 waiting" : "\(waiting) waiting"
+    }
+
     private func control(_ title: String, _ glyph: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             glyphLabel(title, glyph).labelStyle(StackedLabel())
@@ -404,11 +454,14 @@ struct RoomView: View {
                             member: member, you: you, host: member.member == room.host,
                             holder: room.floor?.holder == member.member,
                             badge: RoomWords.memberBadge(screen.voiceState(of: member)),
-                            volume: you ? nil : preferences.volume(for: member.ref)
+                            volume: you ? nil : preferences.volume(for: member.ref),
+                            hand: screen.handPlace(of: member),
+                            mutedHere: !you && preferences.isMuted(member.ref),
+                            blocked: screen.blocked.contains(member.ref)
                         )
                         .onTapGesture { if !you { tuning = member } }
                         .accessibilityAddTraits(you ? [] : .isButton)
-                        .accessibilityHint(you ? "" : "Sets how loud you hear them.")
+                        .accessibilityHint(you ? "" : "Their volume, mute, block and report\(screen.isHost ? ", and your host controls for them" : "").")
                     }
                 }
             }
@@ -420,7 +473,10 @@ struct RoomView: View {
     private var joiningView: some View {
         HStack(spacing: Metrics.step * 2) {
             Lamp(lit: true, colour: Palette.amber)
-            Text(connection.status == .closed ? "Connection lost. Trying again…" : "Tuning in…")
+            Text(
+                connection.status == .closed
+                    ? "Connection lost. Trying again…"
+                    : connection.waiting != nil ? "Waiting for the host to let you in…" : "Tuning in…")
                 .foregroundStyle(Palette.mist.text)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -446,7 +502,7 @@ struct RoomView: View {
         switch end {
         case .left: "You left the room."
         case .closed: "The room has closed."
-        case let .notFound(text), let .full(text), let .unauthorized(text): text
+        case let .notFound(text), let .full(text), let .unauthorized(text), let .removed(text): text
         }
     }
 }
@@ -591,6 +647,10 @@ struct MemberChip: View {
     let badge: String?
     /// The volume this person gave them, shown when it is not 100%.
     var volume: Double?
+    /// Their place in the hand queue, from 1.
+    var hand: Int?
+    var mutedHere = false
+    var blocked = false
 
     var body: some View {
         HStack(spacing: Metrics.step * 2) {
@@ -603,7 +663,14 @@ struct MemberChip: View {
             if host { Tag("Host", colour: Palette.amber) }
             if holder { Tag("TX", colour: Palette.transmit) }
             if let badge { Tag(badge, colour: Palette.blueLight) }
-            if let volume, volume != 1 { Tag("\(Int((volume * 100).rounded()))%", colour: Palette.amber) }
+            if let hand { Tag("Hand \(hand)", colour: Palette.amber) }
+            if blocked {
+                Tag("Blocked", colour: Palette.transmit)
+            } else if mutedHere {
+                Tag("Muted here", colour: Palette.transmit)
+            } else if let volume, volume != 1 {
+                Tag("\(Int((volume * 100).rounded()))%", colour: Palette.amber)
+            }
         }
         .padding(.horizontal, Metrics.step * 3)
         .frame(minHeight: 44)

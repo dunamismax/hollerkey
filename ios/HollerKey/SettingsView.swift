@@ -75,56 +75,6 @@ struct SettingsView: View {
     }
 }
 
-/// The volume this person gives someone they hear, from 0 to 200%, kept on the device.
-struct VolumeSheet: View {
-    let callsign: String
-    let ref: String
-    @Bindable var preferences: VoicePreferences
-    let changed: () -> Void
-    let close: () -> Void
-
-    var body: some View {
-        let volume = Binding(
-            get: { preferences.volume(for: ref) },
-            set: {
-                preferences.setVolume($0, for: ref)
-                changed()
-            })
-        VStack(alignment: .leading, spacing: Metrics.step * 4) {
-            Text(callsign)
-                .font(.system(size: Metrics.textL, weight: .bold, design: .monospaced))
-                .foregroundStyle(Palette.amber.text)
-            Text("Volume \(Int((volume.wrappedValue * 100).rounded()))%")
-                .font(.system(size: Metrics.textM))
-                .foregroundStyle(Palette.paper.text)
-                .accessibilityIdentifier("volume.value")
-            Slider(value: volume, in: 0...2, step: 0.05)
-                .accessibilityLabel("Volume for \(callsign)")
-                .accessibilityValue("\(Int((volume.wrappedValue * 100).rounded())) percent")
-                .accessibilityIdentifier("volume.slider")
-            HStack {
-                // The kit's key, a 44-point target: a frame outside a plain button left only
-                // its text to tap (the accessibility audit, P4.3a).
-                Button("100%") { volume.wrappedValue = 1 }
-                    .buttonStyle(SmallKey())
-                    .accessibilityIdentifier("volume.reset")
-                Spacer()
-                Button("Done", action: close)
-                    .buttonStyle(SmallKey(colours: ButtonPalette.amber))
-                    .accessibilityIdentifier("volume.done")
-            }
-            Text("Only you hear this change, and only on this device.")
-                .font(.system(size: Metrics.textS))
-                .foregroundStyle(Palette.haze.text)
-        }
-        .padding(Metrics.step * 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.chassis.color.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("volume.ready")
-    }
-}
-
 /// The room's safety code (P4.3a): the four words everyone in this epoch of the room's group
 /// sees alike, browser or app, to read aloud; and the stranger alert when the group holds
 /// someone the room does not.

@@ -192,7 +192,7 @@ struct HollerKeyApp: App {
         let voice = NativeVoice(
             api: client, audio: EngineAudio(tone: tone), owner: audioSession,
             microphoneAllowed: { await SystemAudioSession.microphoneAllowed() }, secret: secret, diary: diary)
-        voice.volumeOf = { preferences.volume(for: $0) }
+        voice.volumeOf = { preferences.gain(for: $0) }
         return voice
     }
 

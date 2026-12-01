@@ -73,7 +73,7 @@ final class LayoutUITests: XCTestCase {
         let screen = window == nil ? app.windows.firstMatch.frame : element(app, "debug.window").frame
         print("LAYOUT \(name) screen \(screen) key \(talk.frame)")
         let controls = [
-            "voice.deafen", "voice.listening", "voice.earcons", "room.share", "voice.talkMode", "voice.code",
+            "voice.deafen", "voice.listening", "voice.earcons", "room.hand", "room.share", "voice.talkMode", "voice.code",
             "room.copy", "voice.leave", "room.leave",
         ]
         var placed: [(String, CGRect)] = []
