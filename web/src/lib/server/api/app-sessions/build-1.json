@@ -1,0 +1,35 @@
+{"note":"The iPhone and iPad app's session, recorded by ios/HollerKeyKit/Tests/HollerKeyKitTests/AppSessionRecordingTests.swift (HOLLERKEY_RECORD_APP_SESSION=1 ios/test.sh package). Replayed by app-sessions.spec.ts. Do not edit.",
+"build":1,
+"steps":[
+{"request":{"body":null,"method":"GET","path":"/api/config"},"response":{"callsign_max":24,"callsign_min":2,"oldest_app_build":1,"protocol":1},"status":200},
+{"request":{"body":null,"method":"POST","path":"/api/session"},"response":{"callsign":"<callsign>","created":true,"ref":"<ref>"},"status":200},
+{"request":{"body":{"callsign":null},"method":"PATCH","path":"/api/guest"},"response":{"callsign":"<renamed>","ref":"<ref>"},"status":200},
+{"request":{"body":{"floor":null,"mode":"walkie_talkie","persistent":false},"method":"POST","path":"/api/rooms"},"response":{"invite":{"code":"<invite>","kind":"permanent","path":"<invite-path>"},"room":{"capacity":50,"direct":false,"expires_at":null,"floor":{"control":"single","holder":null,"left_ms":null,"seconds":60},"host":null,"id":"<room>","members":[],"mode":"walkie_talkie","name":"<name>","persistent":false,"status":"open"}},"status":201},
+{"request":{"body":null,"method":"POST","path":"/api/session"},"response":{"callsign":"<renamed>","created":false,"ref":"<ref>"},"status":200},
+{"socket":"/ws","sent":[
+{"protocol":1,"type":"hello"},
+{"invite":"<invite>","room":null,"type":"join"},
+{"room":"<room>","type":"floor.claim"},
+{"room":"<room>","type":"floor.release"},
+{"control":"open","room":"<room>","seconds":30,"type":"floor.policy"},
+{"control":"single","room":"<room>","seconds":60,"type":"floor.policy"},
+{"room":"<room>","type":"floor.break_in"},
+{"room":"<room>","type":"floor.release"},
+{"room":"<room>","type":"leave"}
+],"received":[
+{"callsign":"<renamed>","protocol":1,"ref":"<ref>","type":"welcome"},
+{"room":{"capacity":50,"direct":false,"expires_at":null,"floor":{"control":"single","holder":null,"left_ms":null,"seconds":60},"host":0,"id":"<room>","members":[{"callsign":"<renamed>","member":0,"ref":"<ref>"}],"mode":"walkie_talkie","name":"<name>","persistent":false,"status":"open"},"type":"room"},
+{"left_ms":60000,"room":"<room>","type":"floor.granted"},
+{"floor":{"control":"single","holder":0,"left_ms":60000,"seconds":60},"room":"<room>","type":"floor.state"},
+{"floor":{"control":"single","holder":null,"left_ms":null,"seconds":60},"room":"<room>","type":"floor.state"},
+{"floor":{"control":"open","holder":null,"left_ms":null,"seconds":30},"room":"<room>","type":"floor.state"},
+{"floor":{"control":"single","holder":null,"left_ms":null,"seconds":60},"room":"<room>","type":"floor.state"},
+{"left_ms":60000,"room":"<room>","type":"floor.granted"},
+{"floor":{"control":"single","holder":0,"left_ms":60000,"seconds":60},"room":"<room>","type":"floor.state"},
+{"floor":{"control":"single","holder":null,"left_ms":null,"seconds":60},"room":"<room>","type":"floor.state"},
+{"reason":"left","room":"<room>","type":"left"}
+]},
+{"request":{"body":null,"method":"POST","path":"/api/rooms/<room>/voice"},"response":{"detail":"Voice is not available on this server."},"status":503},
+{"request":{"body":null,"method":"POST","path":"/api/rooms/quick"},"response":{"invite":{"code":"<line-invite>","kind":"one_time","path":"<line-invite-path>"},"room":{"capacity":2,"direct":true,"expires_at":null,"floor":null,"host":null,"id":"<line>","members":[],"mode":"call","name":"<line-name>","persistent":false,"status":"ringing"}},"status":201},
+{"request":{"body":null,"method":"DELETE","path":"/api/guest"},"response":null,"status":204}
+]}

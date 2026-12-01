@@ -299,20 +299,30 @@ public final class RoomConnection {
 
     private func open() {
         guard let invite else { return }
+        status = .connecting
+        // The session first, then the socket: its handshake carries the cookie the session
+        // answer set, which a guest's first visit (or one after Burn Identity) has only then.
+        if !sessionChecked {
+            let client = client
+            reader = Task { [weak self] in
+                let made = (try? await client.startSession()) != nil
+                guard let self, !Task.isCancelled else { return }
+                self.reader = nil
+                if made {
+                    self.sessionChecked = true
+                    self.open()
+                } else {
+                    self.retryLater()
+                }
+            }
+            return
+        }
         let socket = makeSocket(client.webSocketRequest("/ws"))
         self.socket = socket
         joins += 1
-        status = .connecting
         let known = memory?.room(for: invite) ?? room?.id
-        let checked = sessionChecked
-        let client = client
         reader = Task { [weak self] in
             do {
-                if !checked {
-                    _ = try await client.startSession()
-                    guard let self, self.socket === socket else { return }
-                    self.sessionChecked = true
-                }
                 try await socket.open()
                 guard let self, self.socket === socket else { return }
                 self.sending = nil
@@ -341,6 +351,11 @@ public final class RoomConnection {
             stop(.unauthorized(Self.burned))
             return
         }
+        retryLater()
+    }
+
+    /// The socket closed, or the session could not be asked for: try again after the backoff.
+    private func retryLater() {
         guard invite != nil, ended == nil else { return }
         status = .closed
         let delay = Self.backoff(retries)

@@ -156,11 +156,13 @@ final class Harness {
         connection.onMessage = { [unowned self] _ in heard += 1 }
     }
 
+    /// The newest socket, or until the first is made (after the session answers) a stand-in
+    /// that has sent nothing, so a test waiting for its messages waits on.
     var socket: FakeSocket {
-        if let last = sockets.all.last { return last }
-        Issue.record("no socket was made")
-        return FakeSocket(request: URLRequest(url: URL(string: "wss://example.org/none")!))
+        sockets.all.last ?? Self.none
     }
+
+    private static let none = FakeSocket(request: URLRequest(url: URL(string: "wss://example.org/none")!))
 
     var count: Int { sockets.all.count }
 
@@ -194,7 +196,7 @@ final class Harness {
     /// Enters through `invite` and waits for hello and join, then the room.
     func entered(_ invite: String = "code-1", room: String = "r_one") async {
         connection.enter(invite: invite)
-        await eventually { socket.types == ["hello", "join"] && connection.connected }
+        await eventually { count > 0 && socket.types == ["hello", "join"] && connection.connected }
         await say(Self.welcome)
         await say(Self.room(room))
     }
@@ -218,6 +220,28 @@ final class Harness {
         #expect(h.connection.guest?.callsign == "Echo Heron 42")
         #expect(h.connection.room?.id == "r_one")
         #expect(h.memory.room(for: "code-1") == "r_one")
+    }
+
+    /// A guest's first socket carries the cookie the session answer set: the handshake is
+    /// made after the session, not before (found recording build 1's session, P4.3a; before,
+    /// a first-time guest's socket went with no cookie and was refused once).
+    @Test func aFirstTimeGuestsSocketCarriesTheCookieTheSessionSet() async {
+        let session = #"{"ref":"ref-1","callsign":"Echo Heron 42","created":true}"#
+        let server = StandIn([.init(status: 200, body: session, headers: ["Set-Cookie": "hk_session=new-1; Path=/; HttpOnly"])])
+        let sockets = Sockets()
+        let connection = RoomConnection(
+            client: APIClient(server: Server(origin: "https://example.org")!, session: MemorySessionStore(), transport: server.transport),
+            makeSocket: { request in
+                let socket = FakeSocket(request: request)
+                sockets.add(socket)
+                return socket
+            },
+            schedule: ManualScheduler().scheduler)
+        connection.enter(invite: "code-1")
+        await eventually { sockets.all.first?.types == ["hello", "join"] }
+        #expect(server.sent.map { $0.url?.path() } == ["/api/session"])
+        #expect(sockets.all.count == 1)
+        #expect(sockets.all.first?.request.value(forHTTPHeaderField: "Cookie") == "hk_session=new-1")
     }
 
     /// The session is asked for once before the first socket of a room, as the page asks
@@ -278,7 +302,7 @@ final class Harness {
         let h = Harness()
         h.memory.save(room: "r_gone", for: "code-1")
         h.connection.enter(invite: "code-1")
-        await eventually { h.socket.types == ["hello", "join"] }
+        await eventually { h.count > 0 && h.socket.types == ["hello", "join"] }
         #expect(h.socket.sent[1] == .join(JoinMessage(room: "r_gone", invite: nil)))
         await h.say(Harness.welcome)
         await h.say(["type": "error", "code": "not_found", "message": "That room is not open."])
@@ -296,7 +320,7 @@ final class Harness {
     @Test func aFullRoomStops() async {
         let h = Harness()
         h.connection.enter(invite: "code-1")
-        await eventually { h.socket.types == ["hello", "join"] }
+        await eventually { h.count > 0 && h.socket.types == ["hello", "join"] }
         await h.say(["type": "error", "code": "room_full", "message": "That room is full."])
         #expect(h.connection.ended == .full("That room is full."))
     }
@@ -414,7 +438,7 @@ final class Harness {
                 if expectedSent >= 2 { try act(message, on: h.connection) }
                 if case .leave = message { left = true }
                 expectedSent += 1
-                await eventually { h.socket.texts.count >= expectedSent }
+                await eventually { h.count > 0 && h.socket.texts.count >= expectedSent }
                 let sent = h.socket.sent
                 #expect(sent.count >= expectedSent && sent[expectedSent - 1] == message, "\(name) step \(n): \(one.type)")
                 continue

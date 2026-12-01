@@ -12,3 +12,6 @@ pnpm-lock.yaml
 
 # The BIP-39 English word list, as python-mnemonic publishes it (licenses/python-mnemonic.txt)
 /src/lib/voice/voice-words.json
+
+# Recorded by the app's AppSessionRecordingTests.swift, a step and a socket frame a line
+/src/lib/server/api/app-sessions/
