@@ -233,6 +233,16 @@ Inside `with-deploy-lock`, it fetches `hollerkey.dump` from the latest restic sn
 
 For a real recovery, follow `ubuntu-vm-backup`'s `docs/RESTORE.md`, which restores with `--create` and the original owners and grants. The Docker kit's own backup and restore are in [docs/self-hosting.md](docs/self-hosting.md).
 
+### The control-plane load check
+
+`P6.4` (after RiverMind `6e88146`), never against the live service. As root on the host:
+
+```sh
+with-deploy-lock bash /home/sawyer/github/hollerkey/deploy/load-test.sh [RELEASE] [-- --minutes 3 --out /root/load.json]
+```
+
+It starts a staging copy of the serving release (or `RELEASE`) as `hollerkey-staging` on `127.0.0.1:4490`: the live web unit's sandbox and memory limits, no voice service and no admin socket, its own session secret and a fresh database `hollerkey_test_r1_load` (the test role's clone pattern), all removed when it ends. `web/scripts/load-test.ts` (Node 26 alone) then makes 14 Walkie-Talkie channels of 5 and 6 meetings of 16 (166 guests, each from its own address in `X-Forwarded-For`, which the server believes from loopback alone, so no limit is lifted), and for three minutes has each person press and release the key or raise and lower a hand every one to four seconds, someone leave and join again in every room, and each meeting's host remove someone, who comes back as a new guest. It prints each action's round trips (p50, p95, p99, max), refusals, errors by code, the unit's memory and the host's load, and checks the live site's `/healthz` after. The results are in [docs/voice.md](docs/voice.md#control-plane-load-p64).
+
 ## Git
 
 Work on `main` alone: no branches, no pull requests, no force-pushes. Commit a step when its criteria are verified, with a short imperative summary and a brief body that names the `BUILD.md` step. One `git push origin main` updates both GitHub and Codeberg. No commit, comment or document credits an AI tool.
