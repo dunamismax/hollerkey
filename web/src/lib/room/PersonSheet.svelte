@@ -72,6 +72,7 @@
 	class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
 	aria-label={member.callsign}
 	data-testid="person-sheet"
+	tabindex="-1"
 >
 	<div class="flex items-center justify-between gap-2">
 		<h2 class="truncate text-m font-semibold text-paper">{member.callsign}</h2>

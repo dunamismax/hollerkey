@@ -51,6 +51,7 @@
 	class="ui-panel absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[min(60svh,420px)] flex-col gap-2 overflow-y-auto"
 	role="region"
 	aria-label="Safety code"
+	tabindex="-1"
 	data-testid="safety-sheet"
 >
 	<div class="flex items-center justify-between gap-2">

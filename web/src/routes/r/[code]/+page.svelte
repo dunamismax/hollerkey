@@ -37,10 +37,15 @@
 	// a kick), Hand raises and lowers the guest's own, and the host's Host
 	// button opens the room's controls (the lobby, hands, lock, mute everyone,
 	// the mode, a new link).
+	//
+	// P3.5: the keyboard. Space or V talks, M mutes, D deafens (RoomVoice), H
+	// raises and lowers the hand, I opens Invite; a sheet opened takes the
+	// keyboard, and Escape (or its Close) gives it back to what opened it. A
+	// screen reader hears the room's events (spoken.ts) in a log of their own.
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick as settled, untrack } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { block, relations, report, rotateInvites, session, unblock } from '#lib/room/client.ts';
 	import HostSheet from '#lib/room/HostSheet.svelte';
@@ -53,7 +58,8 @@
 	import TelemetrySheet from '#lib/room/TelemetrySheet.svelte';
 	import VoiceSettingsFields from '#lib/room/VoiceSettingsFields.svelte';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
-	import { RoomVoice } from '#lib/room/voice.svelte.ts';
+	import { SAFETY_WORDS, Speakers, spokenEvents } from '#lib/room/spoken.ts';
+	import { editable, RoomVoice } from '#lib/room/voice.svelte.ts';
 	import {
 		callout as calloutOf,
 		hereCount,
@@ -104,6 +110,12 @@
 	/** Everyone at once, and the telemetry drawer (P3.3b). */
 	let peopleOpen = $state(false);
 	let telemetryOpen = $state(false);
+	/** What a screen reader has heard of the room, the newest last (P3.5). */
+	let spoken = $state<{ id: number; text: string }[]>([]);
+	let spokenId = 0;
+	const speakers = new Speakers();
+	/** The sheets open from a control, the latest last, with what opened each. */
+	let openers: { sheet: Sheet; from: HTMLElement | null }[] = [];
 	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
@@ -111,6 +123,19 @@
 	let tick: ReturnType<typeof setInterval> | null = null;
 
 	const voice = new RoomVoice();
+
+	/** The sheets over the room, each by the test id of its root. */
+	const SHEETS = {
+		host: 'host-sheet',
+		person: 'person-sheet',
+		invite: 'invite-sheet',
+		settings: 'settings-sheet',
+		telemetry: 'telemetry-sheet',
+		people: 'people-sheet',
+		dial: 'dial-sheet',
+		code: 'safety-sheet'
+	} as const;
+	type Sheet = keyof typeof SHEETS;
 
 	const code = $derived(page.params.code ?? '');
 	const stored = () => `hollerkey.room.${code}`;
@@ -219,6 +244,34 @@
 		if (voice.strangers) codeOpen = true;
 	});
 
+	// The safety events, said once each: a stranger, all clear again, the code changed.
+	let strangersSaid = false;
+	let codeSaid: string | null = null;
+	$effect(() => {
+		const strangers = voice.strangers;
+		const words = voice.code?.join(' ') ?? null;
+		if (strangers !== strangersSaid) {
+			say(strangers ? SAFETY_WORDS.strangers : SAFETY_WORDS.clear);
+			strangersSaid = strangers;
+		}
+		if (words !== null && codeSaid !== null && words !== codeSaid) say(SAFETY_WORDS.changed);
+		codeSaid = words;
+	});
+
+	// Who began speaking where the floor names nobody: a Call, a Meeting, Open PTT.
+	$effect(() => {
+		if (!voice.inVoice) {
+			speakers.reset();
+			return;
+		}
+		if (floor && floor.control !== 'open') return;
+		const line = speakers.next(
+			members.filter((one) => !one.you && (one.voice?.speaking ?? false)),
+			Date.now()
+		);
+		if (line) say(line);
+	});
+
 	onMount(() => {
 		const fragment = readFragment(location.hash);
 		secret = fragment.kind;
@@ -283,6 +336,7 @@
 		switch (message.type) {
 			case 'room': {
 				const before = room?.waiting.length ?? 0;
+				if (me) say(...spokenEvents(room, message.room, me.ref));
 				room = message.room;
 				failure = null;
 				waiting = null;
@@ -300,7 +354,11 @@
 				return;
 			}
 			case 'floor.state':
-				if (room && message.room === room.id) room = { ...room, floor: message.floor };
+				if (room && message.room === room.id) {
+					const next = { ...room, floor: message.floor };
+					if (me) say(...spokenEvents(room, next, me.ref));
+					room = next;
+				}
 				return;
 			case 'guest':
 				if (me) me = { ...me, callsign: message.callsign };
@@ -346,6 +404,13 @@
 		}
 	}
 
+	/** Lines for the room's log, which a screen reader reads as they come. */
+	function say(...lines: string[]): void {
+		if (lines.length === 0) return;
+		const before = untrack(() => spoken);
+		spoken = [...before, ...lines.map((text) => ({ id: ++spokenId, text }))].slice(-6);
+	}
+
 	function note(text: string): void {
 		hostNote = text;
 		if (hostNoteTimer) clearTimeout(hostNoteTimer);
@@ -357,16 +422,100 @@
 		voice.socketLost();
 	}
 
-	function toggleSettings(): void {
-		settingsOpen = !settingsOpen;
-		// The devices' names, once the browser has given a microphone.
-		if (settingsOpen) void voice.listDevices();
+	function isOpen(sheet: Sheet): boolean {
+		switch (sheet) {
+			case 'host':
+				return hostOpen;
+			case 'person':
+				return personOpen !== null;
+			case 'invite':
+				return inviteOpen;
+			case 'settings':
+				return settingsOpen;
+			case 'telemetry':
+				return telemetryOpen;
+			case 'people':
+				return peopleOpen;
+			case 'dial':
+				return dialOpen;
+			case 'code':
+				return codeOpen;
+		}
 	}
 
-	function toggleInvite(): void {
-		inviteOpen = !inviteOpen;
-		// The link as this page holds it, its Room Secret's fragment included: drawn here, sent nowhere.
-		if (inviteOpen) shareLink = currentLink ?? location.href;
+	function setOpen(sheet: Sheet, on: boolean): void {
+		switch (sheet) {
+			case 'host':
+				hostOpen = on;
+				return;
+			case 'person':
+				if (!on) personOpen = null;
+				return;
+			case 'invite':
+				inviteOpen = on;
+				// The link as this page holds it, its Room Secret's fragment included: drawn here, sent nowhere.
+				if (on) shareLink = currentLink ?? location.href;
+				return;
+			case 'settings':
+				settingsOpen = on;
+				// The devices' names, once the browser has given a microphone.
+				if (on) void voice.listDevices();
+				return;
+			case 'telemetry':
+				telemetryOpen = on;
+				return;
+			case 'people':
+				peopleOpen = on;
+				return;
+			case 'dial':
+				dialOpen = on;
+				return;
+			case 'code':
+				codeOpen = on;
+				return;
+		}
+	}
+
+	/** Opens a sheet, which takes the keyboard; `from` gets it back when the sheet closes. */
+	function openSheet(sheet: Sheet, from: EventTarget | null): void {
+		setOpen(sheet, true);
+		const active = document.activeElement;
+		const opener =
+			from instanceof HTMLElement
+				? from
+				: active instanceof HTMLElement && active !== document.body
+					? active
+					: null;
+		openers = [...openers.filter((one) => one.sheet !== sheet), { sheet, from: opener }];
+		void settled().then(() =>
+			document
+				.querySelector<HTMLElement>(`[data-testid="${SHEETS[sheet]}"]`)
+				?.focus({ preventScroll: true })
+		);
+	}
+
+	/** Closes a sheet, giving the keyboard back to what opened it if the sheet had it. */
+	function closeSheet(sheet: Sheet): void {
+		const sheetEl = document.querySelector(`[data-testid="${SHEETS[sheet]}"]`);
+		const had = sheetEl?.contains(document.activeElement) ?? false;
+		setOpen(sheet, false);
+		const opener = openers.find((one) => one.sheet === sheet)?.from ?? null;
+		openers = openers.filter((one) => one.sheet !== sheet);
+		void settled().then(() => {
+			const active = document.activeElement;
+			const lost = had || !active || active === document.body;
+			if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+		});
+	}
+
+	function toggleSheet(sheet: Sheet, from: EventTarget | null): void {
+		if (isOpen(sheet)) closeSheet(sheet);
+		else openSheet(sheet, from);
+	}
+
+	function openPerson(member: number, from: EventTarget | null): void {
+		personOpen = member;
+		openSheet('person', from);
 	}
 
 	/** The host retires every link for a new one; the Invite panel shows it from now on. */
@@ -390,16 +539,28 @@
 		socket?.send({ type: handRaised ? 'hand.lower' : 'hand.raise', room: room.id });
 	}
 
-	function closeSheets(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		personOpen = null;
-		hostOpen = false;
-		inviteOpen = false;
-		dialOpen = false;
-		codeOpen = false;
-		settingsOpen = false;
-		peopleOpen = false;
-		telemetryOpen = false;
+	// The room's own keys: Escape closes every sheet, the latest's opener getting
+	// the keyboard back; H the hand, I Invite. Never while typing in a field.
+	function roomKeys(event: KeyboardEvent): void {
+		if (event.key === 'Escape') {
+			const open = (Object.keys(SHEETS) as Sheet[]).filter(isOpen);
+			const order = [
+				...openers.map((one) => one.sheet).filter((sheet) => open.includes(sheet)),
+				...open.filter((sheet) => !openers.some((one) => one.sheet === sheet))
+			].reverse();
+			for (const sheet of order) closeSheet(sheet);
+			return;
+		}
+		if (!room || editable(event.target) || event.repeat) return;
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const key = event.key.toLowerCase();
+		if (key === 'h') {
+			event.preventDefault();
+			toggleHand();
+		} else if (key === 'i') {
+			event.preventDefault();
+			toggleSheet('invite', null);
+		}
 	}
 
 	/** Out of the room for good: its voice, its socket, and the id this tab kept. */
@@ -482,7 +643,7 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		closeSheets(event);
+		roomKeys(event);
 		voice.keydown(event);
 	}}
 	onkeyup={voice.keyup}
@@ -519,7 +680,7 @@
 					class="ui-btn small"
 					type="button"
 					aria-expanded={hostOpen}
-					onclick={() => (hostOpen = !hostOpen)}
+					onclick={(event) => toggleSheet('host', event.currentTarget)}
 					data-testid="host-toggle"
 				>
 					Host{#if room.waiting.length > 0}<span class="ui-tag amber" data-testid="host-waiting">
@@ -533,7 +694,7 @@
 					type="button"
 					aria-expanded={dialOpen}
 					aria-controls="dial"
-					onclick={() => (dialOpen = !dialOpen)}
+					onclick={(event) => toggleSheet('dial', event.currentTarget)}
 					data-testid="dial-toggle"
 				>
 					Dial
@@ -545,7 +706,7 @@
 					type="button"
 					aria-expanded={inviteOpen}
 					aria-controls="invite"
-					onclick={toggleInvite}
+					onclick={(event) => toggleSheet('invite', event.currentTarget)}
 					data-testid="invite-toggle"
 				>
 					<span class="sprite glyph small glyph-link" aria-hidden="true"></span>Invite
@@ -559,7 +720,7 @@
 			{room}
 			send={(message) => socket?.send(message)}
 			onRotate={newLink}
-			onClose={() => (hostOpen = false)}
+			onClose={() => closeSheet('host')}
 		/>
 	{/if}
 	{#if person && room}
@@ -583,9 +744,10 @@
 			onReport={() => report(room?.id ?? '', person.ref)}
 			send={(message) => {
 				socket?.send(message);
-				if (message.type === 'member.kick' || message.type === 'host.transfer') personOpen = null;
+				if (message.type === 'member.kick' || message.type === 'host.transfer')
+					closeSheet('person');
 			}}
-			onClose={() => (personOpen = null)}
+			onClose={() => closeSheet('person')}
 		/>
 	{/if}
 	{#if inviteOpen && room}
@@ -595,7 +757,7 @@
 			secret={secret === 'secret'}
 			host={amHost}
 			onRotate={newLink}
-			onClose={() => (inviteOpen = false)}
+			onClose={() => closeSheet('invite')}
 		/>
 	{/if}
 	{#if settingsOpen && room}
@@ -603,11 +765,12 @@
 			id="room-settings"
 			class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
 			aria-label="Settings"
+			tabindex="-1"
 			data-testid="settings-sheet"
 		>
 			<div class="flex items-center justify-between gap-2">
 				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Settings</h2>
-				<button class="ui-btn small" type="button" onclick={() => (settingsOpen = false)}>
+				<button class="ui-btn small" type="button" onclick={() => closeSheet('settings')}>
 					Close
 				</button>
 			</div>
@@ -623,7 +786,7 @@
 			telemetry={voice.telemetry}
 			group={voice.group}
 			locked={voice.hasSecret}
-			onClose={() => (telemetryOpen = false)}
+			onClose={() => closeSheet('telemetry')}
 		/>
 	{/if}
 	{#if peopleOpen && room}
@@ -636,10 +799,13 @@
 			{badge}
 			onSpatial={(on) => voice.set('spatial', on)}
 			onOpen={(member) => {
+				// The person's sheet gives the keyboard back to what opened Everyone.
+				const from = openers.find((one) => one.sheet === 'people')?.from ?? null;
 				peopleOpen = false;
-				personOpen = member;
+				openers = openers.filter((one) => one.sheet !== 'people');
+				openPerson(member, from);
 			}}
-			onClose={() => (peopleOpen = false)}
+			onClose={() => closeSheet('people')}
 		/>
 	{/if}
 	{#if dialOpen && room}
@@ -647,10 +813,12 @@
 			id="dial"
 			class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
 			aria-label="Channel dial"
+			tabindex="-1"
+			data-testid="dial-sheet"
 		>
 			<div class="flex items-center justify-between gap-2">
 				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Channel dial</h2>
-				<button class="ui-btn small" type="button" onclick={() => (dialOpen = false)}>Close</button>
+				<button class="ui-btn small" type="button" onclick={() => closeSheet('dial')}>Close</button>
 			</div>
 			<p class="text-s text-mist">Tuning to another channel leaves this one.</p>
 			<ul class="grid grid-cols-2 gap-2">
@@ -704,7 +872,7 @@
 					type="button"
 					aria-expanded={telemetryOpen}
 					aria-controls="telemetry"
-					onclick={() => (telemetryOpen = !telemetryOpen)}
+					onclick={(event) => toggleSheet('telemetry', event.currentTarget)}
 					data-testid="quality"
 				>
 					<span class="@max-[23.5rem]:sr-only">Signal</span>
@@ -885,7 +1053,7 @@
 					type="button"
 					aria-expanded={codeOpen}
 					aria-controls="safety-code"
-					onclick={() => (codeOpen = !codeOpen)}
+					onclick={(event) => toggleSheet('code', event.currentTarget)}
 					data-testid="safety-toggle"
 				>
 					<span class="sprite glyph small glyph-shield" aria-hidden="true"></span>Code
@@ -895,7 +1063,7 @@
 					type="button"
 					aria-expanded={settingsOpen}
 					aria-controls="room-settings"
-					onclick={toggleSettings}
+					onclick={(event) => toggleSheet('settings', event.currentTarget)}
 					data-testid="settings-toggle"
 				>
 					<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Settings
@@ -950,7 +1118,7 @@
 				members={room?.members ?? []}
 				secret={voice.secretKind}
 				strangers={voice.strangers}
-				onClose={() => (codeOpen = false)}
+				onClose={() => closeSheet('code')}
 			/>
 		{/if}
 	</section>
@@ -968,7 +1136,7 @@
 					type="button"
 					aria-expanded={peopleOpen}
 					aria-controls="people"
-					onclick={() => (peopleOpen = !peopleOpen)}
+					onclick={(event) => toggleSheet('people', event.currentTarget)}
 					data-testid="people-toggle"
 				>
 					Everyone
@@ -1000,7 +1168,7 @@
 								class="font-semibold underline decoration-dotted underline-offset-4"
 								type="button"
 								aria-haspopup="dialog"
-								onclick={() => (personOpen = member.member)}
+								onclick={(event) => openPerson(member.member, event.currentTarget)}
 								data-testid="member-open"
 							>
 								{member.callsign}
@@ -1021,6 +1189,9 @@
 	</section>
 
 	<p class="sr-only" aria-live="polite">{voice.announcement}</p>
+	<div class="sr-only" role="log" aria-label="Room events" data-testid="room-events">
+		{#each spoken as line (line.id)}<p>{line.text}</p>{/each}
+	</div>
 	{#if lost}
 		<div class="ui-alert fixed inset-x-4 bottom-4 z-20 flex flex-col gap-3" role="alert">
 			<p class="text-s text-paper">The connection to the server was lost.</p>
