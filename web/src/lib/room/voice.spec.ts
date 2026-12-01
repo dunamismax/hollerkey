@@ -9,6 +9,7 @@ import {
 	BAD_SECRET,
 	MIC_GONE,
 	NO_ENCRYPTION,
+	qualityOf,
 	RoomVoice,
 	segmentsOf,
 	voiceSocketUrl,
@@ -518,6 +519,17 @@ describe('voice helpers', () => {
 		expect(segmentsOf(0.01)).toBe(4);
 		expect(segmentsOf(0.1)).toBe(8);
 		expect(segmentsOf(1)).toBe(12);
+	});
+
+	it('rates a connection by its round trip, loss and jitter (P3.3b)', () => {
+		expect(qualityOf(0.05, 0)).toBe('good');
+		expect(qualityOf(0.05, 0, 0.02)).toBe('good');
+		expect(qualityOf(0.05, 0, 0.04)).toBe('fair');
+		expect(qualityOf(0.3, 0.01)).toBe('fair');
+		expect(qualityOf(0.05, 0.05)).toBe('fair');
+		expect(qualityOf(0.6, 0)).toBe('poor');
+		expect(qualityOf(0.05, 0.1)).toBe('poor');
+		expect(qualityOf(0.05, 0, 0.08)).toBe('poor');
 	});
 
 	it('finds the voice service on the page’s own origin', () => {

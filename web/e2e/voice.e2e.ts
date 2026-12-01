@@ -118,6 +118,58 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		await alice.page.keyboard.press('Escape');
 		await expect(drawer).toBeHidden();
 
+		// The telemetry drawer (P3.3b), from the signal's reading: what protects the
+		// voice and how it travels, measured.
+		await alice.page.getByTestId('quality').click();
+		const telemetry = alice.page.getByRole('region', { name: 'Telemetry' });
+		await expect(telemetry.getByTestId('telemetry-cipher')).toContainText('AES_128_GCM_SHA256_128');
+		await expect(telemetry.getByTestId('telemetry-epoch')).toHaveText(/^\s*\d+ \(leaf \d+\)\s*$/);
+		await expect(telemetry.getByTestId('telemetry-psk')).toHaveText('None');
+		await expect(telemetry.getByTestId('telemetry-bitrate')).toHaveText('96 kbps');
+		await expect(telemetry.getByTestId('telemetry-transport')).toHaveText(/^\s*(UDP|TCP)\s*$/);
+		await expect(telemetry.getByTestId('telemetry-rtt')).toHaveText(/^\s*\d+ ms\s*$/);
+		await expect(telemetry.getByTestId('telemetry-loss')).toHaveText(/^\s*\d+\.\d%\s*$/);
+		expect(
+			(
+				await new AxeBuilder({ page: alice.page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+					.analyze()
+			).violations
+		).toEqual([]);
+		await alice.page.keyboard.press('Escape');
+		await expect(telemetry).toBeHidden();
+
+		// Everyone at once (P3.3b): a tile each, and the spatial toggle. Her own lamp is
+		// her connection's; Bob's waits until his audio has reached her.
+		await expect(memberRow(alice.page, aliceName).getByTestId('quality-lamp')).toHaveAttribute(
+			'data-quality',
+			/^(good|fair|poor)$/
+		);
+		await expect(memberRow(alice.page, bobName).getByTestId('quality-lamp')).toHaveAttribute(
+			'data-quality',
+			'none'
+		);
+		await alice.page.getByTestId('people-toggle').click();
+		const people = alice.page.getByRole('region', { name: 'Everyone here' });
+		await expect(people.getByTestId('person-tile')).toHaveCount(2);
+		await expect(people.getByTestId('spatial-toggle')).toHaveAttribute('aria-pressed', 'false');
+		await people.getByTestId('spatial-toggle').click();
+		await expect(people.getByTestId('spatial-toggle')).toHaveAttribute('aria-pressed', 'true');
+		expect(
+			await alice.page.evaluate(
+				() => JSON.parse(localStorage.getItem('hollerkey.voice') ?? '{}').spatial
+			)
+		).toBe(true);
+		expect(
+			(
+				await new AxeBuilder({ page: alice.page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+					.analyze()
+			).violations
+		).toEqual([]);
+		await alice.page.keyboard.press('Escape');
+		await expect(people).toBeHidden();
+
 		// The screen in voice passes axe (WCAG 2.2 AA).
 		const found = await new AxeBuilder({ page: alice.page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -197,6 +249,12 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-speaking', 'true', {
 			timeout: 15_000
 		});
+		// Heard, his lamp says how well his audio reaches her (P3.3b).
+		await expect(memberRow(alice.page, bobName).getByTestId('quality-lamp')).toHaveAttribute(
+			'data-quality',
+			/^(good|fair|poor)$/,
+			{ timeout: 15_000 }
+		);
 		// His page is hidden while he talks: the key and the floor go at once.
 		await bob.page.evaluate(() => {
 			Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });

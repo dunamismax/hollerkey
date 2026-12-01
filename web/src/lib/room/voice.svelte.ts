@@ -67,9 +67,33 @@ export type MemberVoice = {
 	speaking: boolean;
 	// The viewer muted them here (their audio is paused at the voice service).
 	mutedByMe: boolean;
+	// How well their audio reaches this page (P3.3b); null until measured.
+	quality: Quality | null;
 };
 
 export type Quality = 'good' | 'fair' | 'poor';
+
+// A connection's quality from its round trip and jitter (in seconds) and the
+// share of packets lost (P1.5's thresholds, with jitter beside them, P3.3b).
+export function qualityOf(rtt: number, loss: number, jitter = 0): Quality {
+	if (rtt < 0.25 && loss < 0.02 && jitter < 0.03) return 'good';
+	if (rtt < 0.5 && loss < 0.08 && jitter < 0.06) return 'fair';
+	return 'poor';
+}
+
+// What the telemetry drawer shows of the voice this page is in (P3.3b): the
+// connection's round trip, jitter and loss as measured, the transport the
+// browser chose, and the bitrate asked of the encoder. Never a key.
+export type Telemetry = {
+	// Milliseconds; null until measured.
+	rtt: number | null;
+	jitter: number | null;
+	// The share of packets lost in the last measure, 0 to 1.
+	loss: number;
+	transport: 'udp' | 'tcp' | null;
+	// Bits a second.
+	bitrate: number;
+};
 
 // The MLS group as this page holds it in this epoch, for the safety sheet
 // (P3.4): every leaf, whom it names, and which of them the room does not know.
@@ -195,6 +219,7 @@ export class RoomVoice {
 	strangers = $state(false);
 	silencedUntil = $state<number | null>(null);
 	quality = $state<Quality | null>(null);
+	telemetry = $state.raw<Telemetry | null>(null);
 	// The browser held playback back: a click on “Turn on sound” starts it.
 	needsGesture = $state(false);
 	// The microphone's level as meter segments, 0 to 12.
@@ -222,6 +247,9 @@ export class RoomVoice {
 	#gate = new SpeakingGate();
 	#timers: ReturnType<typeof setInterval>[] = [];
 	#lost: { packets: number; lost: number } | null = null;
+	// Each voice heard: its packets as last measured, and its quality, by peer.
+	#peerLost: Record<string, { packets: number; lost: number }> = {};
+	#peerQuality = $state<Record<string, Quality>>({});
 	#joining = 0;
 	#destroyed = false;
 	#listening = false;
@@ -601,13 +629,13 @@ export class RoomVoice {
 					: !this.walkie && this.selfMuted
 						? 'muted'
 						: 'talking';
-			return { state, speaking: this.#mySpeaking, mutedByMe: false };
+			return { state, speaking: this.#mySpeaking, mutedByMe: false, quality: this.quality };
 		}
 		const person = this.#people.find(
 			(one) => one.member === member.member && one.publicRef === member.ref
 		);
 		const mutedByMe = this.isMuted(member.ref);
-		if (!person) return { state: 'out', speaking: false, mutedByMe };
+		if (!person) return { state: 'out', speaking: false, mutedByMe, quality: null };
 		const state = person.deafened
 			? 'deafened'
 			: person.muted
@@ -616,7 +644,7 @@ export class RoomVoice {
 					? 'talking'
 					: 'listening';
 		const speaking = !mutedByMe && !this.deafened && (this.#speaking[person.peer] ?? false);
-		return { state, speaking, mutedByMe };
+		return { state, speaking, mutedByMe, quality: this.#peerQuality[person.peer] ?? null };
 	}
 
 	// Somebody else is heard speaking now.
@@ -923,6 +951,9 @@ export class RoomVoice {
 		this.strangers = false;
 		this.silencedUntil = null;
 		this.quality = null;
+		this.telemetry = null;
+		this.#peerLost = {};
+		this.#peerQuality = {};
 		this.needsGesture = false;
 		this.#lost = null;
 		this.#deps.audioFor('out');
@@ -1018,13 +1049,18 @@ export class RoomVoice {
 		let rtt: number | null = null;
 		let packets = 0;
 		let lost = 0;
-		for (const transport of [voice.transports.recv, voice.transports.send]) {
-			if (!transport) continue;
-			const stats = await transport.getStats().catch(() => null);
+		let transport: Telemetry['transport'] = null;
+		for (const one of [voice.transports.recv, voice.transports.send]) {
+			if (!one) continue;
+			const stats = await one.getStats().catch(() => null);
 			for (const stat of stats?.values() ?? []) {
 				if (stat.type === 'candidate-pair' && (stat.nominated || stat.selected)) {
 					if (typeof stat.currentRoundTripTime === 'number') {
 						rtt = Math.max(rtt ?? 0, stat.currentRoundTripTime);
+					}
+					const local = stat.localCandidateId ? stats?.get(stat.localCandidateId) : null;
+					if (local?.protocol === 'udp' || local?.protocol === 'tcp') {
+						transport ??= local.protocol;
 					}
 				}
 				if (stat.type === 'inbound-rtp' && stat.kind === 'audio') {
@@ -1038,11 +1074,41 @@ export class RoomVoice {
 		const got = before ? packets - before.packets : 0;
 		const missed = before ? lost - before.lost : 0;
 		const loss = got + missed > 0 ? missed / (got + missed) : 0;
+		// Each voice heard, from its own consumer: the loss and jitter on its way here.
+		const jitters: number[] = [];
+		const peers: Record<string, Quality> = {};
+		const counts: Record<string, { packets: number; lost: number }> = {};
+		for (const [peer, heard] of Object.entries(this.#heard)) {
+			const stats = await heard.consumer.getStats().catch(() => null);
+			let inbound: { packetsReceived?: number; packetsLost?: number; jitter?: number } | null =
+				null;
+			for (const stat of stats?.values() ?? []) if (stat.type === 'inbound-rtp') inbound = stat;
+			if (!inbound) continue;
+			const now = { packets: inbound.packetsReceived ?? 0, lost: inbound.packetsLost ?? 0 };
+			const was = this.#peerLost[peer];
+			counts[peer] = now;
+			const theirs = was ? now.packets - was.packets : 0;
+			const gone = was ? now.lost - was.lost : 0;
+			const jitter = typeof inbound.jitter === 'number' ? inbound.jitter : 0;
+			if (typeof inbound.jitter === 'number') jitters.push(inbound.jitter);
+			peers[peer] = qualityOf(rtt ?? 0, theirs + gone > 0 ? gone / (theirs + gone) : 0, jitter);
+		}
+		if (this.#voice !== voice) return;
+		this.#peerLost = counts;
+		this.#peerQuality = peers;
+		const jitter = jitters.length ? Math.max(...jitters) : null;
+		this.telemetry = {
+			rtt: rtt === null ? null : Math.round(rtt * 1000),
+			jitter: jitter === null ? null : Math.round(jitter * 1000),
+			loss,
+			transport,
+			bitrate: bitrateOf(this.settings.preset, this.walkie ? 'walkie' : 'call')
+		};
 		if (rtt === null) {
 			this.quality = null;
 			return;
 		}
-		this.quality = rtt < 0.25 && loss < 0.02 ? 'good' : rtt < 0.5 && loss < 0.08 ? 'fair' : 'poor';
+		this.quality = qualityOf(rtt, loss);
 	}
 
 	#visibility = (): void => {

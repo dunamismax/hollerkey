@@ -45,9 +45,12 @@
 	import { block, relations, report, rotateInvites, session, unblock } from '#lib/room/client.ts';
 	import HostSheet from '#lib/room/HostSheet.svelte';
 	import InviteSheet from '#lib/room/InviteSheet.svelte';
+	import PeopleSheet from '#lib/room/PeopleSheet.svelte';
 	import PersonSheet from '#lib/room/PersonSheet.svelte';
+	import QualityLamp from '#lib/room/QualityLamp.svelte';
 	import { readDial, relinkPreset, type Dial } from '#lib/room/presets.ts';
 	import SafetySheet from '#lib/room/SafetySheet.svelte';
+	import TelemetrySheet from '#lib/room/TelemetrySheet.svelte';
 	import VoiceSettingsFields from '#lib/room/VoiceSettingsFields.svelte';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { RoomVoice } from '#lib/room/voice.svelte.ts';
@@ -98,6 +101,9 @@
 	let dialOpen = $state(false);
 	/** The settings drawer (P3.4): voice's settings, applied at once. */
 	let settingsOpen = $state(false);
+	/** Everyone at once, and the telemetry drawer (P3.3b). */
+	let peopleOpen = $state(false);
+	let telemetryOpen = $state(false);
 	let now = $state(Date.now());
 	let socket: RoomSocket | null = null;
 	let tried: 'invite' | 'id' | null = null;
@@ -124,6 +130,16 @@
 		})
 	);
 	const holder = $derived(members.find((member) => member.holder) ?? null);
+	/** The strip: in a larger room, whoever is on the air comes first (P3.3b). */
+	const strip = $derived(
+		members.length <= 6
+			? members
+			: [...members].sort(
+					(a, b) =>
+						Number(b.holder || (b.voice?.speaking ?? false)) -
+						Number(a.holder || (a.voice?.speaking ?? false))
+				)
+	);
 	const mine = $derived(members.find((member) => member.you) ?? null);
 	const amHost = $derived(mine?.host ?? false);
 	const handRaised = $derived(mine !== null && (room?.hands.includes(mine.member) ?? false));
@@ -382,6 +398,8 @@
 		dialOpen = false;
 		codeOpen = false;
 		settingsOpen = false;
+		peopleOpen = false;
+		telemetryOpen = false;
 	}
 
 	/** Out of the room for good: its voice, its socket, and the id this tab kept. */
@@ -600,6 +618,30 @@
 			</a>
 		</section>
 	{/if}
+	{#if telemetryOpen && room && voice.inVoice}
+		<TelemetrySheet
+			telemetry={voice.telemetry}
+			group={voice.group}
+			locked={voice.hasSecret}
+			onClose={() => (telemetryOpen = false)}
+		/>
+	{/if}
+	{#if peopleOpen && room}
+		<PeopleSheet
+			people={members}
+			hands={room.hands}
+			capacity={room.capacity}
+			spatial={voice.settings.spatial}
+			inVoice={voice.inVoice}
+			{badge}
+			onSpatial={(on) => voice.set('spatial', on)}
+			onOpen={(member) => {
+				peopleOpen = false;
+				personOpen = member;
+			}}
+			onClose={() => (peopleOpen = false)}
+		/>
+	{/if}
 	{#if dialOpen && room}
 		<section
 			id="dial"
@@ -657,13 +699,17 @@
 				<span class={busy ? 'ui-lamp busy lit' : 'ui-lamp'}></span>Busy
 			</span>
 			{#if voice.quality}
-				<span
-					class="ml-auto min-w-0 truncate normal-case tracking-normal @max-[18.25rem]:sr-only"
+				<button
+					class="ml-auto min-w-0 cursor-pointer truncate normal-case tracking-normal underline decoration-dotted underline-offset-4 @max-[18.25rem]:sr-only"
+					type="button"
+					aria-expanded={telemetryOpen}
+					aria-controls="telemetry"
+					onclick={() => (telemetryOpen = !telemetryOpen)}
 					data-testid="quality"
 				>
 					<span class="@max-[23.5rem]:sr-only">Signal</span>
 					{voice.quality}
-				</span>
+				</button>
 			{/if}
 		</div>
 		{#if failure}
@@ -917,11 +963,21 @@
 				<span class="ui-tag">{roomKind(room)}</span>
 				<span class="ui-tag">{room.persistent ? 'Persistent' : 'Ephemeral'}</span>
 				{#if room.status === 'ringing'}<span class="ui-tag rx">Ringing</span>{/if}
+				<button
+					class="ml-auto tracking-normal normal-case underline decoration-dotted underline-offset-4"
+					type="button"
+					aria-expanded={peopleOpen}
+					aria-controls="people"
+					onclick={() => (peopleOpen = !peopleOpen)}
+					data-testid="people-toggle"
+				>
+					Everyone
+				</button>
 			</h2>
 			<!-- A strip that scrolls sideways: reachable from the keyboard to scroll it. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<ul class="flex min-h-0 gap-2 overflow-x-auto pb-1" tabindex="0" aria-label="Members here">
-				{#each members as member (member.member)}
+				{#each strip as member (member.member)}
 					<li
 						class="ui-raised flex flex-none items-center gap-2"
 						data-testid="member"
@@ -929,6 +985,7 @@
 						data-speaking={member.voice?.speaking ?? false}
 						data-voice={member.voice?.state ?? 'none'}
 					>
+						{#if voice.inVoice}<QualityLamp quality={member.voice?.quality ?? null} />{/if}
 						<span
 							class={member.voice?.speaking || (member.holder && voice.inVoice)
 								? 'sprite glyph small glyph-mic ui-speaking'
