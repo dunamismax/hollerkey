@@ -62,7 +62,7 @@ final class InviteUITests: XCTestCase {
         XCTAssertTrue(name.label.hasPrefix("Channel "), "the room is named \(name.label)")
         XCTAssertTrue(app.staticTexts["room.count"].waitForExistence(timeout: UIWait.sheet))
         // The test's guest made it and is not in it: the app's guest is its one person.
-        XCTAssertEqual(app.staticTexts["room.count"].label, "1 person here")
+        XCTAssertEqual(app.staticTexts["room.count"].label, "1 of 50 here")
 
         app.hand(link(second))
         let card = app.descendants(matching: .any)["invite.card"]
