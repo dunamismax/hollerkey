@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
-description = "The iPhone and iPad app's member of a room's voice MLS group (P5.1), on mls-rs"
+description = "The iPhone and iPad app's member of a room's voice MLS group (P5.1), on mls-rs, and its media transport (P5.3), on str0m"
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -12,6 +12,10 @@ crate-type = ["lib", "staticlib"]
 [[bin]]
 name = "hollerkey-mls-peer"
 path = "src/bin/peer.rs"
+
+[[bin]]
+name = "hollerkey-transport-peer"
+path = "src/bin/transport.rs"
 
 [dependencies]
 mls-rs = { version = "=0.58.0", default-features = false, features = ["std", "by_ref_proposal", "tree_index", "fast_serialize", "psk"] }
@@ -21,6 +25,19 @@ mls-rs-crypto-rustcrypto = "=0.24.0"
 hkdf = "=0.13.0"
 hmac = "=0.13.0"
 sha2 = "=0.11.3"
+# The media transport (src/transport.rs, P5.3): WebRTC in Rust, sans-IO, with
+# no crypto feature of its own: src/crypto/ gives it RustCrypto alone (dimpl's
+# DTLS, str0m-rust-crypto's SRTP) and makes its certificate without AWS-LC.
+str0m = { version = "=0.26.0", default-features = false }
+str0m-proto = { version = "=0.8.0", default-features = false, features = ["dtls"] }
+dimpl = { version = "=0.9.0", default-features = false, features = ["rust-crypto"] }
+aes = "=0.9.4"
+aes-gcm = "=0.11.1"
+ctr = "=0.10.1"
+sha1 = "=0.11.0"
+p256 = { version = "=0.14.0", features = ["ecdsa", "pkcs8"] }
+x509-cert = { version = "=0.3.1", default-features = false, features = ["std", "builder"] }
+getrandom = "=0.3.4"
 
 [profile.release]
 lto = true

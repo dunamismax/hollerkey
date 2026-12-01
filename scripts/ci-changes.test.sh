@@ -24,7 +24,8 @@ expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=fals
 expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' scripts/upstream-check.sh BUILD.md
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' web/src/routes/+page.svelte
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' web/e2e/site.e2e.ts docs/design.md
-expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=false' web/src/lib/server/voice/media.ts
+expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/src/lib/server/voice/media.ts
+expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=true' web/scripts/transport-native.ts
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/src/lib/voice/group.ts
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/src/lib/voice/psk.ts
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/scripts/mls-native.ts

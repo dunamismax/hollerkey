@@ -7,7 +7,8 @@ permissions:
 # `changes` and `quick`, and counts a job `changes` skipped as passed when the
 # code it would test passed earlier); the browsers run beside it, one job per
 # engine; `voice` runs the voice checks when the voice stack changed;
-# `ios-mls` (P5.1) the app's Rust MLS member against ts-mls; `ios-package` and
+# `ios-mls` (P5.1) the app's Rust MLS member against ts-mls and its media
+# transport against mediasoup (P5.3); `ios-package` and
 # `ios-ui` (P4.1) the app itself, each gated on its own output.
 jobs:
   changes:
@@ -299,6 +300,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm voice:mls
+        working-directory: web
+      - run: pnpm voice:transport
         working-directory: web
       - run: ios/mls/build-apple.sh
       - run: swift test -Xswiftc -warnings-as-errors

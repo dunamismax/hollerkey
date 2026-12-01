@@ -3,9 +3,11 @@
 // `hk_member_free`; bytes handed out are `HkBytes`, freed with `hk_bytes_free`.
 // A call that can fail returns 0 on success, and otherwise 1 with `error` set
 // to a UTF-8 message. Nothing here keeps a pointer it was given after it returns.
+use std::ffi::c_void;
 use std::ptr;
 use std::slice;
 
+use crate::transport::{self, Transport};
 use crate::{Candidate, Error, Identity, Member, Received, RoomPsk};
 
 /// Bytes owned by Rust, handed to the caller.
@@ -409,4 +411,205 @@ pub unsafe extern "C" fn hk_psk_from_passphrase(
             });
         finish(hand_out_psk(made, id, secret), error)
     }
+}
+
+// The media transport (src/transport.rs, P5.3). A transport is an opaque
+// pointer freed with `hk_transport_free`, which stops its thread first: after
+// it returns, neither callback is called again, and the caller may let go of
+// `context`. Both callbacks are called on the transport's own thread.
+
+/// A packet arrived: its stream, RTP sequence number (extended), timestamp,
+/// marker and payload, which is valid only during the call.
+pub type HkPacketFn = unsafe extern "C" fn(
+    context: *mut c_void,
+    ssrc: u32,
+    seq: u64,
+    time: u32,
+    marker: bool,
+    payload: *const u8,
+    len: usize,
+);
+/// The transport's state changed: 1 connected, 2 disconnected, 3 closed.
+pub type HkStateFn = unsafe extern "C" fn(context: *mut c_void, state: u32);
+
+struct CallbackSink {
+    context: *mut c_void,
+    packet: HkPacketFn,
+    state: HkStateFn,
+}
+
+// The caller promises `context` may be used from the transport's thread.
+unsafe impl Send for CallbackSink {}
+
+impl transport::Sink for CallbackSink {
+    fn packet(&self, packet: transport::Packet<'_>) {
+        unsafe {
+            (self.packet)(
+                self.context,
+                packet.ssrc,
+                packet.seq,
+                packet.time,
+                packet.marker,
+                packet.payload.as_ptr(),
+                packet.payload.len(),
+            )
+        }
+    }
+
+    fn state(&self, state: transport::State) {
+        unsafe { (self.state)(self.context, state as u32) }
+    }
+}
+
+fn text(bytes: &[u8], what: &str) -> Result<String, Error> {
+    String::from_utf8(bytes.to_vec()).map_err(|_| Error(format!("{what} is not UTF-8")))
+}
+
+/// Opens a transport to the media server from `transport.create`'s answer:
+/// the ICE username fragment and password, its UDP candidates as socket
+/// addresses one a line (`1.2.3.4:3479`, `[::1]:3479`), best first, and its
+/// DTLS fingerprint (`sha-256`, `AB:CD:…`). `local_fingerprint` is this side's,
+/// in the same text, for `transport.connect` (role `client`).
+///
+/// # Safety
+/// Every pointer and length pair must be valid or null and zero; `transport`,
+/// `local_fingerprint` and `error` must be valid to write; `context` must stay
+/// valid until `hk_transport_free` returns and may be used from another thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_open(
+    ufrag: *const u8,
+    ufrag_len: usize,
+    pwd: *const u8,
+    pwd_len: usize,
+    candidates: *const u8,
+    candidates_len: usize,
+    fingerprint: *const u8,
+    fingerprint_len: usize,
+    context: *mut c_void,
+    on_packet: HkPacketFn,
+    on_state: HkStateFn,
+    transport: *mut *mut Transport,
+    local_fingerprint: *mut HkBytes,
+    error: *mut HkBytes,
+) -> i32 {
+    let result = (|| {
+        let ufrag = text(unsafe { input(ufrag, ufrag_len) }, "the username fragment")?;
+        let pwd = text(unsafe { input(pwd, pwd_len) }, "the password")?;
+        let candidates = text(
+            unsafe { input(candidates, candidates_len) },
+            "the candidates",
+        )?
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.trim()
+                .parse()
+                .map_err(|_| Error(format!("`{line}` is not a socket address")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+        let fingerprint = text(
+            unsafe { input(fingerprint, fingerprint_len) },
+            "the fingerprint",
+        )?;
+        let digest = transport::fingerprint_bytes(&fingerprint)
+            .ok_or_else(|| Error("the fingerprint is not hex pairs".into()))?;
+        let remote = transport::Remote {
+            ufrag,
+            pwd,
+            candidates,
+            fingerprint: ("sha-256".into(), digest),
+        };
+        let sink = CallbackSink {
+            context,
+            packet: on_packet,
+            state: on_state,
+        };
+        let opened = Transport::open(remote, sink)?;
+        let mine = transport::fingerprint_text(opened.fingerprint().1);
+        unsafe {
+            set(local_fingerprint, HkBytes::from(mine.into_bytes()));
+            set(transport, Box::into_raw(Box::new(opened)));
+        }
+        Ok(())
+    })();
+    unsafe { finish(result, error) }
+}
+
+/// # Safety
+/// `transport` must have come from this library and not been freed already, or be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_free(transport: *mut Transport) {
+    if !transport.is_null() {
+        drop(unsafe { Box::from_raw(transport) });
+    }
+}
+
+/// Declares the stream this transport sends, under `ssrc`.
+///
+/// # Safety
+/// `transport` must be a live transport; `error` valid to write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_add_sender(
+    transport: *const Transport,
+    ssrc: u32,
+    error: *mut HkBytes,
+) -> i32 {
+    let transport = unsafe { &*transport };
+    unsafe { finish(transport.add_sender(ssrc), error) }
+}
+
+/// Sends one sealed frame with its RTP timestamp.
+///
+/// # Safety
+/// `transport` must be a live transport; `payload` and `len` valid; `error` valid to write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_send(
+    transport: *const Transport,
+    payload: *const u8,
+    len: usize,
+    time: u32,
+    marker: bool,
+    error: *mut HkBytes,
+) -> i32 {
+    let transport = unsafe { &*transport };
+    let payload = unsafe { input(payload, len) };
+    unsafe { finish(transport.send(payload, time, marker), error) }
+}
+
+/// Expects, or forgets, a stream this transport receives.
+///
+/// # Safety
+/// `transport` must be a live transport.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_add_receiver(transport: *const Transport, ssrc: u32) {
+    unsafe { &*transport }.add_receiver(ssrc);
+}
+
+/// # Safety
+/// `transport` must be a live transport.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_remove_receiver(transport: *const Transport, ssrc: u32) {
+    unsafe { &*transport }.remove_receiver(ssrc);
+}
+
+/// New ICE credentials from `transport.restart`.
+///
+/// # Safety
+/// `transport` must be a live transport; the pointer and length pairs valid; `error` valid to write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_restart_ice(
+    transport: *const Transport,
+    ufrag: *const u8,
+    ufrag_len: usize,
+    pwd: *const u8,
+    pwd_len: usize,
+    error: *mut HkBytes,
+) -> i32 {
+    let transport = unsafe { &*transport };
+    let result = (|| {
+        let ufrag = text(unsafe { input(ufrag, ufrag_len) }, "the username fragment")?;
+        let pwd = text(unsafe { input(pwd, pwd_len) }, "the password")?;
+        transport.restart_ice(ufrag, pwd)
+    })();
+    unsafe { finish(result, error) }
 }

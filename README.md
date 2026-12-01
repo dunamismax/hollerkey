@@ -259,6 +259,7 @@ later**. See [LICENSE](LICENSE). The owner grants an additional permission
 under section 7 to distribute the iPhone and iPad app through the App Store
 ([licenses/App-Store-permission.txt](licenses/App-Store-permission.txt)).
 Third-party notices are kept in [`licenses/`](licenses/): the RFC 9605 test
-vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 or MIT), the BIP-39
+vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 or MIT), `str0m`
+(MIT or Apache-2.0), the BIP-39
 English word list (MIT), RNNoise through `@sapphi-red/web-noise-suppressor`
 (MIT, Apache-2.0 and BSD-3-Clause) and mediasoup (ISC).

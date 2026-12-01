@@ -21,8 +21,10 @@
 // calls; `src/bin/peer.rs` is a driver the interop check runs from Node.
 // Every rule here stays rule for rule what group.ts has (AGENTS.md section 8).
 
+pub mod crypto;
 pub mod ffi;
 pub mod psk;
+pub mod transport;
 
 pub use psk::RoomPsk;
 

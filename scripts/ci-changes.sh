@@ -16,8 +16,9 @@
 #   ios_ui  ios-ui: ios/test.sh app (the UI tests in a simulator), only for the app's
 #           own sources: its screens, its UI tests, the kit's sources, the project,
 #           its configuration and the script (P4.1, D-18)
-#   mls     ios-mls: pnpm voice:mls, ios/mls/build-apple.sh and HollerKeyMLS's
-#           swift test, only for the MLS member's own files (P5.1, D-18)
+#   mls     ios-mls: pnpm voice:mls, pnpm voice:transport, ios/mls/build-apple.sh
+#           and HollerKeyMLS's swift test, only for the crate's own files and
+#           what it is held to (P5.1, P5.3, D-18)
 #
 # A change to the text alone (the manuals, docs/, licences) calls for nothing.
 # When BASE is missing, all zeros (a new branch) or not in the checkout (a
@@ -79,10 +80,12 @@ while IFS= read -r file; do
 			case $file in
 				web/src/lib/voice/signalling.ts | web/src/lib/voice/sframe*) ios_package=true ;;
 			esac
-			# The MLS design the app's Rust member is held to.
+			# The MLS design the app's Rust member is held to, and the media
+			# server its transport is (P5.3).
 			case $file in
 				web/src/lib/voice/group.ts | web/src/lib/voice/delivery.ts | web/src/lib/voice/psk.ts | \
-					web/scripts/mls-native.ts) mls=true ;;
+					web/scripts/mls-native.ts | web/scripts/transport-native.ts | \
+					web/src/lib/server/voice/media.ts) mls=true ;;
 			esac
 			;;
 		*) all ;;
