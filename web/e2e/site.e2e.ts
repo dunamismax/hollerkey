@@ -50,8 +50,11 @@ test('shows the shell under the policy, within the screen, and accessibly', asyn
 	await expect(page.getByRole('heading', { level: 1, name: 'HollerKey' })).toBeVisible();
 	await expect(page).toHaveTitle('HollerKey');
 	await noOverflow(page);
-	// Voice and audio only (D-1): the shell has nowhere to type a message.
-	await expect(page.locator('input, textarea, [contenteditable]')).toHaveCount(0);
+	// Voice and audio only (D-1): the shell has nowhere to type a message. Its one
+	// field takes a channel code or a link (P2.2), which goes nowhere but the address bar.
+	await expect(page.locator('input, textarea, [contenteditable]')).toHaveCount(1);
+	await expect(page.getByTestId('channel-code')).toHaveAttribute('maxlength', '512');
+	await expect(page.locator('textarea, [contenteditable]')).toHaveCount(0);
 	const { violations } = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 		.analyze();
