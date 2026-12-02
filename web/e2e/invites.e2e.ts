@@ -158,14 +158,21 @@ test('saves a channel to the dial in this browser alone, tunes to it, and forget
 	await expect(page).toHaveURL(link);
 	await expect(page.getByText('Room Secret', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Leave' }).click();
-	await page
-		.getByRole('region', { name: 'Channel dial' })
-		.getByRole('button', { name: 'Edit' })
-		.click();
+	const consoleDial = page.getByRole('region', { name: 'Channel dial' });
+	await consoleDial.getByRole('button', { name: 'Edit' }).click();
+	// Rename locally on this device alone (P5B.1, D-1).
+	await consoleDial.getByTestId('preset-rename').click();
+	await consoleDial.getByTestId('preset-rename-field').fill('Trail Crew');
+	await consoleDial.getByTestId('preset-rename-save').click();
+	await expect(consoleDial.getByTestId('preset')).toContainText('Trail Crew');
 	await page.getByRole('button', { name: /^Forget CH 1/ }).click();
 	await expect(page.getByRole('region', { name: 'Channel dial' })).toBeHidden();
-	// Neither the dial nor the secret ever left the browser.
-	expect(sent.filter((line) => line.includes(secret) || line.includes('presets'))).toEqual([]);
+	// Neither the dial, its local nickname, nor the secret ever left the browser.
+	expect(
+		sent.filter(
+			(line) => line.includes(secret) || line.includes('presets') || line.includes('Trail Crew')
+		)
+	).toEqual([]);
 });
 
 test('the Invite Sheet: with or without the Room Secret, a one-time link, Share, a new link, and the dial from a room', async ({

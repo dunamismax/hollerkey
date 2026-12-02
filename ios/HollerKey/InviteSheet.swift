@@ -57,6 +57,31 @@ struct InviteSheet: View {
                             .foregroundStyle(Palette.mist.text)
                             .accessibilityIdentifier("invite.said")
                     }
+                    if invites.savedSlot != nil, !room.direct {
+                        VStack(alignment: .leading, spacing: Metrics.step) {
+                            Text("Nickname on this device (optional)")
+                                .font(.system(size: Metrics.textXS))
+                                .foregroundStyle(Palette.mist.text)
+                            HStack(spacing: Metrics.step * 2) {
+                                TextField("e.g. Family, Trail Crew", text: $invites.dialLabel)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.done)
+                                    .onSubmit { invites.renameSavedDial() }
+                                    .padding(Metrics.step * 2)
+                                    .frame(minHeight: 44)
+                                    .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: Metrics.radiusS)
+                                            .stroke(Palette.bezel.color.opacity(0.6), lineWidth: 1)
+                                    )
+                                    .foregroundStyle(Palette.paper.text)
+                                    .accessibilityIdentifier("invite.dialNickname")
+                                Button("Rename") { invites.renameSavedDial() }
+                                    .buttonStyle(SmallKey(colours: ButtonPalette.amber))
+                                    .accessibilityIdentifier("invite.dialNickname.save")
+                            }
+                        }
+                    }
                     if let spoken = invites.spoken?.spoken {
                         Text(spoken)
                             .font(.system(size: Metrics.textL, weight: .bold, design: .monospaced))

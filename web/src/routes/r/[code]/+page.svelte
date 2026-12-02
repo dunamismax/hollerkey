@@ -757,6 +757,13 @@
 			secret={secret === 'secret'}
 			host={amHost}
 			onRotate={newLink}
+			onDialChange={() => {
+				try {
+					dial = readDial(localStorage);
+				} catch {
+					// No dial in this browser.
+				}
+			}}
 			onClose={() => closeSheet('invite')}
 		/>
 	{/if}

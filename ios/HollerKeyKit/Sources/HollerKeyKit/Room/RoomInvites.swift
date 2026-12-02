@@ -34,6 +34,10 @@ public final class RoomInvites {
     /// What was done, in words (saved to the dial, a new link).
     public private(set) var said: String?
     public private(set) var failure: String?
+    /// The dial slot last saved from this sheet, for optional local renaming (`P5B.1`, `D-1`).
+    public private(set) var savedSlot: Int?
+    /// Optional device-local nickname when saving or renaming on the dial.
+    public var dialLabel = ""
 
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private let dial: ChannelDial?
@@ -115,11 +119,30 @@ public final class RoomInvites {
     }
 
     /// Keep the room on the device's channel dial: its link and Room Secret, never sent anywhere.
-    public func saveToDial(room: RoomState) {
+    public func saveToDial(room: RoomState, label: String? = nil) {
         guard let dial else { return }
         failure = nil
-        said = dial.save(link, label: room.name, mode: room.mode).map { "Saved as CH \($0 + 1)." }
-            ?? "The dial is full: forget a channel on the console first."
+        let trimmed = (label ?? dialLabel).trimmingCharacters(in: .whitespacesAndNewlines)
+        let chosen = trimmed.isEmpty ? room.name : trimmed
+        let slot = dial.save(link, label: chosen, mode: room.mode)
+        savedSlot = slot
+        if let slot {
+            if dialLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                dialLabel = chosen
+            }
+            said = "Saved as CH \(slot + 1)."
+        } else {
+            said = "The dial is full: forget a channel on the console first."
+        }
+    }
+
+    /// Rename the saved dial slot on this device only (`P5B.1`, `D-1`).
+    public func renameSavedDial(to label: String? = nil) {
+        guard let dial, let slot = savedSlot else { return }
+        let target = label ?? dialLabel
+        guard let updated = dial.rename(slot, to: target) else { return }
+        dialLabel = updated.label
+        said = "Saved as CH \(slot + 1) (\(updated.label))."
     }
 
     private func run(or fallback: String, _ work: @escaping () async throws -> Void) async {

@@ -142,6 +142,17 @@ public final class ChannelDial {
         write(dial)
     }
 
+    /// Rename one saved channel locally on this device (`P5B.1`, `D-1`).
+    @discardableResult
+    public func rename(_ slot: Int, to label: String) -> ChannelPreset? {
+        guard presets.indices.contains(slot), var kept = presets[slot] else { return nil }
+        kept.label = Self.clean(label)
+        var dial = presets
+        dial[slot] = kept
+        write(dial)
+        return kept
+    }
+
     /// The room's host made a new link (P3.4): a position that held the old one holds the
     /// new code, its Room Secret kept, so the dial keeps no link that no longer works.
     @discardableResult

@@ -85,6 +85,20 @@ import Testing
         #expect(dial.slot(of: link("cccccccccccccccc")) == 0)
     }
 
+    @Test func aSavedPresetCanBeRenamedLocallyWithoutTouchingItsLink() {
+        let store = MemoryDialStore()
+        let dial = ChannelDial(store: store)
+        dial.save(link("aaaaaaaaaaaaaaaa", secret: true), label: "Channel Oak 12", mode: .walkieTalkie)
+        let renamed = dial.rename(0, to: "  Trail\n Crew  ")
+        #expect(renamed?.label == "Trail Crew")
+        #expect(dial.presets[0]?.label == "Trail Crew")
+        #expect(dial.presets[0]?.link == link("aaaaaaaaaaaaaaaa", secret: true))
+        #expect(ChannelDial(store: store).presets[0]?.label == "Trail Crew")
+        #expect(dial.rename(0, to: "   ")?.label == "Channel")
+        #expect(dial.rename(3, to: "Empty") == nil)
+        #expect(dial.rename(-1, to: "Bad") == nil)
+    }
+
     // MARK: - The sheet
 
     func sheet(_ answers: [StandIn.Answer], secret: Bool = true, dial: ChannelDial? = nil) -> (RoomInvites, StandIn) {

@@ -9,7 +9,7 @@
 	import { onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { createInvite } from '#lib/room/client.ts';
-	import { savePreset } from '#lib/room/presets.ts';
+	import { renamePreset, savePreset } from '#lib/room/presets.ts';
 	import { qrPicture } from '#lib/room/qr.ts';
 
 	interface Props {
@@ -21,10 +21,12 @@
 		host: boolean;
 		/** The host retires every link for a new one; resolves with what to say. */
 		onRotate: () => Promise<string>;
+		/** The device-local dial changed (saved or renamed). */
+		onDialChange?: () => void;
 		onClose: () => void;
 	}
 
-	let { room, link, secret, host, onRotate, onClose }: Props = $props();
+	let { room, link, secret, host, onRotate, onDialChange, onClose }: Props = $props();
 
 	/** How long a made link works, in seconds; null for as long as the room. */
 	const LIFETIMES: { value: number | null; label: string }[] = [
@@ -54,6 +56,8 @@
 	let failure = $state<string | null>(null);
 	let copied = $state(false);
 	let canShare = $state(false);
+	let savedSlot = $state<number | null>(null);
+	let dialNickname = $state('');
 
 	const base = $derived(new URL(link));
 	const shown = $derived(
@@ -150,15 +154,36 @@
 	/** Keep the room on this browser's channel dial: its link, the fragment too, never sent anywhere. */
 	function saveToDial(): void {
 		try {
+			const label = dialNickname.trim() || room.name;
 			const slot = savePreset(localStorage, {
 				link: `${base.pathname}${base.hash}`,
-				label: room.name,
+				label,
 				mode: room.mode
 			});
+			savedSlot = slot;
+			if (slot !== null) {
+				if (!dialNickname.trim()) dialNickname = room.name;
+				onDialChange?.();
+			}
 			said =
 				slot === null
 					? 'The dial is full: forget a channel on the console first.'
 					: `Saved as CH ${slot + 1}.`;
+		} catch {
+			said = 'This browser keeps nothing for this site.';
+		}
+	}
+
+	function saveDialNickname(event: SubmitEvent): void {
+		event.preventDefault();
+		if (savedSlot === null) return;
+		try {
+			const updated = renamePreset(localStorage, savedSlot, dialNickname);
+			if (updated) {
+				dialNickname = updated.label;
+				onDialChange?.();
+				said = `Saved as CH ${savedSlot + 1} (${updated.label}).`;
+			}
 		} catch {
 			said = 'This browser keeps nothing for this site.';
 		}
@@ -256,6 +281,24 @@
 	</div>
 	{#if said}
 		<p class="text-s text-mist" role="status" data-testid="preset-saved">{said}</p>
+	{/if}
+	{#if savedSlot !== null && !room.direct}
+		<form class="flex items-end gap-2" onsubmit={saveDialNickname}>
+			<label class="flex min-w-0 grow flex-col gap-1 text-xs text-mist">
+				Nickname on this device (optional)
+				<input
+					class="ui-field min-h-[40px] text-s"
+					bind:value={dialNickname}
+					maxlength="32"
+					autocomplete="off"
+					placeholder="e.g. Family, Trail Crew"
+					data-testid="dial-nickname"
+				/>
+			</label>
+			<button class="ui-btn small amber flex-none" type="submit" data-testid="dial-nickname-save">
+				Rename
+			</button>
+		</form>
 	{/if}
 	{#if spoken?.spoken}
 		<p class="ui-lcd amber self-start text-l" data-testid="spoken-code">{spoken.spoken}</p>

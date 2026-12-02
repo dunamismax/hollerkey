@@ -105,6 +105,15 @@ describe('the theme and the kit', () => {
 		expect(tokens.match(/@theme[^{]*\{/g)).toEqual(['@theme static {']);
 		expect(tokens.indexOf('--*: initial;')).toBeLessThan(tokens.indexOf('--color-'));
 		expect(tokens).toMatch('--spacing: 4px;');
+		for (const [name, value] of [
+			['sm', '40rem'],
+			['md', '48rem'],
+			['lg', '64rem']
+		]) {
+			const decl = `--breakpoint-${name}: ${value};`;
+			expect(tokens).toContain(decl);
+			expect(tokens.indexOf('--*: initial;')).toBeLessThan(tokens.indexOf(decl));
+		}
 		for (const size of ['xs', 's', 'm', 'l', 'xl', 'xxl'])
 			expect(tokens).toMatch(`--text-${size}: `);
 		for (const name of ['--font-sans', '--font-mono', '--text-shadow-ink'])

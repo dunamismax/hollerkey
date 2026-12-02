@@ -14,8 +14,8 @@
 	import { onMount } from 'svelte';
 	import type * as p from '#lib/protocol-v1.ts';
 	import { burn, createRoom, dropALine, rename, session as openSession } from '#lib/room/client.ts';
-	import { enteredCode } from '#lib/room/codes.ts';
-	import { forgetPreset, readDial, type Dial } from '#lib/room/presets.ts';
+	import { enteredCode, normalSpokenCode } from '#lib/room/codes.ts';
+	import { forgetPreset, readDial, renamePreset, type Dial } from '#lib/room/presets.ts';
 	import {
 		CONSOLE_ACTIONS,
 		CONTROL_NAMES,
@@ -59,6 +59,9 @@
 	// The channel dial, read from this browser once the page runs.
 	let dial = $state<Dial>([]);
 	let editingDial = $state(false);
+	let renamingSlot = $state<number | null>(null);
+	let renameDraft = $state('');
+	let renameField = $state<HTMLInputElement | null>(null);
 	const saved = $derived(dial.some((preset) => preset !== null));
 	const DIAL_GLYPHS: Record<p.RoomMode, string> = {
 		walkie_talkie: 'sprite glyph small glyph-radio',
@@ -78,7 +81,30 @@
 		const kept = storage();
 		if (!kept) return;
 		forgetPreset(kept, slot);
+		if (renamingSlot === slot) renamingSlot = null;
 		dial = readDial(kept);
+	}
+
+	function beginRename(slot: number, current: string): void {
+		renamingSlot = slot;
+		renameDraft = current;
+		queueMicrotask(() => renameField?.select());
+	}
+
+	function saveRename(event: SubmitEvent): void {
+		event.preventDefault();
+		if (renamingSlot === null) return;
+		const kept = storage();
+		if (!kept) return;
+		renamePreset(kept, renamingSlot, renameDraft);
+		dial = readDial(kept);
+		renamingSlot = null;
+	}
+
+	function formatTypedCode(): void {
+		if (typedCode.includes('/') || typedCode.includes(':') || typedCode.includes('#')) return;
+		const spoken = normalSpokenCode(typedCode);
+		if (spoken) typedCode = spoken;
 	}
 
 	async function tune(link: string): Promise<void> {
@@ -186,6 +212,7 @@
 		if (event.key === 'Escape') {
 			editing = false;
 			confirmBurn = false;
+			renamingSlot = null;
 		}
 	}
 </script>
@@ -198,13 +225,17 @@
 
 <svelte:window onkeydown={keydown} />
 
-<main class="mx-auto flex min-h-svh max-w-[720px] flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
-	<header class="flex flex-wrap items-center justify-between gap-3">
-		<h1 class="flex items-center gap-3 text-xl font-semibold">
+<main
+	class="mx-auto flex min-h-svh max-w-[720px] flex-col gap-4 px-4 py-4 sm:gap-6 sm:px-6 sm:py-10"
+>
+	<header class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+		<h1 class="flex items-center gap-2.5 text-l font-semibold sm:gap-3 sm:text-xl">
 			<span class="sprite mark" aria-hidden="true"></span>HollerKey
 		</h1>
-		<div class="flex items-center gap-3">
-			<p class="flex items-center gap-2 font-mono text-s tracking-[0.2em] text-amber uppercase">
+		<div class="flex items-center gap-2 sm:gap-3">
+			<p
+				class="flex items-center gap-2 font-mono text-xs tracking-[0.18em] text-amber uppercase sm:text-s sm:tracking-[0.2em]"
+			>
 				<span class={guest ? 'ui-lamp rx' : 'ui-lamp standby'}></span>{status}
 			</p>
 			<a class="ui-btn small" href={resolve('/settings')}>
@@ -213,13 +244,18 @@
 		</div>
 	</header>
 
-	<section class="ui-panel flex flex-col gap-3" aria-label="Your callsign">
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="flex flex-col gap-1">
-				<span class="text-xs tracking-[0.15em] text-mist uppercase">Your callsign</span>
-				<span class="ui-lcd amber" data-testid="callsign">{guest?.callsign ?? '· · ·'}</span>
+	<section
+		class="ui-panel flex flex-col gap-2.5 border-[12px] sm:gap-3 sm:border-[16px]"
+		aria-label="Your callsign"
+	>
+		<div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+			<p class="flex min-w-0 items-center gap-2 sm:flex-col sm:items-start sm:gap-1">
+				<span class="text-xs tracking-[0.15em] text-mist uppercase">Callsign</span>
+				<span class="ui-lcd amber truncate text-s sm:text-m" data-testid="callsign">
+					{guest?.callsign ?? '· · ·'}
+				</span>
 			</p>
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap gap-1.5 sm:gap-2">
 				<button class="ui-btn small" type="button" onclick={edit} disabled={!guest}>Edit</button>
 				<button
 					class="ui-btn small"
@@ -295,13 +331,18 @@
 		{/each}
 	</section>
 
-	<form class="flex flex-wrap items-end gap-2" aria-label="Join with a code" onsubmit={joinByCode}>
-		<label class="flex grow flex-col gap-1 text-s text-mist">
+	<form
+		class="ui-panel flex items-end gap-2 border-[12px] sm:border-[16px]"
+		aria-label="Join with a code"
+		onsubmit={joinByCode}
+	>
+		<label class="flex min-w-0 grow flex-col gap-1 text-xs tracking-[0.12em] text-mist uppercase">
 			Channel code or link
 			<input
-				class="ui-field font-mono"
+				class="ui-field min-w-0 font-mono text-m tracking-[0.06em]"
 				bind:value={typedCode}
-				placeholder="K7QM-4TZX"
+				oninput={formatTypedCode}
+				placeholder="K7QM-4TZX or invite link"
 				maxlength="512"
 				autocomplete="off"
 				autocapitalize="characters"
@@ -310,7 +351,7 @@
 				data-testid="channel-code"
 			/>
 		</label>
-		<button class="ui-btn" type="submit" disabled={!guest}>Join</button>
+		<button class="ui-btn flex-none" type="submit" disabled={!guest}>Join</button>
 	</form>
 
 	{#if saved}
@@ -321,7 +362,10 @@
 					class="ui-btn small"
 					type="button"
 					aria-pressed={editingDial}
-					onclick={() => (editingDial = !editingDial)}
+					onclick={() => {
+						editingDial = !editingDial;
+						if (!editingDial) renamingSlot = null;
+					}}
 				>
 					{editingDial ? 'Done' : 'Edit'}
 				</button>
@@ -343,14 +387,56 @@
 								</span>
 							</button>
 							{#if editingDial}
-								<button
-									class="ui-btn small"
-									type="button"
-									onclick={() => forget(slot)}
-									aria-label="Forget CH {slot + 1}, {preset.label}"
-								>
-									Forget
-								</button>
+								{#if renamingSlot === slot}
+									<form class="flex flex-col gap-1" onsubmit={saveRename}>
+										<input
+											class="ui-field min-h-[36px] text-s"
+											bind:this={renameField}
+											bind:value={renameDraft}
+											maxlength="32"
+											autocomplete="off"
+											aria-label="Local nickname for CH {slot + 1}"
+											placeholder="Channel nickname"
+											data-testid="preset-rename-field"
+										/>
+										<div class="grid grid-cols-2 gap-1">
+											<button
+												class="ui-btn small amber"
+												type="submit"
+												data-testid="preset-rename-save"
+											>
+												Save
+											</button>
+											<button
+												class="ui-btn small"
+												type="button"
+												onclick={() => (renamingSlot = null)}
+											>
+												Cancel
+											</button>
+										</div>
+									</form>
+								{:else}
+									<div class="grid grid-cols-2 gap-1">
+										<button
+											class="ui-btn small"
+											type="button"
+											onclick={() => beginRename(slot, preset.label)}
+											aria-label="Rename CH {slot + 1}, {preset.label}"
+											data-testid="preset-rename"
+										>
+											Rename
+										</button>
+										<button
+											class="ui-btn small"
+											type="button"
+											onclick={() => forget(slot)}
+											aria-label="Forget CH {slot + 1}, {preset.label}"
+										>
+											Forget
+										</button>
+									</div>
+								{/if}
 							{/if}
 						{:else}
 							<p class="ui-raised font-mono text-xs text-haze">CH {slot + 1} · empty</p>

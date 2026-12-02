@@ -32,6 +32,19 @@ test('enters a new Walkie-Talkie channel in one tap, as a guest made with no for
 	await noOverflow(page);
 	expect(await axe(page)).toEqual([]);
 	// One click, and the guest is in the channel.
+	// Verify Tailwind responsive breakpoints compile (sm:grid-cols-2 on desktop vs 1 column on phone).
+	const walkieBox = await page.getByRole('button', { name: /New Walkie-Talkie/ }).boundingBox();
+	const lineBox = await page.getByRole('button', { name: /Drop a Line/ }).boundingBox();
+	expect(walkieBox && lineBox).toBeTruthy();
+	const width = page.viewportSize()?.width ?? 0;
+	if (width >= 640) {
+		expect(Math.abs(walkieBox!.y - lineBox!.y)).toBeLessThan(8);
+		expect(lineBox!.x).toBeGreaterThan(walkieBox!.x + 40);
+	} else {
+		expect(lineBox!.y).toBeGreaterThan(walkieBox!.y + 40);
+		// Primary room actions sit immediately above the fold on phones.
+		expect(walkieBox!.y + walkieBox!.height).toBeLessThan(page.viewportSize()!.height);
+	}
 	await page.getByRole('button', { name: /New Walkie-Talkie/ }).click();
 	await expect(page).toHaveURL(/\/r\/[A-Za-z0-9_-]{16}$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Channel [A-Z][a-z]+ \d{2}$/);

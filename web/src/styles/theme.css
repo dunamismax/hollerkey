@@ -60,6 +60,11 @@
 	/* The spacing step: p-3 is 12px. The kit's sizes count in it. */
 	--spacing: 4px;
 
+	/* Responsive breakpoints: redeclared explicitly because --*: initial wipes Tailwind's defaults (P5B.1). */
+	--breakpoint-sm: 40rem;
+	--breakpoint-md: 48rem;
+	--breakpoint-lg: 64rem;
+
 	/* Text sizes: text-xs to text-xxl. */
 	--text-xs: 12px;
 	--text-s: 14px;

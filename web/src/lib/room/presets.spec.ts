@@ -6,6 +6,7 @@ import {
 	PRESETS_KEY,
 	readDial,
 	relinkPreset,
+	renamePreset,
 	savePreset,
 	type PresetStorage
 } from './presets.ts';
@@ -87,6 +88,21 @@ describe('saved channel presets', () => {
 		expect(readDial(kept)[1]?.label).toHaveLength(32);
 		expect(kept.value).not.toBeNull();
 		expect(PRESETS_KEY).toBe('hollerkey.presets.v1');
+	});
+
+	it('renames a saved preset locally without touching its link or mode', () => {
+		const kept = storage();
+		savePreset(kept, { link: link(0), label: 'Channel Oak 12', mode: 'walkie_talkie' });
+		expect(renamePreset(kept, 0, '  Trail   Crew  ')).toEqual({
+			link: link(0),
+			label: 'Trail Crew',
+			mode: 'walkie_talkie'
+		});
+		expect(readDial(kept)[0]?.label).toBe('Trail Crew');
+		expect(renamePreset(kept, 0, '   ')?.label).toBe('Channel');
+		expect(renamePreset(kept, 4, 'Empty')).toBeNull();
+		expect(renamePreset(kept, -1, 'Bad')).toBeNull();
+		expect(renamePreset(kept, 8, 'Bad')).toBeNull();
 	});
 
 	it('take only a room’s link on this site', () => {

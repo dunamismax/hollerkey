@@ -18,6 +18,8 @@ struct ConsoleView: View {
 
     @State private var editing = false
     @State private var editingDial = false
+    @State private var renamingSlot: Int?
+    @State private var renameDraft = ""
     @State private var draft = ""
     @State private var confirmBurn = false
     @State private var showOptions = false
@@ -27,6 +29,8 @@ struct ConsoleView: View {
     @State private var scanned: RoomLink?
     @FocusState private var fieldFocused: Bool
     @FocusState private var codeFocused: Bool
+    @FocusState private var renameFocused: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #if DEBUG
         /// `HOLLERKEY_JOIN` acts once a launch, not each time the console comes back.
         private static var joinedAtLaunch = false
@@ -34,7 +38,7 @@ struct ConsoleView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.step * 5) {
+            VStack(alignment: .leading, spacing: Metrics.step * 4) {
                 header
                 callsign
                 keys
@@ -152,38 +156,18 @@ struct ConsoleView: View {
     }
 
     private var callsign: some View {
-        VStack(alignment: .leading, spacing: Metrics.step * 3) {
-            Text("YOUR CALLSIGN")
-                .font(.system(size: Metrics.textXS))
-                .tracking(1.5)
-                .foregroundStyle(Palette.mist.text)
-            Text(console.guest?.callsign ?? "· · ·")
-                .font(.system(size: Metrics.textL, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Palette.amber.text)
-                .padding(.horizontal, Metrics.step * 3)
-                .padding(.vertical, Metrics.step * 2)
-                .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
-                .accessibilityIdentifier("console.callsign")
-            HStack(spacing: Metrics.step * 2) {
-                Button("Edit") {
-                    draft = console.guest?.callsign ?? ""
-                    editing = true
-                    confirmBurn = false
-                    fieldFocused = true
+        VStack(alignment: .leading, spacing: Metrics.step * 2.5) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.step * 2) {
+                    callsignReadout
+                    Spacer(minLength: 0)
+                    callsignActions
                 }
-                .accessibilityIdentifier("console.edit")
-                Button("Randomize") { Task { await console.rename(nil) } }
-                    .accessibilityIdentifier("console.randomize")
-                Button {
-                    confirmBurn = true
-                    editing = false
-                } label: {
-                    Label { Text("Burn identity") } icon: { ArtView(named: "burn").frame(width: 16, height: 16) }
+                VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                    callsignReadout
+                    callsignActions
                 }
-                .accessibilityIdentifier("console.burn")
             }
-            .buttonStyle(SmallKey())
-            .disabled(console.guest == nil)
             if editing {
                 HStack(spacing: Metrics.step * 2) {
                     TextField("New callsign", text: $draft)
@@ -195,6 +179,10 @@ struct ConsoleView: View {
                         .padding(Metrics.step * 2)
                         .frame(minHeight: 44)
                         .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Metrics.radiusS)
+                                .stroke(Palette.bezel.color.opacity(0.65), lineWidth: 1)
+                        )
                         .foregroundStyle(Palette.paper.text)
                         .accessibilityIdentifier("console.callsign.field")
                     Button("Save", action: save)
@@ -231,12 +219,74 @@ struct ConsoleView: View {
                 .accessibilityLabel("Burn identity")
             }
         }
-        .padding(Metrics.step * 4)
+        .padding(Metrics.step * 3)
         .background(Palette.panel.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusM)
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.14), .white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private var callsignReadout: some View {
+        HStack(spacing: Metrics.step * 2) {
+            Text("CALLSIGN")
+                .font(.system(size: Metrics.textXS))
+                .tracking(1.5)
+                .foregroundStyle(Palette.mist.text)
+            Text(console.guest?.callsign ?? "· · ·")
+                .font(.system(size: Metrics.textM, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Palette.amber.text)
+                .lineLimit(1)
+                .padding(.horizontal, Metrics.step * 2.5)
+                .padding(.vertical, Metrics.step * 1.5)
+                .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Metrics.radiusS)
+                        .stroke(.white.opacity(0.08), lineWidth: 1)
+                )
+                .accessibilityIdentifier("console.callsign")
+        }
+    }
+
+    private var callsignActions: some View {
+        HStack(spacing: Metrics.step * 2) {
+            Button("Edit") {
+                draft = console.guest?.callsign ?? ""
+                editing = true
+                confirmBurn = false
+                fieldFocused = true
+            }
+            .accessibilityIdentifier("console.edit")
+            Button("Randomize") { Task { await console.rename(nil) } }
+                .accessibilityIdentifier("console.randomize")
+            Button {
+                confirmBurn = true
+                editing = false
+            } label: {
+                Label { Text("Burn identity") } icon: { ArtView(named: "burn").frame(width: 16, height: 16) }
+            }
+            .accessibilityIdentifier("console.burn")
+        }
+        .buttonStyle(SmallKey())
+        .disabled(console.guest == nil)
     }
 
     private var keys: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: Metrics.step * 3)], spacing: Metrics.step * 3) {
+        let columns: [GridItem] =
+            horizontalSizeClass == .regular
+            ? [
+                GridItem(.flexible(), spacing: Metrics.step * 3),
+                GridItem(.flexible(), spacing: Metrics.step * 3),
+            ]
+            : [GridItem(.adaptive(minimum: 260), spacing: Metrics.step * 3)]
+        return LazyVGrid(columns: columns, spacing: Metrics.step * 3) {
             ForEach(RoomWords.consoleActions) { action in
                 Button {
                     Task { if let link = await console.make(action.id) { open(link) } }
@@ -255,12 +305,13 @@ struct ConsoleView: View {
     /// form does, or with the camera on an Invite Sheet's QR code.
     private var join: some View {
         VStack(alignment: .leading, spacing: Metrics.step * 2) {
-            Text("Channel code or link")
-                .font(.system(size: Metrics.textS))
+            Text("CHANNEL CODE OR LINK")
+                .font(.system(size: Metrics.textXS))
+                .tracking(1.5)
                 .foregroundStyle(Palette.mist.text)
                 .accessibilityHidden(true)
             HStack(spacing: Metrics.step * 2) {
-                TextField("K7QM-4TZX", text: $typedCode)
+                TextField("K7QM-4TZX or invite link", text: $typedCode)
                     .font(.system(size: Metrics.textM, design: .monospaced))
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
@@ -268,9 +319,17 @@ struct ConsoleView: View {
                     .focused($codeFocused)
                     .submitLabel(.join)
                     .onSubmit(joinByCode)
+                    .onChange(of: typedCode) { _, next in
+                        guard !next.contains("/"), !next.contains(":"), !next.contains("#") else { return }
+                        if let spoken = EnteredCode.spoken(next), spoken != next { typedCode = spoken }
+                    }
                     .padding(Metrics.step * 2)
                     .frame(minHeight: 44)
                     .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.radiusS)
+                            .stroke(Palette.bezel.color.opacity(0.65), lineWidth: 1)
+                    )
                     .foregroundStyle(Palette.paper.text)
                     .accessibilityLabel("Channel code or link")
                     .accessibilityIdentifier("console.code")
@@ -297,6 +356,19 @@ struct ConsoleView: View {
                     .accessibilityIdentifier("console.code.failure")
             }
         }
+        .padding(Metrics.step * 3)
+        .background(Palette.panel.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusM)
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.14), .white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Join with a code")
     }
@@ -322,7 +394,10 @@ struct ConsoleView: View {
                     .foregroundStyle(Palette.mist.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(editingDial ? "Done" : "Edit") { editingDial.toggle() }
+                Button(editingDial ? "Done" : "Edit") {
+                    editingDial.toggle()
+                    if !editingDial { renamingSlot = nil }
+                }
                     .buttonStyle(SmallKey(on: editingDial))
                     .accessibilityIdentifier("dial.edit")
             }
@@ -350,10 +425,50 @@ struct ConsoleView: View {
                             .accessibilityLabel("CH \(slot + 1), \(preset.label)")
                             .accessibilityIdentifier("dial.preset")
                             if editingDial {
-                                Button("Forget") { dial.forget(slot) }
-                                    .buttonStyle(SmallKey(wide: true))
-                                    .accessibilityLabel("Forget CH \(slot + 1), \(preset.label)")
-                                    .accessibilityIdentifier("dial.forget")
+                                if renamingSlot == slot {
+                                    VStack(spacing: Metrics.step) {
+                                        TextField("Channel nickname", text: $renameDraft)
+                                            .autocorrectionDisabled()
+                                            .focused($renameFocused)
+                                            .submitLabel(.done)
+                                            .onSubmit { saveDialRename(slot) }
+                                            .padding(Metrics.step * 2)
+                                            .frame(minHeight: 44)
+                                            .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: Metrics.radiusS)
+                                                    .stroke(Palette.bezel.color.opacity(0.65), lineWidth: 1)
+                                            )
+                                            .foregroundStyle(Palette.paper.text)
+                                            .accessibilityLabel("Local nickname for CH \(slot + 1)")
+                                            .accessibilityIdentifier("dial.rename.field")
+                                        HStack(spacing: Metrics.step) {
+                                            Button("Save") { saveDialRename(slot) }
+                                                .buttonStyle(SmallKey(colours: ButtonPalette.amber, wide: true))
+                                                .accessibilityIdentifier("dial.rename.save")
+                                            Button("Cancel") { renamingSlot = nil }
+                                                .buttonStyle(SmallKey(wide: true))
+                                        }
+                                    }
+                                } else {
+                                    HStack(spacing: Metrics.step) {
+                                        Button("Rename") {
+                                            renameDraft = preset.label
+                                            renamingSlot = slot
+                                            renameFocused = true
+                                        }
+                                        .buttonStyle(SmallKey(wide: true))
+                                        .accessibilityLabel("Rename CH \(slot + 1), \(preset.label)")
+                                        .accessibilityIdentifier("dial.rename")
+                                        Button("Forget") {
+                                            if renamingSlot == slot { renamingSlot = nil }
+                                            dial.forget(slot)
+                                        }
+                                        .buttonStyle(SmallKey(wide: true))
+                                        .accessibilityLabel("Forget CH \(slot + 1), \(preset.label)")
+                                        .accessibilityIdentifier("dial.forget")
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -443,6 +558,11 @@ struct ConsoleView: View {
         guard callsign.count >= 2 else { return }
         Task { if await console.rename(callsign) { editing = false } }
     }
+
+    private func saveDialRename(_ slot: Int) {
+        dial.rename(slot, to: renameDraft)
+        renamingSlot = nil
+    }
 }
 
 /// One of the console's tall keys: its glyph left of a label and a line of hint, amber for
@@ -472,8 +592,22 @@ struct ConsoleKey: View {
         }
         .padding(.horizontal, Metrics.step * 4)
         .frame(maxWidth: .infinity, minHeight: ButtonPalette.consoleHeight, alignment: .leading)
-        .background(colours.face.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.radiusS).stroke(colours.edge.color, lineWidth: 1))
+        .background {
+            ZStack {
+                colours.face.color
+                LinearGradient(
+                    colors: [.white.opacity(action.id == "walkie_talkie" ? 0.14 : 0.07), .black.opacity(0.1)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusS))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusS)
+                .stroke(colours.edge.color, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -491,21 +625,31 @@ struct SmallKey: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let colours = enabled ? colours : ButtonPalette.disabled
+        let down = configuration.isPressed || on
         configuration.label
             .frame(maxWidth: wide ? .infinity : nil)
             .font(.system(size: Metrics.textS, weight: .semibold))
             .foregroundStyle(colours.label.color)
             .padding(.horizontal, Metrics.step * 3)
             .frame(minHeight: 44)
-            .background(
-                (configuration.isPressed || on ? colours.down : colours.face).color,
-                in: RoundedRectangle(cornerRadius: Metrics.radiusS)
-            )
+            .background {
+                ZStack {
+                    (down ? colours.down : colours.face).color
+                    if !down {
+                        LinearGradient(
+                            colors: [.white.opacity(0.07), .black.opacity(0.08)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusS))
+            }
             .overlay(RoundedRectangle(cornerRadius: Metrics.radiusS).stroke(colours.edge.color, lineWidth: 1))
     }
 }
 
-/// A lamp of the kit: lit in its colour, or dark.
+/// A lamp of the kit: lit in its colour, or dark, with a crisp lens specular highlight.
 struct Lamp: View {
     let lit: Bool
     let colour: RGB
@@ -513,8 +657,17 @@ struct Lamp: View {
     var body: some View {
         Circle()
             .fill(lit ? colour.color : Palette.raised.color)
+            .overlay(
+                RadialGradient(
+                    colors: [.white.opacity(lit ? 0.65 : 0.25), .clear],
+                    center: UnitPoint(x: 0.32, y: 0.28),
+                    startRadius: 0,
+                    endRadius: 5
+                )
+                .clipShape(Circle())
+            )
             .frame(width: 10, height: 10)
-            .shadow(color: lit ? colour.color.opacity(0.8) : .clear, radius: 4)
+            .shadow(color: lit ? colour.color.opacity(0.85) : .clear, radius: 4)
             .overlay(Circle().stroke(Palette.well.color, lineWidth: 1))
             .accessibilityHidden(true)
     }

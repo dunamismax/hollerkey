@@ -92,6 +92,18 @@ export function forgetPreset(storage: PresetStorage, slot: number): void {
 	write(storage, dial);
 }
 
+/** Rename one saved channel locally on this device (P5B.1, D-1). Returns the updated preset, or null. */
+export function renamePreset(storage: PresetStorage, slot: number, label: string): Preset | null {
+	const dial = readDial(storage);
+	if (slot < 0 || slot >= PRESET_SLOTS) return null;
+	const kept = dial[slot];
+	if (!kept) return null;
+	const updated: Preset = { ...kept, label: cleanLabel(label) };
+	dial[slot] = updated;
+	write(storage, dial);
+	return updated;
+}
+
 /**
  * The room's host made a new link (P3.4): a position that held the old one
  * holds the new one, its fragment kept, so the dial does not keep a link that
