@@ -1,17 +1,45 @@
 # Self-hosting HollerKey
 
-HollerKey is free software (GPL-3.0-or-later): anyone can run their own server from this repository, for a family, a club, a crew or a company, with nobody else in between (`D-12`). A self-hosted server is the same software as `hollerkey.com`: the same end-to-end encryption, the same rooms and invites, the same browsers and the same iPhone and iPad app.
+HollerKey is free software (GPL-3.0-or-later): anyone can run their own server for a family, a club, a crew or a company, with nobody else in between (`D-12`). A self-hosted server runs the exact same software as `hollerkey.com`: the same SFrame + MLS end-to-end encryption, the same three voice modes and invites, the same browsers, and the same iPhone and iPad app.
 
 There are two ways to run it:
 
-- **[Docker Compose](#docker-compose)** (`deploy/docker/`): the site, voice, PostgreSQL and HTTPS on one machine, in about five minutes.
+- **[60-second Docker Quickstart](#60-second-quickstart-docker-compose)** (`deploy/docker/`): pulls prebuilt multi-arch (`linux/amd64` + `linux/arm64`) images from GitHub Container Registry — zero compilation, works on a 1 GB x86 VPS, ARM cloud instance, or Raspberry Pi.
 - **[Linux with systemd and Caddy](#linux-with-systemd-and-caddy)** (`deploy/`): how `hollerkey.com` itself runs, with each service sandboxed under systemd.
 
-Either way, read [What the server sees](#what-the-server-sees) first: running a server makes you the operator people trust with their addresses.
+Either way, read [What the server sees](#what-the-server-sees) first: running a server makes you the operator people trust with their network addresses.
+
+## 60-second Quickstart (Docker Compose)
+
+You need a Linux machine with Docker Engine + the Compose plugin (`docker compose version`), a domain name pointing at it (`A` / `AAAA`), and ports **80/tcp**, **443/tcp+udp**, and **3479/udp+tcp** open in your firewall (and forwarded on your router if at home).
+
+```sh
+git clone https://github.com/dunamismax/hollerkey.git
+cd hollerkey/deploy/docker
+cp .env.example .env
+```
+
+Edit `.env` and set two lines (`openssl rand -hex 24` generates a URL-safe password):
+
+```env
+HOLLERKEY_DOMAIN=radio.example.org
+POSTGRES_PASSWORD=<output of openssl rand -hex 24>
+```
+
+Start the stack and verify every layer (HTTPS, headers, `/healthz`, database migrations, key isolation, and live UDP + TCP `3479` STUN reachability):
+
+```sh
+docker compose up -d
+./doctor.sh
+```
+
+`docker compose up -d` pulls the prebuilt multi-arch (`amd64`/`arm64`) images from `ghcr.io/dunamismax/hollerkey-web` and `ghcr.io/dunamismax/hollerkey-voice` with zero compilation. Caddy obtains and renews your HTTPS certificate automatically on the first request.
+
+> **Building from source instead?** Run `docker compose up -d --build` from the same directory (takes a few minutes the first time). Pin a specific release in `.env` with `HOLLERKEY_IMAGE_TAG=1.0.0`.
 
 ## What it needs
 
-- A Linux machine with a public address: a small VPS (1 vCPU and 1 GB of memory carry a voice worker's 16 busy rooms) or a machine at home behind a router you can forward ports on.
+- A Linux machine with a public address: a small VPS (**1 vCPU and 1 GB RAM** carries a voice worker's 16 busy rooms), an ARM cloud instance (Hetzner CAX, Oracle Free Tier Ampere, AWS Graviton), or a **Raspberry Pi 4/5** (64-bit OS, `linux/arm64`) at home behind a router you can forward ports on.
 - A domain name whose DNS points at it (an `A` record, and `AAAA` for IPv6), or a [dynamic DNS](#dynamic-dns) name.
 - These ports open in its firewall, and forwarded from the router when it sits behind one:
 
@@ -23,26 +51,11 @@ Either way, read [What the server sees](#what-the-server-sees) first: running a 
 
 The audio port is separate from 443 because the voice service, not Caddy, receives it. A network that allows only HTTPS out (some offices and hotels) cannot reach it yet; TURN over TLS on 443 is planned after 1.0 (`P8.9`).
 
-## Docker Compose
+## Docker Compose details
 
-`deploy/docker/` holds the kit: a `Dockerfile` that builds two images from `web/` (`web`: the pages, the API, the room socket and the migrator; `voice`: the voice service with mediasoup's worker), `compose.yaml`, `Caddyfile.example` and `.env.example`. It needs Docker Engine with the Compose plugin (`docker compose version`).
+`deploy/docker/` holds the full kit: `compose.yaml`, `Dockerfile`, `Caddyfile.example`, `.env.example`, and `doctor.sh`. Prebuilt images are published for both **`linux/amd64`** and **`linux/arm64`** by `.github/workflows/docker.yml`, so Docker picks your CPU architecture automatically.
 
-```sh
-git clone https://github.com/dunamismax/hollerkey.git
-cd hollerkey/deploy/docker
-cp .env.example .env
-```
-
-Edit `.env`: set `HOLLERKEY_DOMAIN` to your name and `POSTGRES_PASSWORD` to a password of letters and digits (`openssl rand -hex 24` makes one; it goes into a URL, so nothing else). Then:
-
-```sh
-docker compose up -d --build
-docker compose ps
-```
-
-The first build takes a few minutes. Then open `https://<your domain>`: Caddy obtains the certificate on the first request, which may take a minute.
-
-**What runs.** `compose up` starts six services:
+**What runs.** `docker compose up -d` starts six services:
 
 | Service | What it does |
 | --- | --- |
@@ -68,13 +81,29 @@ The keys stay apart as on `hollerkey.com`: the web server reads the site's secre
 **Updating.**
 
 ```sh
-git pull
-docker compose up -d --build
+# Using prebuilt GHCR images:
+docker compose pull && docker compose up -d
+./doctor.sh
+
+# Or when building from a git checkout:
+git pull && docker compose up -d --build
+./doctor.sh
 ```
 
 The migrator applies any new migration before the new web server starts. A conversation in progress drops when the voice service restarts and rejoins by itself a moment later.
 
-**Trying it on one machine.** `HOLLERKEY_DOMAIN=localhost` runs the whole kit on your own computer, with a certificate Caddy signs itself (your browser will warn about it), and `HOLLERKEY_ANNOUNCED_ADDRESS=127.0.0.1` keeps the audio on the machine. With a free port for HTTPS: `HOLLERKEY_HTTPS_PORT=8443`, `HOLLERKEY_HTTP_PORT=8080`, `HOLLERKEY_ORIGIN=https://localhost:8443`. The repository's live checks run against it:
+**ARM servers and Raspberry Pi.** Both `ghcr.io/dunamismax/hollerkey-web` and `ghcr.io/dunamismax/hollerkey-voice` are built natively for `linux/arm64` (alongside `linux/amd64`), including mediasoup's native worker binary. A 64-bit OS (such as Raspberry Pi OS 64-bit, Ubuntu Server ARM64, or Debian 13 ARM64) is required; 32-bit ARM (`armv7`) is not supported. A Raspberry Pi 4 (2 GB+) or Pi 5 comfortably serves a family or club channel dial.
+
+**Troubleshooting firewalls and NAT.** Run `./doctor.sh` first — it tests real STUN Binding handshakes over both UDP and TCP `3479` against your running voice service and tells you which hop failed:
+
+- **Web loads, but voice hangs on "Connecting…" or fails with unreachable:** port `3479` (UDP and TCP) is blocked or not forwarded.
+  - Linux `ufw`: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp && sudo ufw allow 3479/udp && sudo ufw allow 3479/tcp`
+  - Cloud VPS (AWS, GCP, Oracle, Hetzner, DigitalOcean): allow inbound `UDP 3479` and `TCP 3479` in the provider's firewall / Security Group (in addition to `ufw` inside the VM).
+  - Home router behind NAT: forward external `UDP 3479` and `TCP 3479` (plus `80` and `443`) to your server's static LAN IP. Note that if your router does not support hairpin NAT, `./doctor.sh` run *inside* your home LAN may time out on your public IP even when external users connect fine — test from a phone on cellular (Wi-Fi off) to confirm.
+- **Wrong IP announced to browsers:** by default `voice` resolves `HOLLERKEY_DOMAIN` every minute and advertises that IP in ICE candidates. If your DNS points to a reverse proxy or CDN (do **not** enable Cloudflare orange-cloud proxy for `HOLLERKEY_DOMAIN` — it blocks UDP/TCP `3479`), either switch DNS to DNS-only or set `HOLLERKEY_ANNOUNCED_ADDRESS=<your public IP>` in `.env`.
+- **Caddy fails to issue a certificate:** ensure TCP port `80` is open publicly and your domain's `A`/`AAAA` record already points to this machine, then check `docker compose logs caddy`.
+
+**Trying it on one machine.** `HOLLERKEY_DOMAIN=localhost` runs the whole kit on your own computer, with a certificate Caddy signs itself (your browser will warn about it), and `HOLLERKEY_ANNOUNCED_ADDRESS=127.0.0.1` keeps the audio on the machine. With a free port for HTTPS: `HOLLERKEY_HTTPS_PORT=8443`, `HOLLERKEY_HTTP_PORT=8080`, `HOLLERKEY_ORIGIN=https://localhost:8443`. Run `./doctor.sh` (it automatically passes `--insecure` for `localhost`), and the repository's live checks run against it too:
 
 ```sh
 cd web

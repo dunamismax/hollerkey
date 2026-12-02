@@ -22,6 +22,7 @@ expect "$none" BUILD.md AGENTS.md docs/voice.md docs/build-history.md licenses/t
 expect "$none" ''
 expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' deploy/update.sh
 expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' deploy/smoke.sh BUILD.md
+expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' deploy/docker/doctor.sh
 expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' ios/appstore.mjs
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' licenses/browser-packages.txt
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' web/src/routes/+page.svelte

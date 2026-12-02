@@ -27,6 +27,7 @@ WORKDIR /src/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 COPY web/patches ./patches
 RUN pnpm install --frozen-lockfile
+COPY licenses/browser-packages.txt /src/licenses/browser-packages.txt
 COPY web/ ./
 RUN pnpm build
 ARG REVISION=
@@ -36,10 +37,16 @@ RUN if [ -n "$REVISION" ]; then echo "$REVISION" > REVISION; else : > REVISION; 
 # build but the release.
 FROM ${NODE_SLIM_IMAGE} AS release
 ENV NODE_ENV=production
+LABEL org.opencontainers.image.source="https://github.com/dunamismax/hollerkey" \
+	org.opencontainers.image.url="https://hollerkey.com" \
+	org.opencontainers.image.documentation="https://github.com/dunamismax/hollerkey/blob/main/docs/self-hosting.md" \
+	org.opencontainers.image.licenses="GPL-3.0-or-later"
 WORKDIR /srv/hollerkey
 COPY --from=build /src/web/package.json /src/web/REVISION ./
 
 FROM release AS web
+LABEL org.opencontainers.image.title="HollerKey Web" \
+	org.opencontainers.image.description="Anonymous end-to-end encrypted voice platform — SvelteKit site, HTTP API, room WebSocket, and PostgreSQL migrator"
 COPY --from=build /src/web/drizzle ./drizzle
 COPY --from=build /src/web/build ./build
 RUN rm -rf build/voice
@@ -51,6 +58,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 CMD ["node", "build/start.js"]
 
 FROM release AS voice
+LABEL org.opencontainers.image.title="HollerKey Voice" \
+	org.opencontainers.image.description="Standalone mediasoup SFU and voice signalling service for HollerKey"
 COPY --from=build /src/web/build/voice ./build/voice
 USER node
 ENV HOST=127.0.0.1 PORT=4325

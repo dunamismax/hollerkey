@@ -1,7 +1,11 @@
-# HollerKey on one machine with Docker Compose (P6.1, D-12, docs/self-hosting.md).
+# HollerKey on one machine with Docker Compose (P6.1, P6B.1, D-12, docs/self-hosting.md).
 #
 #   cp .env.example .env     then set HOLLERKEY_DOMAIN and POSTGRES_PASSWORD
-#   docker compose up -d --build
+#   docker compose up -d     pulls prebuilt multi-arch (amd64/arm64) GHCR images
+#   ./doctor.sh              verifies HTTPS, /healthz, DB, keys, and UDP/TCP 3479
+#
+# Add `--build` (`docker compose up -d --build`) from a git checkout to build
+# both images locally from deploy/docker/Dockerfile instead of pulling GHCR.
 #
 # Six services: Caddy (HTTPS, its certificate obtained and renewed by itself),
 # PostgreSQL 18 (persistent channels and safety records; an ephemeral room
@@ -22,10 +26,12 @@
 
 name: hollerkey
 
-# Each service that runs an image builds it, so `up --build` never looks for
-# a local tag on a registry; BuildKit builds each target once.
+# Uses prebuilt multi-arch (linux/amd64, linux/arm64) GHCR images by default so
+# `docker compose up -d` starts in ~60 seconds with zero compilation on a 1 GB
+# VPS or Raspberry Pi. Local `docker compose up -d --build` builds both targets
+# once via BuildKit from the repository root.
 x-web: &web-image
-  image: hollerkey-web:${HOLLERKEY_IMAGE_TAG:-local}
+  image: ${HOLLERKEY_IMAGE_REGISTRY:-ghcr.io/dunamismax}/hollerkey-web:${HOLLERKEY_IMAGE_TAG:-latest}
   build:
     context: ../..
     dockerfile: deploy/docker/Dockerfile
@@ -33,7 +39,7 @@ x-web: &web-image
     args:
       REVISION: ${HOLLERKEY_REVISION:-}
 x-voice: &voice-image
-  image: hollerkey-voice:${HOLLERKEY_IMAGE_TAG:-local}
+  image: ${HOLLERKEY_IMAGE_REGISTRY:-ghcr.io/dunamismax}/hollerkey-voice:${HOLLERKEY_IMAGE_TAG:-latest}
   build:
     context: ../..
     dockerfile: deploy/docker/Dockerfile

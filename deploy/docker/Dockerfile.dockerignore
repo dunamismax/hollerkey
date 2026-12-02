@@ -1,6 +1,11 @@
-# The build context is the repository's root; the images need web/ alone.
+# The build context is the repository's root; the images need web/ and the
+# third-party browser package notices checked and bundled by Vite.
 *
 !web/
+!licenses/
+!licenses/browser-packages.txt
+licenses/*
+!licenses/browser-packages.txt
 web/node_modules
 web/build
 web/.svelte-kit
