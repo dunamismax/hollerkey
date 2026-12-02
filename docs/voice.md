@@ -374,6 +374,26 @@ On Apple Silicon macOS (`arm64`, 2026-12-02, 200 frames at 64 kbps):
 | SFrame open + Opus decode | 0.079 ms | 0.074 ms | 0.150 ms | 0.436 ms | 0.8% |
 | Combined round trip | 0.215 ms | 0.224 ms | 0.356 ms | — | 1.8% |
 
+### Security and cryptography audit (P6.5)
+
+Audited on 2026-12-02 against `main` and live `https://hollerkey.com` (`ubuntu-vm`):
+
+- **Dependency audits (`pnpm audit`, `cargo audit`):**
+  - `cargo audit` (`ios/mls/Cargo.lock`, 157 crate dependencies): **0 security vulnerabilities** (1 non-security yanked warning on transitive `pin-project-lite 0.2.18`).
+  - `pnpm audit` (`web/`): **0 runtime vulnerabilities** in shipped client, server, or voice bundles. The 20 reported advisories are exclusively in two non-runtime transitive dependencies: `tar <8.0.0` (19 advisories, install-time only inside `mediasoup` to unpack the official `mediasoup-worker` tarball; zero bytes bundled in `build/` or `build/voice/`) and `esbuild` (1 moderate dev-server advisory inside dev-only `drizzle-kit`, never shipped; production uses `drizzle-orm` alone).
+- **Live host & HTTP security (`ubuntu-vm`, `https://hollerkey.com`):**
+  - `systemd-analyze security`: `hollerkey-web.service` scores **`3.0 OK`**, `hollerkey-voice.service` scores **`1.3 OK`**.
+  - `nftables` (`table inet hollerkey_voice`): active, enforcing `ct count over 32` per IPv4 and per IPv6 `/64` on `tcp dport 3479`.
+  - Caddy (`/etc/caddy/sites/hollerkey.com.caddy` and `deploy/docker/Caddyfile.example`): zero `log` directives (verified by `policies.spec.ts` and `doctor.sh`); `request_body max_size 16KB`; per-route `rate_limit` zones active beside app and voice limiters.
+  - HTTP headers & cookies: `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(self), geolocation=()` on every web response, `X-Robots-Tag: noindex, nofollow` on `/r/*`, strict CSP (`'wasm-unsafe-eval'` + per-page hash on HTML; strict script-src on `/api/*`), `Server` header stripped, `hk_session` cookie carries `HttpOnly; Max-Age=15552000; Path=/; SameSite=Lax; Secure`.
+- **Six core cryptographic & privacy invariants re-verified:**
+  1. Keyless SFU tap sees only sealed noise & `ssrc-audio-level` is stripped (`pnpm voice:check` 112/112 passed across Chromium, Firefox, WebKit; `service.spec.ts`).
+  2. `#k=` Room Secret and spoken passphrase never leave the client and block server-injected peers (`psk.check.ts`, `voice.e2e.ts`, `psk.spec.ts`).
+  3. Unverified MLS leaf halts outbound encryption immediately (`group-keys.spec.ts`, `room.check.ts`).
+  4. Ephemeral rooms write zero PostgreSQL rows (`runtime.db.spec.ts`, `database.e2e.ts`).
+  5. Kicked/banned peers receive zero decryptable frames after MLS removal & epoch rotation (`tap.check.ts`, `moderation.e2e.ts`, `delivery.spec.ts`).
+  6. `/privacy`, `/terms`, `/support`, and App Store privacy answers (`docs/ios.md`) match the live implementation (`policies.spec.ts`, `public.e2e.ts`).
+
 ## Testing
 
 - **SFrame:** RFC 9605 appendix C vectors, byte for byte, plus the key id layout, tampering, replay, wrong-sender and wrong-epoch tests, in Vitest (`sframe.spec.ts`). `pnpm voice:check` runs the vectors again on each engine's WebCrypto and sends a real call through the worker, on a page built as the client is and served under the site's CSP (`web/voice/check/`); CI's `voice` job runs it.
