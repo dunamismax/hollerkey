@@ -3,7 +3,7 @@ on: [push, pull_request]
 permissions:
   contents: read
 # Each push gets the jobs its changes call for (P1.0). `changes` reads the
-# diff; `quick` is what a deploy relies on (deploy/ci-status.py names
+# diff; `quick` is what a deploy relies on (deploy/ci-status.mjs names
 # `changes` and `quick`, and counts a job `changes` skipped as passed when the
 # code it would test passed earlier); the browsers run beside it, one job per
 # engine; `voice` runs the voice checks when the voice stack changed;

@@ -15,7 +15,7 @@
 #              pnpm-lock.yaml: check, lint, Vitest with the database tests on
 #              the test database) and the build. Playwright's browsers are not on
 #              this host: CI runs them. When GitHub's CI has passed the commit's
-#              `changes` and `quick` jobs (deploy/ci-status.py; a skipped
+#              `changes` and `quick` jobs (deploy/ci-status.mjs; a skipped
 #              `quick` passes when the same code passed earlier), Vitest is not
 #              run again here;
 #              check, lint and the build always are. HOLLERKEY_DEPLOY_SUITES=always
@@ -221,7 +221,7 @@ archived)
     if [[ ${HOLLERKEY_DEPLOY_SUITES:-} == always ]]; then
         echo "suites: run, as HOLLERKEY_DEPLOY_SUITES=always asks"
     elif ci=$(sudo -u sawyer --preserve-env=HOLLERKEY_CI_API,HOLLERKEY_CI_JOBS,HOLLERKEY_CI_WAIT \
-        python3 -I "$work/deploy/ci-status.py" "$commit"); then
+        /usr/local/bin/node-26 node "$work/deploy/ci-status.mjs" "$commit"); then
         suites=skip
         echo "suites: skipped, since $ci"
     else
@@ -321,8 +321,7 @@ activate)
         -p NoNewPrivileges=true -p ProtectSystem=strict -p ProtectHome=true -p PrivateTmp=true \
         "$NODE" "$release/build/migrate.js" || die "the migration failed; the previous release is still serving"
     applied=$(runuser -u postgres -- psql -d "$DB" -Atc 'SELECT count(*) FROM drizzle.__drizzle_migrations')
-    expected=$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["entries"]))' \
-        "$release/drizzle/meta/_journal.json")
+    expected=$("$NODE" -p 'require(process.argv[1]).entries.length' "$release/drizzle/meta/_journal.json")
     [[ $applied == "$expected" ]] || die "the database records $applied migrations, the release has $expected"
     echo "migrations: $applied of $expected applied"
 

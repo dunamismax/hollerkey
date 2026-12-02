@@ -8,7 +8,7 @@
 # $GITHUB_OUTPUT:
 #
 #   quick   install, check, lint, Vitest with the database, the build: the job a
-#           deploy relies on (deploy/ci-status.py)
+#           deploy relies on (deploy/ci-status.mjs)
 #   e2e     Playwright, one job per browser engine, desktop and phone
 #   voice   pnpm voice:check
 #   ios_package  ios-package: ios/test.sh package (HollerKeyKit's swift test), for the
@@ -54,7 +54,7 @@ while IFS= read -r file; do
 		# mediasoup by voice:mls and voice:transport, and linked into the app (P5.3).
 		ios/mls/*) mls=true ios_package=true ios_ui=true ;;
 		ios/HollerKey/* | ios/HollerKeyUITests/* | ios/HollerKeyKit/Sources/* | \
-			ios/HollerKey.xcodeproj/* | ios/Config/* | ios/test.sh)
+			ios/HollerKey.xcodeproj/* | ios/Config/* | ios/test.sh | ios/simulator.mjs)
 			ios_package=true ios_ui=true ;;
 		ios/*) ios_package=true ;;
 		web/*)

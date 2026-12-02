@@ -186,7 +186,7 @@ Each run migrates one template database and clones a database from it for each V
 | `ios-package` | the app, its kit and fixtures, or anything of the site it speaks to or is generated from (the API, the room server, the protocol, the words, the art and the stylesheets) | On macOS with Homebrew's PostgreSQL 18: `ios/test.sh package`, HollerKeyKit's `swift test` (P4.1, [docs/ios.md](docs/ios.md)). |
 | `ios-ui` | only the app's screens, its UI tests, the kit's sources, the Xcode project, `ios/Config/` and `ios/test.sh` | On macOS: `ios/test.sh app`, the UI tests in a simulator; a later push replaces a run still waiting (P4.1). |
 
-A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.py` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
+A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.mjs` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
 
 ## Deploying hollerkey.com
 
@@ -202,7 +202,7 @@ A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seco
 | `update.sh` | The fix-forward deploy of `origin/main`: build, stage, dump and migrate, candidate checks, switch, verify, voice, Caddy, record. |
 | `restore-drill.sh` | The restore drill (`P6.2`): a backup of `hollerkey` onto a scratch database, read by the serving release, then dropped. |
 | `smoke.sh` | The quick check of a server: `deploy/smoke.sh https://hollerkey.com`. |
-| `ci-status.py` | Whether CI's `changes` and `quick` jobs passed a commit, so the deploy need not run Vitest again. A `quick` job skipped for a text-only push passes when the nearest earlier commit with a run passed. Tested by `web/scripts/ci-status.spec.ts`. |
+| `ci-status.mjs` | Whether CI's `changes` and `quick` jobs passed a commit, so the deploy need not run Vitest again. A `quick` job skipped for a text-only push passes when the nearest earlier commit with a run passed. Tested by `web/scripts/ci-status.spec.ts`. |
 
 First time on the host, as root: clone the repository to `/home/sawyer/github/hollerkey` as `sawyer`, then `with-deploy-lock bash /home/sawyer/github/hollerkey/deploy/setup-database.sh`. Every deploy after that is one command, as root, once CI is green on the commit:
 

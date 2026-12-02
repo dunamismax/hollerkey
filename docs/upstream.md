@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `4fda152` (2026-12-01, "Port the heads-up blueprint policy to Rust (P5.8)").
+**Last reviewed:** `3296d94` (2026-12-02, "Record the deploy of 423d005").
 
 ## How to check
 
@@ -23,6 +23,20 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-12-02 (owner's request: "voice features and code"): `4fda152`..`3296d94`
+
+No commit in the range touches RiverMind's voice or crypto code (`web/src/lib/voice/`, `web/src/lib/server/voice/`, `web/voice/`, `ios/mls/`, the kit's `Voice/`): it is Phase 9's Rust port of the poker bots, app builds 9 and 10, and tracker entries. 27 of its 52 commits touch inherited paths, all through `AGENTS.md`, `CONTRIBUTING.md`, CI and the deploy scripts.
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `249f30b`, `d3122b9` | Port the last Python to Node and jq (P7.8); delete Python's engine, the last Python (P9.3c) | **ported** (this review): `deploy/ci-status.py` is `deploy/ci-status.mjs`, plain Node with no packages, HollerKey's rules unchanged (`changes` and `quick`, a skipped `quick` taken from the nearest earlier run within five parents), held by the same `web/scripts/ci-status.spec.ts`; `update.sh` runs it with `node-26` and counts migrations with `node -p`; `smoke.sh`'s `/healthz` check is Node; `ios/simulator.mjs` finds the app scripts' simulator and newest runtime (`ios/test.sh`, `ios/voice-crossplay.sh`). No `.py` file and no `python3` call is left. **Skipped:** RiverMind's `ci-changes.mjs` (HollerKey's is shell) and its `earlierRun` lookup by one listing (HollerKey keeps its parent walk). |
+| `977251f`, `423d005` | Ship app builds 9 and 10 (P5D.17) | **deferred** to `P7.1` and `P7.3` (a line added to `P7.1`): `ios/appstore.mjs` (from `appstore.py` in `249f30b`) sets the listing, screenshots and build and submits through the API key, never Xcode's accounts; the first App Store build raises `OLDEST_APP_BUILD` to itself and retires the TestFlight recordings. **Skipped:** the Smart App Banner and poker recordings. |
+| `bad27f5` | Serve the champions' bundles from mapped files (P9.3a) | **skipped**: poker bots. |
+| `38c697e`, `5964f81`, `0c2bfaa` | The owner's decisions D-29 to D-31 | **skipped**: RiverMind's release order. HollerKey's App Store release stays under its own `D-15`. |
+| the rest | Phase 9 Rust (`P5.8`, `P9.2`, `P9.3*`), deploy records | **skipped**: poker only. |
+
+**`bebbdeb`'s real-iPhone result** (open since the 2026-11-30 review): **it held.** RiverMind's owner ran the consolidated sitting on TestFlight build 8, which carries `bebbdeb`, on real iPhones (cellular voice in the app and Safari, AirPods, a phone-call interruption, background and rejoin) and reported it all working on 2026-12-01 (its `P5D.16`). So one owner of the phone's audio session, and an interruption that never leaves by itself, are proven on hardware there. HollerKey still checks its own native engine on two iPhones (`P5.6a`, `P6.3`). RiverMind recorded no UDP-or-TCP result.
 
 ### Reviewed 2026-12-01 (run 23): `162550f`..`4fda152`
 

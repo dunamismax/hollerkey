@@ -66,14 +66,7 @@ for one in $(seq "$port" $((port + 3))); do
 	fi
 done
 
-udid=$(xcrun simctl list -j devices available | node -e '
-let text = "";
-process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => {
-	for (const [runtime, devices] of Object.entries(JSON.parse(text).devices)) {
-		const found = devices.find((device) => device.name === process.argv[1] && runtime.includes("iOS"));
-		if (found) return console.log(found.udid);
-	}
-});' "$simulator")
+udid=$(node "$here/simulator.mjs" udid "$simulator")
 if [ -z "$udid" ]; then
 	echo "no simulator called $simulator: run ios/test.sh app once to make it" >&2
 	exit 1

@@ -1,4 +1,4 @@
-// deploy/ci-status.py against a fake GitHub API (P1.0): whether a deploy may
+// deploy/ci-status.mjs against a fake GitHub API (P1.0): whether a deploy may
 // skip the suites CI has already run for a commit.
 import { execFile } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const script = path.resolve(import.meta.dirname, '../../deploy/ci-status.py');
+const script = path.resolve(import.meta.dirname, '../../deploy/ci-status.mjs');
 const repo = '/repos/dunamismax/hollerkey';
 
 type Job = { name: string; status?: string; conclusion: string | null };
@@ -78,15 +78,15 @@ function check(commit: string, env: Record<string, string> = {}) {
 	requests = [];
 	return new Promise<{ code: number; out: string }>((resolve) => {
 		execFile(
-			'python3',
-			['-I', script, commit],
+			process.execPath,
+			[script, commit],
 			{ env: { PATH: process.env.PATH ?? '', HOLLERKEY_CI_API: api, ...env } },
 			(error, stdout) => resolve({ code: error ? Number(error.code ?? 1) : 0, out: stdout.trim() })
 		);
 	});
 }
 
-describe('ci-status.py', () => {
+describe('ci-status.mjs', () => {
 	it('passes when changes and quick passed, whatever the browsers did', async () => {
 		history({ sha: sha(1), run: { status: 'completed', jobs: passed } });
 		const { code, out } = await check(sha(1));

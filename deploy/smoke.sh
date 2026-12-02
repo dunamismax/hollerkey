@@ -37,6 +37,8 @@ public=0
 [[ $base == https://* ]] && public=1
 
 fail() { echo "smoke: $base: $*" >&2; exit 1; }
+# Node for the JSON checks: the machine's own, or ubuntu-vm's /opt/node-26.
+node=$(command -v node || echo /opt/node-26/bin/node)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -54,18 +56,18 @@ header() { grep -i "^$1:" "$work/headers" | head -n 1 | cut -d: -f2- | tr -d '\r
 status=$(fetch /healthz)
 [[ $status == 200 ]] || fail "/healthz answered $status: $(head -c 300 "$work/body")"
 [[ $(header cache-control) == *no-store* ]] || fail "/healthz may be cached"
-python3 - "$work/body" "$revision" "$candidate" <<'PY' || fail "/healthz: $(head -c 300 "$work/body")"
-import json, sys
-body = json.load(open(sys.argv[1]))
-revision, candidate = sys.argv[2], sys.argv[3] == '1'
-assert body.get('status') == 'ok', 'status is not ok'
-if revision:
-    assert body.get('revision') == revision, f"revision is {body.get('revision')}, not {revision}"
-assert body.get('database') == 'ok', 'database is not ok'
-if candidate:
-    assert body.get('schema') == 'ok', 'this release cannot read the database schema'
-    assert body.get('rooms') == 'ok', 'this release cannot restore every persistent channel'
-PY
+"$node" - "$work/body" "$revision" "$candidate" <<'JS' || fail "/healthz: $(head -c 300 "$work/body")"
+const [file, revision, candidate] = process.argv.slice(2);
+const body = JSON.parse(require('node:fs').readFileSync(file, 'utf8'));
+const fail = (message) => { console.error(message); process.exit(1); };
+if (body.status !== 'ok') fail('status is not ok');
+if (revision && body.revision !== revision) fail(`revision is ${body.revision}, not ${revision}`);
+if (body.database !== 'ok') fail('database is not ok');
+if (candidate === '1') {
+    if (body.schema !== 'ok') fail('this release cannot read the database schema');
+    if (body.rooms !== 'ok') fail('this release cannot restore every persistent channel');
+}
+JS
 
 status=$(fetch /)
 [[ $status == 200 ]] || fail "/ answered $status"

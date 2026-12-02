@@ -38,6 +38,7 @@ expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false'
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/src/lib/server/room/rooms.ts
 expect 'quick=true e2e=true voice=false ios_package=true ios_ui=false mls=false' web/scripts/art/mark.js
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false' ios/HollerKey/ConsoleView.swift
+expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false' ios/simulator.mjs
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false' ios/HollerKeyUITests/ConsoleUITests.swift
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false' ios/HollerKeyKit/Sources/HollerKeyKit/AppBuild.swift
 expect 'quick=false e2e=false voice=false ios_package=true ios_ui=true mls=false' ios/HollerKey.xcodeproj/project.pbxproj ios/test.sh
