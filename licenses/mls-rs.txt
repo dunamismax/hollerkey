@@ -5,8 +5,8 @@ into the app. Each is used under the licence named; where a crate offers a
 choice of "MIT OR Apache-2.0", HollerKey takes it under the MIT licence.
 Crates marked as build-time (proc-macro crates and their helpers: darling*,
 ident_case, maybe-async, mls-rs-codec-derive, proc-macro2, quote, strsim, syn,
-thiserror-impl, unicode-ident, zeroize_derive) run only while compiling and
-are not in the shipped library. Versions are pinned by ios/mls/Cargo.lock.
+thiserror-impl, tls_codec_derive, unicode-ident, zeroize_derive) run only while
+compiling and are not in the shipped library. Versions are pinned by ios/mls/Cargo.lock.
 
 Crate                        Version    Licence
 aead                         v0.6.1     MIT OR Apache-2.0
@@ -23,6 +23,7 @@ cmov                         v0.5.4     Apache-2.0 OR MIT
 const-oid                    v0.10.3    Apache-2.0 OR MIT
 cpubits                      v0.1.1     MIT OR Apache-2.0
 cpufeatures                  v0.3.1     MIT OR Apache-2.0
+critical-section             v1.2.0     MIT OR Apache-2.0
 crypto-bigint                v0.7.11    Apache-2.0 OR MIT
 crypto-common                v0.2.2     MIT OR Apache-2.0
 ctr                          v0.10.1    MIT OR Apache-2.0
@@ -41,6 +42,7 @@ either                       v1.19.0    MIT OR Apache-2.0
 elliptic-curve               v0.14.3    Apache-2.0 OR MIT
 ff                           v0.14.0    MIT/Apache-2.0
 fnv                          v1.0.7     Apache-2.0 / MIT
+getrandom                    v0.3.4     MIT OR Apache-2.0
 getrandom                    v0.4.3     MIT OR Apache-2.0
 ghash                        v0.6.0     Apache-2.0 OR MIT
 group                        v0.14.0    MIT/Apache-2.0
@@ -60,6 +62,7 @@ mls-rs-core                  v0.27.0    Apache-2.0 OR MIT
 mls-rs-crypto-hpke           v0.22.0    Apache-2.0 OR MIT
 mls-rs-crypto-rustcrypto     v0.24.0    Apache-2.0 OR MIT
 mls-rs-crypto-traits         v0.22.0    Apache-2.0 OR MIT
+mls-rs-identity-x509         v0.23.0    Apache-2.0 OR MIT
 num-traits                   v0.2.19    MIT OR Apache-2.0
 once_cell                    v1.21.4    MIT OR Apache-2.0
 p256                         v0.14.0    Apache-2.0 OR MIT
@@ -68,15 +71,18 @@ pem-rfc7468                  v1.0.0     Apache-2.0 OR MIT
 pkcs8                        v0.11.0    Apache-2.0 OR MIT
 poly1305                     v0.9.1     Apache-2.0 OR MIT
 polyval                      v0.7.3     Apache-2.0 OR MIT
+portable-atomic              v1.15.0    Apache-2.0 OR MIT
 primefield                   v0.14.0    Apache-2.0 OR MIT
 primeorder                   v0.14.0    Apache-2.0 OR MIT
 proc-macro2                  v1.0.107   MIT OR Apache-2.0
 quote                        v1.0.47    MIT OR Apache-2.0
+rand_core                    v0.9.5     MIT OR Apache-2.0
 rand_core                    v0.10.1    MIT OR Apache-2.0
 rfc6979                      v0.6.0     Apache-2.0 OR MIT
 sec1                         v0.8.1     Apache-2.0 OR MIT
 serde                        v1.0.229   MIT OR Apache-2.0
 serde_core                   v1.0.229   MIT OR Apache-2.0
+serdect                      v0.4.3     Apache-2.0 OR MIT
 sha2                         v0.11.3    MIT OR Apache-2.0
 signature                    v3.0.0     Apache-2.0 OR MIT
 spin                         v0.10.1    MIT
@@ -87,6 +93,8 @@ syn                          v2.0.119   MIT OR Apache-2.0
 syn                          v3.0.10    MIT OR Apache-2.0
 thiserror                    v2.0.21    MIT OR Apache-2.0
 thiserror-impl               v2.0.21    MIT OR Apache-2.0
+tls_codec                    v0.4.2     Apache-2.0 OR MIT
+tls_codec_derive             v0.4.2     Apache-2.0 OR MIT
 typenum                      v1.20.1    MIT OR Apache-2.0
 unicode-ident                v1.0.27    (MIT OR Apache-2.0) AND Unicode-3.0
 universal-hash               v0.6.1     MIT OR Apache-2.0

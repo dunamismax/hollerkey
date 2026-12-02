@@ -1,6 +1,6 @@
 {
 	"name": "hollerkey-web",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "Web client, room server and voice service of HollerKey",
 	"license": "GPL-3.0-or-later",
 	"private": true,

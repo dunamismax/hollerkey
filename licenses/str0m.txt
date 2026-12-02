@@ -5,9 +5,9 @@ contributors) and the Rust crates below, statically, into the app, beside
 those licenses/mls-rs.txt lists for the MLS member. Each is used under the
 licence named; where a crate offers a choice that includes MIT, HollerKey
 takes it under the MIT licence, whose text licenses/mls-rs.txt carries.
-Crates marked as build-time (der_derive, serde_derive, tracing-attributes)
-run only while compiling and are not in the shipped library. Versions are
-pinned by ios/mls/Cargo.lock.
+Crates marked as build-time (der_derive, serde_derive, time-macros,
+tracing-attributes) run only while compiling and are not in the shipped library.
+Versions are pinned by ios/mls/Cargo.lock.
 
 ios/mls/src/crypto/srtp.rs is str0m-rust-crypto 0.7.0's src/srtp.rs, and the
 SHA-1, HMAC-SHA1, SHA-256 and DTLS providers beside it in crypto/mod.rs follow
@@ -45,6 +45,7 @@ str0m                        v0.26.0    MIT OR Apache-2.0
 str0m-proto                  v0.8.0     MIT OR Apache-2.0
 time                         v0.3.55    MIT OR Apache-2.0
 time-core                    v0.1.9     MIT OR Apache-2.0
+time-macros                  v0.2.32    MIT OR Apache-2.0
 tracing                      v0.1.44    MIT
 tracing-attributes           v0.1.31    MIT
 tracing-core                 v0.1.36    MIT
