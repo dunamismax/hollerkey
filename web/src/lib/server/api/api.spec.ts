@@ -80,7 +80,7 @@ describe('GET /api/config', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		const config: p.ConfigResponse = await response.json();
-		expect(config).toEqual({ protocol: 1, callsign_min: 2, callsign_max: 24, oldest_app_build: 1 });
+		expect(config).toEqual({ protocol: 1, callsign_min: 2, callsign_max: 24, oldest_app_build: 5 });
 	});
 });
 

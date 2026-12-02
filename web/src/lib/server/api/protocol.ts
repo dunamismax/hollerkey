@@ -31,7 +31,7 @@ export const PROTOCOL_VERSION = 1;
  * serves, sent in `GET /api/config`. Raise it only when a change has to break
  * older builds, and drop their recorded sessions in `app-sessions/` with it.
  */
-export const OLDEST_APP_BUILD = 1;
+export const OLDEST_APP_BUILD = 5;
 
 // HTTP
 

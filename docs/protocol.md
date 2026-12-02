@@ -63,7 +63,7 @@ Every answer is JSON with `Cache-Control: no-store`. An error is a status code a
 What a client needs to know before anything else.
 
 ```json
-{ "protocol": 1, "callsign_min": 2, "callsign_max": 24, "oldest_app_build": 1 }
+{ "protocol": 1, "callsign_min": 2, "callsign_max": 24, "oldest_app_build": 5 }
 ```
 
 `oldest_app_build` is the oldest build of the app this server still serves. An older build asks to be updated.

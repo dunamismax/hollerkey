@@ -12,7 +12,7 @@
 					"protocol": 1,
 					"callsign_min": 2,
 					"callsign_max": 24,
-					"oldest_app_build": 1
+					"oldest_app_build": 5
 				}
 			}
 		},

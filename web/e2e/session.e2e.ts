@@ -36,7 +36,7 @@ test('a first visit makes a guest, and the page never sees the session cookie', 
 	const config = await page.evaluate(
 		async () => (await (await fetch('/api/config')).json()) as ConfigResponse
 	);
-	expect(config).toEqual({ protocol: 1, callsign_min: 2, callsign_max: 24, oldest_app_build: 1 });
+	expect(config).toEqual({ protocol: 1, callsign_min: 2, callsign_max: 24, oldest_app_build: 5 });
 
 	const first = await page.evaluate(
 		async () => (await (await fetch('/api/session', { method: 'POST' })).json()) as SessionResponse
