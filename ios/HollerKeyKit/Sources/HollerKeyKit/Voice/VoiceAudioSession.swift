@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 #if os(iOS)
     import AVFoundation
@@ -16,20 +17,67 @@ public enum AudioMode: Sendable, Equatable {
     case listening
 }
 
+/// The active audio output route (P5.4): speakerphone, earpiece, Bluetooth/AirPods, or
+/// wired headphones.
+public enum AudioRoute: Sendable, Equatable {
+    case speaker
+    case receiver
+    case bluetooth
+    case headphones
+    case other(String)
+
+    public init(portType: String) {
+        switch portType {
+        case "Speaker": self = .speaker
+        case "Receiver": self = .receiver
+        case "BluetoothHFP", "BluetoothA2DP", "BluetoothLE": self = .bluetooth
+        case "Headphones", "HeadsetMic", "LineOut", "USBAudio": self = .headphones
+        default: self = .other(portType)
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .speaker: "Speaker"
+        case .receiver: "Earpiece"
+        case .bluetooth: "Bluetooth"
+        case .headphones: "Headphones"
+        case let .other(name): name.isEmpty || name == "none" ? "Speaker" : name
+        }
+    }
+}
+
 /// The calls the owner makes on the system's audio session: `SystemAudioSession` on an
 /// iPhone or iPad, a fake in tests.
 @MainActor
 public protocol AudioSessionControl: AnyObject {
     func set(_ mode: AudioMode) throws
     func setActive(_ active: Bool) throws
+    /// Mutes or unmutes application audio input (low-power standby when unkeyed/muted, P5.4).
+    func setInputMuted(_ muted: Bool) throws
+    /// Current audio output route (P5.4).
+    func currentRoute() -> AudioRoute
+    /// Overrides built-in output to speakerphone (`true`) or clears override (`false`, P5.4).
+    func setSpeakerOverride(_ on: Bool) throws
 }
 
-/// The app's one owner of the phone's audio session (P5.3; two
+public extension AudioSessionControl {
+    func setInputMuted(_ muted: Bool) throws {}
+    func currentRoute() -> AudioRoute { .speaker }
+    func setSpeakerOverride(_ on: Bool) throws {}
+}
+
+/// The app's one owner of the phone's audio session (P5.3, P5.4; two
 /// owners in one app interrupted each other the moment remote audio played, and both
 /// iPhones left voice within a second). Every call on `AVAudioSession` in the app is made
 /// through this type and `SystemAudioSession`, and `ios/test.sh package` fails if
 /// `AVAudioSession.sharedInstance()` appears in any other file. Earcons, haptics and
 /// CallKit ask it; none sets a category or activates the session itself.
+///
+/// For Calls and Meetings managed by CallKit (`P5.4`), `prepareForCallKit` configures the
+/// category and mode without activating the session; CallKit activates the session and
+/// notifies this owner through `callKitDidActivate()` (called solely from
+/// `provider(_:didActivate:)`).
 ///
 /// What the system does to the session comes in as `Event`s:
 /// - an interruption that **begins** (a phone call, Siri, an alarm) stops sending and lets
@@ -41,17 +89,20 @@ public protocol AudioSessionControl: AnyObject {
 ///   (`onGiveUp`);
 /// - the media services reset (`mediaServicesWereResetNotification`): the session is set
 ///   again and the audio engine rebuilt (`onRebuild`);
-/// - a route that goes away (AirPods out): the audio moves to the next route by itself;
-///   nothing leaves (`onRouteLost`, for the diagnostics).
+/// - a route that changes or goes away (speakerphone, earpiece, AirPods/Bluetooth HFP,
+///   wired headsets): clears stale overrides and keeps voice running seamlessly.
 @MainActor
+@Observable
 public final class VoiceAudioSession {
     public enum Event: Equatable, Sendable {
         case interruptionBegan
         case interruptionEnded(shouldResume: Bool)
         case mediaServicesReset
         case routeLost
-        /// The route changed, for a reason, to an output of a kind: noted, nothing more.
+        /// The route changed, for a reason, to an output of a kind.
         case routeChanged(reason: String, output: String)
+        /// An external accessory (e.g., AirPods stem) changed the system input mute state.
+        case externalInputMute(Bool)
     }
 
     /// How long an interruption may last before the app leaves voice.
@@ -59,22 +110,39 @@ public final class VoiceAudioSession {
 
     public private(set) var mode = AudioMode.ambient
     public private(set) var interrupted = false
+    /// Active audio output route (P5.4).
+    public private(set) var route = AudioRoute.speaker
+    /// True when microphone input is in low-power muted standby (P5.4).
+    public private(set) var inputMuted = false
+    /// True while CallKit owns activation of the current voice session (Calls & Meetings, P5.4).
+    public private(set) var callKitManaged = false
+    /// True after CallKit's `provider(_:didActivate:)` has fired for the active call (P5.4).
+    public private(set) var callKitActivated = false
 
-    /// Stop sending and let go of the floor: an interruption began.
-    public var onPause: (() -> Void)?
+    /// Stop sending and let go of the floor: an interruption or CallKit deactivation began.
+    @ObservationIgnored public var onPause: (() -> Void)?
     /// The interruption ended and the system says audio may go on.
-    public var onResume: (() -> Void)?
+    @ObservationIgnored public var onResume: (() -> Void)?
+    /// CallKit activated the audio session (`provider(_:didActivate:)`, P5.4).
+    @ObservationIgnored public var onCallKitActivated: (() -> Void)?
     /// The audio engine must be made again (the media services reset).
-    public var onRebuild: (() -> Void)?
+    @ObservationIgnored public var onRebuild: (() -> Void)?
     /// The interruption outlasted the hold: leave voice, saying this.
-    public var onGiveUp: ((String) -> Void)?
-    public var onRouteLost: (() -> Void)?
+    @ObservationIgnored public var onGiveUp: ((String) -> Void)?
+    @ObservationIgnored public var onRouteLost: (() -> Void)?
+    /// The output route changed (P5.4).
+    @ObservationIgnored public var onRouteChanged: ((AudioRoute) -> Void)?
+    /// An external accessory (e.g., AirPods stem) toggled input mute (P5.4).
+    @ObservationIgnored public var onExternalMute: ((Bool) -> Void)?
     /// The device's voice diagnostics log (P5.3): every mode set and event, noted.
-    public var diary: VoiceDiary?
+    @ObservationIgnored public var diary: VoiceDiary?
 
-    private let control: any AudioSessionControl
-    private let hold: Duration
-    private var timer: Task<Void, Never>?
+    @ObservationIgnored private let control: any AudioSessionControl
+    @ObservationIgnored private let hold: Duration
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    /// Tracks the last mute state requested by this owner so external AirPods gestures can
+    /// be distinguished from our own `setInputMuted` calls.
+    @ObservationIgnored private var requestedInputMuted: Bool?
 
     public init(control: any AudioSessionControl, hold: Duration = VoiceAudioSession.hold) {
         self.control = control
@@ -84,16 +152,88 @@ public final class VoiceAudioSession {
     /// Out of voice, once at launch: ambient, so cues mix with other apps' sound.
     public func start() {
         try? control.set(.ambient)
+        route = control.currentRoute()
     }
 
-    /// Joining voice: play and record with the microphone, or playback alone.
+    /// Joining voice directly (Walkie-Talkie mode, or when CallKit is not managing the call):
+    /// play and record with the microphone, or playback alone.
     public func enterVoice(microphone: Bool) throws {
         let wanted: AudioMode = microphone ? .voice : .listening
         try control.set(wanted)
         try control.setActive(true)
         mode = wanted
+        callKitManaged = false
+        callKitActivated = false
         interrupted = false
+        route = control.currentRoute()
         diary?.note(.session(Self.name(wanted)))
+    }
+
+    /// Joining a Call or Meeting managed by CallKit (P5.4): configures the category and mode
+    /// without calling `setActive(true)` — CallKit activates the session and calls
+    /// `callKitDidActivate()` from `provider(_:didActivate:)`.
+    public func prepareForCallKit(microphone: Bool) throws {
+        let wanted: AudioMode = microphone ? .voice : .listening
+        try control.set(wanted)
+        mode = wanted
+        callKitManaged = true
+        callKitActivated = false
+        interrupted = false
+        route = control.currentRoute()
+        diary?.note(.session(Self.name(wanted)))
+    }
+
+    /// Called from `CXStartCallAction` before fulfilling, ensuring the session category and
+    /// mode are configured ahead of CallKit's activation. Never activates the session.
+    public func configureForCallKit() {
+        guard mode != .ambient else { return }
+        try? control.set(mode)
+        route = control.currentRoute()
+    }
+
+    /// Called solely from `CXProviderDelegate.provider(_:didActivate:)` (P5.4).
+    public func callKitDidActivate() {
+        timer?.cancel()
+        timer = nil
+        let wasPaused = interrupted || (callKitManaged && !callKitActivated)
+        callKitActivated = true
+        interrupted = false
+        route = control.currentRoute()
+        if mode == .voice {
+            requestedInputMuted = inputMuted
+            try? control.setInputMuted(inputMuted)
+        }
+        diary?.note(.callKitActivated)
+        onCallKitActivated?()
+        if wasPaused, mode != .ambient { onResume?() }
+    }
+
+    /// Called solely from `CXProviderDelegate.provider(_:didDeactivate:)` (P5.4).
+    public func callKitDidDeactivate() {
+        callKitActivated = false
+        diary?.note(.callKitDeactivated)
+        if mode != .ambient, !interrupted {
+            interrupted = true
+            onPause?()
+        }
+    }
+
+    /// Places the microphone input into low-power muted standby (`true`, e.g., unkeyed in
+    /// Walkie-Talkie mode or muted in a Call) or live capture (`false`, orange indicator on).
+    public func setInputMuted(_ muted: Bool) {
+        let changed = inputMuted != muted
+        inputMuted = muted
+        guard mode == .voice else { return }
+        requestedInputMuted = muted
+        try? control.setInputMuted(muted)
+        if changed { diary?.note(.inputMuted(muted)) }
+    }
+
+    /// Routes built-in audio to speakerphone (`true`) or clears override (`false`).
+    public func setSpeaker(_ on: Bool) {
+        guard mode == .voice else { return }
+        try? control.setSpeakerOverride(on)
+        route = control.currentRoute()
     }
 
     /// Out of voice, before a radio cue plays: the ambient session made active, by this
@@ -110,10 +250,19 @@ public final class VoiceAudioSession {
         timer?.cancel()
         timer = nil
         interrupted = false
+        let wasCallKit = callKitManaged
+        callKitManaged = false
+        callKitActivated = false
+        if inputMuted {
+            inputMuted = false
+            requestedInputMuted = false
+            try? control.setInputMuted(false)
+        }
         guard mode != .ambient else { return }
         mode = .ambient
-        try? control.setActive(false)
+        if !wasCallKit { try? control.setActive(false) }
         try? control.set(.ambient)
+        route = control.currentRoute()
         diary?.note(.session(Self.name(.ambient)))
     }
 
@@ -135,22 +284,35 @@ public final class VoiceAudioSession {
             diary?.note(.interruptionBegan)
             interrupted = true
             onPause?()
-            let hold = self.hold
-            timer = Task { [weak self] in
-                try? await Task.sleep(for: hold)
-                guard !Task.isCancelled, let self, self.interrupted else { return }
-                self.timer = nil
-                self.diary?.note(.interruptionTooLong)
-                self.onGiveUp?(Self.interruptedTooLong)
+            // Under CallKit, an incoming cellular/FaceTime call may last longer than 30 s
+            // and resumes cleanly via `provider(_:didActivate:)` when the other call ends;
+            // only apply the 30 s hold timeout for non-CallKit interruptions.
+            if !callKitManaged {
+                let hold = self.hold
+                timer = Task { [weak self] in
+                    try? await Task.sleep(for: hold)
+                    guard !Task.isCancelled, let self, self.interrupted else { return }
+                    self.timer = nil
+                    self.diary?.note(.interruptionTooLong)
+                    self.onGiveUp?(Self.interruptedTooLong)
+                }
             }
         case let .interruptionEnded(shouldResume):
             if interrupted { diary?.note(.interruptionEnded(shouldResume: shouldResume)) }
             guard interrupted, shouldResume else { return }
             timer?.cancel()
             timer = nil
+            if callKitManaged {
+                // CallKit reactivates the session itself via `provider(_:didActivate:)`.
+                return
+            }
             do {
                 try control.setActive(true)
                 interrupted = false
+                if mode == .voice {
+                    requestedInputMuted = inputMuted
+                    try? control.setInputMuted(inputMuted)
+                }
                 onResume?()
             } catch {
                 // The system will not give the session back yet: stay paused until the
@@ -164,13 +326,30 @@ public final class VoiceAudioSession {
             }
             let wanted = mode
             try? control.set(wanted)
-            try? control.setActive(true)
+            if !callKitManaged { try? control.setActive(true) }
             onRebuild?()
         case .routeLost:
             diary?.note(.routeLost)
+            if mode == .voice { try? control.setSpeakerOverride(false) }
+            route = control.currentRoute()
             onRouteLost?()
         case let .routeChanged(reason, output):
             diary?.note(.route(reason: reason, output: output))
+            if mode == .voice, reason == "new device" || reason == "device gone" {
+                try? control.setSpeakerOverride(false)
+            }
+            let parsed = AudioRoute(portType: output)
+            route = output == "none" ? control.currentRoute() : parsed
+            onRouteChanged?(route)
+        case let .externalInputMute(muted):
+            if requestedInputMuted == muted {
+                requestedInputMuted = nil
+                return
+            }
+            requestedInputMuted = nil
+            guard mode == .voice else { return }
+            inputMuted = muted
+            onExternalMute?(muted)
         }
     }
 }
@@ -200,6 +379,19 @@ public final class VoiceAudioSession {
 
         public func setActive(_ active: Bool) throws {
             try session.setActive(active, options: active ? [] : [.notifyOthersOnDeactivation])
+        }
+
+        public func setInputMuted(_ muted: Bool) throws {
+            try AVAudioApplication.shared.setInputMuted(muted)
+        }
+
+        public func currentRoute() -> AudioRoute {
+            let port = session.currentRoute.outputs.first?.portType.rawValue ?? "Speaker"
+            return AudioRoute(portType: port)
+        }
+
+        public func setSpeakerOverride(_ on: Bool) throws {
+            try session.overrideOutputAudioPort(on ? .speaker : .none)
         }
 
         /// Hands the system's notifications about the session to `owner`.
@@ -235,6 +427,15 @@ public final class VoiceAudioSession {
                             AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType.rawValue ?? "none"
                         owner.handle(.routeChanged(reason: Self.words(reason), output: output))
                         if reason == .oldDeviceUnavailable { owner.handle(.routeLost) }
+                    }
+                })
+            observers.append(
+                center.addObserver(
+                    forName: AVAudioApplication.inputMuteStateChangeNotification, object: nil, queue: .main
+                ) { note in
+                    let muted = (note.userInfo?[AVAudioApplication.muteStateKey] as? NSNumber)?.boolValue ?? false
+                    MainActor.assumeIsolated {
+                        owner.handle(.externalInputMute(muted))
                     }
                 })
         }

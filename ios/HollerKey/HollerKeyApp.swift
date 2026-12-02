@@ -68,6 +68,9 @@ struct HollerKeyApp: App {
                     // The one owner of the audio session from launch: ambient, and watching
                     // what the system says of the session (noted in the diagnostics log).
                     _ = HollerKeyApp.audioSession
+                    // Action Button / Shortcuts jump-to-preset link handler (P5.4).
+                    HollerKeyApp.actions.openLink = { link in opener.open(link) }
+                    HollerKeyApp.actions.flushPending()
                     #if DEBUG
                         SystemAudioSession.watchTestEvents()
                         // `HOLLERKEY_OPEN=<link>` opens a link at launch, for a check by hand in the
@@ -209,10 +212,19 @@ struct HollerKeyApp: App {
         return ChannelDial(store: store)
     }()
 
+    /// CallKit controller for Calls and Meetings (P5.4): activates audio solely through `audioSession`.
+    @MainActor static let callKit = CallController(driver: SystemCallKitDriver(), owner: audioSession, diary: diary)
+
+    /// Wired/AirPods headset media-button PTT & mute toggle (P5.4).
+    @MainActor static let headset = HeadsetControls(binding: SystemRemoteCommands(), diary: diary)
+
+    /// Action Button & Siri Shortcuts router (P5.4).
+    @MainActor static let actions = AppActionRouter(dial: dial, diary: diary)
+
     /// The voice quality preset and the volume given each person, kept on the device.
     @MainActor static let preferences = VoicePreferences(defaults: .standard)
 
-    /// The room's voice: the native engine (P5.3), on the device's own audio. A debug build
+    /// The room's voice: the native engine (P5.3, P5.4), on the device's own audio. A debug build
     /// given `HOLLERKEY_VOICE=silent` joins a voice that sends nothing, for the UI tests and
     /// checks by hand of the floor and the screen without a microphone.
     @MainActor static func voice(
@@ -226,7 +238,7 @@ struct HollerKeyApp: App {
             tone = environment["HOLLERKEY_VOICE_TONE"].flatMap(Double.init)
         #endif
         let voice = NativeVoice(
-            api: client, audio: EngineAudio(tone: tone), owner: audioSession,
+            api: client, audio: EngineAudio(tone: tone), owner: audioSession, callKit: callKit,
             microphoneAllowed: { await SystemAudioSession.microphoneAllowed() }, secret: secret, diary: diary)
         voice.volumeOf = { preferences.gain(for: $0) }
         return voice

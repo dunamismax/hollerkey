@@ -245,14 +245,34 @@ public final class RoomScreen {
     /// A Walkie-Talkie channel sends only while its key holds the floor (`TalkKey`).
     public func joinVoice(microphone: Bool) async {
         guard let room, voice.phase == .out else { return }
+        voice.setMode(room.mode)
+        connection.keepsConnectedInBackground = true
         voice.setSending(!walkie)
         await voice.join(room: room.id, microphone: microphone)
+        syncBackground()
         if !walkie, inVoice { voice.setSending(true) }
     }
 
     public func leaveVoice() {
         lift()
         voice.leave()
+        connection.keepsConnectedInBackground = false
+    }
+
+    /// Keeps the room WebSocket alive in the background whenever voice is active (`P5.4`).
+    public func syncBackground() {
+        connection.keepsConnectedInBackground = inVoice || joining
+    }
+
+    /// Wired/AirPods headset media button (`MPRemoteCommandCenter`, P5.4): toggles
+    /// Walkie-Talkie latched transmission (`tap()`) or Call/Meeting mute (`toggleMute()`).
+    public func headsetToggle() {
+        guard inVoice else { return }
+        if walkie {
+            tap()
+        } else {
+            toggleMute()
+        }
     }
 
     public func toggleDeafen() {
@@ -334,6 +354,7 @@ public final class RoomScreen {
             makeKey(for: update.room.id)
         }
         if case let .room(update) = message {
+            voice.setMode(update.room.mode)
             voice.members(update.room.members.map { LeafIdentity(publicRef: $0.ref, member: $0.member) })
         }
         key?.heard(message)

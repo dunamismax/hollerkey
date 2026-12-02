@@ -609,19 +609,25 @@ final class VoiceSession {
         options.log?("voice: producing\(paused ? ", paused" : "")")
         self.sender = sender
         sender.sending = !paused
+        audio.setInputMuted(paused)
         try audio.startCapture { [weak sender] samples in sender?.push(samples) }
     }
 
     private func pause(_ paused: Bool) async throws {
         guard producer != nil, producerPaused != paused else {
-            if paused { sender?.sending = false }
+            if paused {
+                sender?.sending = false
+                audio.setInputMuted(true)
+            }
             return
         }
         if paused {
             sender?.sending = false
+            audio.setInputMuted(true)
             producerPaused = true
             _ = try await signals.request(VoiceProducerPauseRequest())
         } else {
+            audio.setInputMuted(false)
             _ = try await signals.request(VoiceProducerResumeRequest())
             producerPaused = false
             sender?.sending = true

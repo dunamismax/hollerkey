@@ -43,6 +43,8 @@ public protocol VoiceEngine: AnyObject {
     func setMuted(_ on: Bool)
     /// Moves between talking and listening only, in voice.
     func setListening(_ on: Bool)
+    /// Informs the voice engine of the room's mode (Walkie-Talkie vs Call/Meeting, P5.4).
+    func setMode(_ mode: RoomMode)
     /// The room's members changed (the room server's list): the group's leaves are
     /// checked against them, and a stranger stops the app sending.
     func members(_ members: [LeafIdentity])
@@ -57,6 +59,7 @@ public protocol VoiceEngine: AnyObject {
 }
 
 public extension VoiceEngine {
+    func setMode(_ mode: RoomMode) {}
     func members(_ members: [LeafIdentity]) {}
     var code: [String] { [] }
     var strangers: Bool { false }

@@ -25,12 +25,15 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     private var cues: AVAudioPlayerNode?
     private var microphone = false
     private var running = false
+    private var inputMuted = false
+    private var tapInstalled = false
     private var frame: (@Sendable ([Float]) -> Void)?
     private var converter: AVAudioConverter?
     private var pending: [Float] = []
     private let format = AVAudioFormat(standardFormatWithSampleRate: Opus.sampleRate, channels: 1)!
     private let tone: Double?
     private var toneTimer: DispatchSourceTimer?
+    private var configObserver: NSObjectProtocol?
 
     /// `tone`, in a debug build alone, sends a pulsed tone of that frequency in place of
     /// the microphone (`HOLLERKEY_VOICE_TONE`): the Simulator's microphone is silent.
@@ -42,16 +45,27 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
         #endif
     }
 
+    deinit {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+    }
+
     /// Starts the engine for a room's voice, with the microphone or for listening only.
     public func start(microphone: Bool) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard !running else { return }
+        if running {
+            if !engine.isRunning {
+                engine.prepare()
+                try engine.start()
+            }
+            return
+        }
         self.microphone = microphone
         if microphone, tone == nil {
             // Voice processing on the input turns it on for the output too: what the
             // speaker plays is cancelled from what the microphone hears.
             try engine.inputNode.setVoiceProcessingEnabled(true)
+            engine.inputNode.isVoiceProcessingInputMuted = inputMuted
         }
         // The radio's cues play through the voice's own output (P4.3a): the voice
         // processing cancels them from what the microphone hears, so none is sent.
@@ -59,9 +73,60 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
         engine.attach(cues)
         engine.connect(cues, to: engine.mainMixerNode, format: format)
         self.cues = cues
+        watchConfigurationLocked()
+        if let capture = frame, microphone {
+            installCaptureLocked(capture)
+        }
         engine.prepare()
         try engine.start()
         running = true
+    }
+
+    /// Places the microphone input into low-power muted standby (`true`) or live capture (`false`, P5.4).
+    public func setInputMuted(_ muted: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        inputMuted = muted
+        if running, microphone, tone == nil {
+            engine.inputNode.isVoiceProcessingInputMuted = muted
+        }
+    }
+
+    /// Ensures the engine is running after an interruption, CallKit activation, or route change.
+    public func ensureRunning() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running, !engine.isRunning else { return }
+        engine.prepare()
+        try engine.start()
+    }
+
+    private func watchConfigurationLocked() {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            self?.handleConfigurationChange()
+        }
+    }
+
+    /// Hardware audio route changed (e.g., speakerphone 48 kHz ↔ AirPods HFP 16 kHz):
+    /// reinstall the input tap with the new hardware format and restart the engine (P5.4).
+    private func handleConfigurationChange() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running else { return }
+        if let capture = frame, microphone, tone == nil {
+            if tapInstalled {
+                engine.inputNode.removeTap(onBus: 0)
+                tapInstalled = false
+            }
+            installCaptureLocked(capture)
+        }
+        if !engine.isRunning {
+            engine.prepare()
+            try? engine.start()
+        }
     }
 
     public func playCue(_ samples: [Float]) -> Bool {
@@ -77,12 +142,17 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     public func stop() {
         lock.lock()
         defer { lock.unlock() }
+        if let configObserver {
+            NotificationCenter.default.removeObserver(configObserver)
+            self.configObserver = nil
+        }
         stopTapLocked()
         for player in players.values { engine.detach(player.node) }
         players = [:]
         gains = [:]
         if running { engine.stop() }
         running = false
+        inputMuted = false
         cues = nil
         engine = AVAudioEngine()
     }
@@ -100,20 +170,27 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     public func startCapture(_ frame: @escaping @Sendable ([Float]) -> Void) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard microphone else { return }
         stopTapLocked()
         self.frame = frame
+        guard running, microphone else { return }
+        installCaptureLocked(frame)
+    }
+
+    private func installCaptureLocked(_ frame: @escaping @Sendable ([Float]) -> Void) {
         if let tone {
             toneTimer = Self.pulse(tone, frame)
             return
         }
         let input = engine.inputNode
         let hardware = input.outputFormat(forBus: 0)
+        guard hardware.sampleRate > 0, hardware.channelCount > 0 else { return }
         converter = AVAudioConverter(from: hardware, to: format)
         pending = []
         input.installTap(onBus: 0, bufferSize: 1024, format: hardware) { [weak self] buffer, _ in
             self?.captured(buffer)
         }
+        tapInstalled = true
+        input.isVoiceProcessingInputMuted = inputMuted
     }
 
     public func stopCapture() {
@@ -125,7 +202,10 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     private func stopTapLocked() {
         toneTimer?.cancel()
         toneTimer = nil
-        if frame != nil, microphone, tone == nil { engine.inputNode.removeTap(onBus: 0) }
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         frame = nil
         converter = nil
         pending = []
@@ -155,7 +235,7 @@ public final class EngineAudio: VoiceAudio, @unchecked Sendable {
     // On the input's tap thread: to 48 kHz mono, in 20 ms frames.
     private func captured(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
-        guard let converter, let frame else {
+        guard !inputMuted, let converter, let frame else {
             lock.unlock()
             return
         }

@@ -21,8 +21,11 @@ import XCTest
 /// - `interruption`: on the air, the app is handed the system's interruption (the debug
 ///   build's audio hook, `audioEvent("began")`): the key lets go and nothing is sent,
 ///   and the app stays in the room and its voice; after `resume` (ended, may resume) it keys up
-///   again and is heard. Then the app goes to the background and leaves voice, and says so
-///   on its return (until `P5.4`'s background audio).
+///   again and is heard. Then the app goes to the background and stays in voice with the
+///   same safety code (`P5.4`), and keys up again on return.
+/// - `controls`: a Group Call (`P5.6`). Verifies mute, listen-only, deafen (paused consumers
+///   stop receiving frames and resume on undeafen), and per-speaker volume/mute-here sheet
+///   between the Simulator app and browsers.
 @MainActor
 final class VoiceCrossPlayUITests: XCTestCase {
     struct Run {
@@ -269,15 +272,115 @@ final class VoiceCrossPlayUITests: XCTestCase {
         print("VOICE-CODES " + json(before + [after ?? ""]))
         XCTAssertEqual(after, before.last, "the group changed: the app left voice and came back")
 
-        // The background, until P5.4: voice is left, and said so on the way back.
+        // Background audio (P5.4): voice and the MLS group stay alive while backgrounded,
+        // and the app can key up again immediately on return with the same safety code.
         print("VOICE-STEP background \(now())")
         XCUIDevice.shared.press(.home)
         sleep(5)
         app.activate()
-        let problem = app.staticTexts["room.problem"]
-        expect(problem, "label BEGINSWITH %@", "You left voice when HollerKey went to the background", timeout: UIWait.sheet)
         print("VOICE-STEP back \(now())")
-        XCTAssertTrue(app.buttons["voice.join"].exists)
+        XCTAssertTrue(app.buttons["voice.code"].waitForExistence(timeout: UIWait.sheet), "background left voice: \(problem(app))")
+        XCTAssertEqual(code(app), before.last, "the group changed while backgrounded")
+        latch(app)
+        expect(key, "label == %@", "Talk key: TX, Latched · tap", timeout: UIWait.sheet)
+        print("VOICE-STEP talkingAfterBackground \(now())")
+        sleep(6)
+        key.tap()
+        leave(app)
+    }
+
+    func testControls() throws {
+        let run = try run("controls")
+        let app = enter(run)
+        joinVoice(app)
+        let key = talk(app)
+        let before = codes(app, count: 1, within: 60)
+        XCTAssertEqual(before.count, 1)
+        XCTAssertTrue(hears(app, frames: 100, within: 30), "the app heard nobody: \(heard(app))")
+        print("VOICE-STEP talking \(now())")
+        sleep(6)
+
+        // Mute via the center key in a Group Call.
+        key.tap()
+        expect(key, "label == %@", "Talk key: Muted, Tap to talk", timeout: UIWait.sheet)
+        print("VOICE-STEP muted \(now())")
+        sleep(7)
+
+        // Unmute.
+        print("VOICE-STEP mutedEnd \(now())")
+        key.tap()
+        expect(key, "label == %@", "Talk key: Live, Tap to mute", timeout: UIWait.sheet)
+        print("VOICE-STEP unmuted \(now())")
+        sleep(6)
+
+        // Listen-only: stops sending while continuing to hear the room.
+        let listen = app.buttons["voice.listening"]
+        listen.tap()
+        expect(listen, "label == %@", "Talk", timeout: UIWait.sheet)
+        print("VOICE-STEP listening \(now())")
+        let framesAtListen = heard(app).reduce(0) { $0 + $1.frames }
+        sleep(7)
+        let framesAfterListen = heard(app).reduce(0) { $0 + $1.frames }
+        XCTAssertGreaterThan(framesAfterListen, framesAtListen + 50, "listen-only stopped receiving audio")
+
+        // Return to talking.
+        print("VOICE-STEP listeningEnd \(now())")
+        listen.tap()
+        expect(listen, "label == %@", "Listen", timeout: UIWait.sheet)
+        print("VOICE-STEP talkingAgain \(now())")
+        sleep(6)
+
+        // Deafen: pauses remote consumers at the SFU so frames stop arriving, then undeafen resumes.
+        let deafen = app.buttons["voice.deafen"]
+        deafen.tap()
+        expect(deafen, "label == %@", "Hear", timeout: UIWait.sheet)
+        print("VOICE-STEP deafened \(now())")
+        sleep(3)
+        let framesWhileDeafStart = heard(app).reduce(0) { $0 + $1.frames }
+        sleep(4)
+        let framesWhileDeafEnd = heard(app).reduce(0) { $0 + $1.frames }
+        XCTAssertLessThanOrEqual(
+            framesWhileDeafEnd - framesWhileDeafStart, 10,
+            "deafened app still received \(framesWhileDeafEnd - framesWhileDeafStart) frames")
+
+        deafen.tap()
+        expect(deafen, "label == %@", "Deafen", timeout: UIWait.sheet)
+        print("VOICE-STEP undeafened \(now())")
+        let end = Date().addingTimeInterval(20)
+        var resumed = false
+        while Date() < end {
+            if heard(app).reduce(0, { $0 + $1.frames }) > framesWhileDeafEnd + 40 {
+                resumed = true
+                break
+            }
+            usleep(250_000)
+        }
+        XCTAssertTrue(resumed, "undeafened app did not resume receiving frames")
+
+        // Per-speaker volume and local Mute here via PersonSheet.
+        let peerName = run.names.first ?? ""
+        let chip = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'room.member' AND label CONTAINS %@", peerName)
+        ).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: UIWait.sheet), "peer chip missing for \(peerName)")
+        chip.tap()
+        let slider = app.sliders["volume.slider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: UIWait.sheet), "person sheet never opened")
+        slider.adjust(toNormalizedSliderPosition: 0.25)
+        let valueLabel = app.staticTexts["volume.value"]
+        XCTAssertNotEqual(valueLabel.label, "Volume 100%", "slider did not change volume")
+        let muteHere = app.buttons["person.mute"]
+        muteHere.tap()
+        expect(muteHere, "label == %@", "Unmute here", timeout: UIWait.sheet)
+        muteHere.tap()
+        expect(muteHere, "label == %@", "Mute here", timeout: UIWait.sheet)
+        app.buttons["volume.reset"].tap()
+        expect(valueLabel, "label == %@", "Volume 100%", timeout: UIWait.sheet)
+        app.buttons["volume.done"].tap()
+
+        let streams = heard(app)
+        print("VOICE-HEARD " + json(streams.map { ["member": $0.member, "frames": $0.frames, "refused": $0.refused, "why": $0.why] }))
+        XCTAssertTrue(streams.allSatisfy { $0.refused == 0 }, "the app refused frames: \(streams)")
         leave(app)
     }
 }

@@ -100,25 +100,43 @@ struct RoomView: View {
         .accessibilityIdentifier("room.ready")
         .onAppear {
             let screen = screen
+            HollerKeyApp.actions.register(screen: screen)
             connection.onMessage = { [weak screen] message in screen?.heard(message) }
             if let room = connection.room { screen.heard(.room(RoomMessage(room: room))) }
+            screen.syncBackground()
             reader.start(down: { screen.keyDown($0) }, up: { screen.keyUp($0) })
         }
         .onDisappear {
             reader.stop()
+            HollerKeyApp.headset.deactivate()
+            HollerKeyApp.actions.unregister(screen: screen)
             screen.lift()
         }
         .onChange(of: connection.status) { _, status in
             if status == .closed { screen.socketLost() }
         }
+        .onChange(of: screen.voice.phase) { _, phase in
+            screen.syncBackground()
+            if phase == .inVoice {
+                let screen = screen
+                HollerKeyApp.headset.activate(walkie: screen.walkie) { [weak screen] in
+                    screen?.headsetToggle()
+                }
+            } else if phase == .out {
+                HollerKeyApp.headset.deactivate()
+            }
+        }
+        .onChange(of: screen.walkie) { _, walkie in
+            HollerKeyApp.headset.update(walkie: walkie)
+        }
         .onChange(of: scenePhase) { _, phase in
-            // Even a latched key: someone looking elsewhere may not see they are on the air.
+            // Release any held screen/keyboard key when leaving the foreground, while keeping
+            // voice, the room socket, and any deliberate latched/headset/Action Button state
+            // alive via UIBackgroundModes: ["audio"] (P5.4).
             if phase != .active {
                 reader.cancel()
-                screen.lift()
+                screen.release()
             }
-            // Until the app has background audio (P5.4) it leaves voice in the background,
-            // and says so on return, rather than sit in a room the system has silenced.
             if phase == .background { (screen.voice as? NativeVoice)?.backgrounded() }
         }
         // The preset's bitrate, a Walkie-Talkie channel's standard lower than a call's.

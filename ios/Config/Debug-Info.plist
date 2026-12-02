@@ -10,6 +10,11 @@
 	<!-- What the system shows when the app first asks for the microphone (P5.3). -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>HollerKey sends your voice to the people in your room, encrypted end to end, only while you talk.</string>
+	<!-- Keep voice alive with the screen locked or in another app (P5.4, D-11). -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UILaunchScreen</key>

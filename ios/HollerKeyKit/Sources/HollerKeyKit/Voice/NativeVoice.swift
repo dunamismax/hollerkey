@@ -55,14 +55,18 @@ public final class NativeVoice: VoiceEngine {
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private let audio: any VoiceAudio
     @ObservationIgnored private let owner: VoiceAudioSession?
+    @ObservationIgnored private let callKit: CallController?
     @ObservationIgnored private let microphoneAllowed: @MainActor () async -> Bool
     @ObservationIgnored private let makeSocket: SocketMaker
     @ObservationIgnored private let secret: @MainActor () -> RoomSecretFragment
     @ObservationIgnored private let diary: VoiceDiary?
     @ObservationIgnored private var session: VoiceSession?
     @ObservationIgnored private var room: String?
+    @ObservationIgnored private var roomMode = RoomMode.walkieTalkie
     @ObservationIgnored private var microphone = true
     @ObservationIgnored private var sending = false
+    @ObservationIgnored private var held = false
+    @ObservationIgnored private var audioStarted = false
     @ObservationIgnored private var members: [LeafIdentity] = []
     @ObservationIgnored private var tries = 0
     @ObservationIgnored private var lostAt: ContinuousClock.Instant?
@@ -78,10 +82,12 @@ public final class NativeVoice: VoiceEngine {
     static let giveUp: Duration = .seconds(120)
     static let unreachedLimit = 2
 
-    /// `owner` is the app's one owner of the audio session (nil on a Mac, in checks), and
+    /// `owner` is the app's one owner of the audio session (nil on a Mac, in checks),
+    /// `callKit` manages CallKit for Calls and Meetings (`P5.4`), and
     /// `microphoneAllowed` asks the system for the microphone.
     public init(
         api: APIClient, audio: any VoiceAudio, owner: VoiceAudioSession? = nil,
+        callKit: CallController? = nil,
         microphoneAllowed: @escaping @MainActor () async -> Bool = { true },
         socket: @escaping SocketMaker = URLSessionRoomSocket.maker,
         secret: @escaping @MainActor () -> RoomSecretFragment = { .none },
@@ -90,28 +96,46 @@ public final class NativeVoice: VoiceEngine {
         self.api = api
         self.audio = audio
         self.owner = owner
+        self.callKit = callKit
         self.microphoneAllowed = microphoneAllowed
         makeSocket = socket
         self.secret = secret
         self.diary = diary
     }
 
-    /// Takes the audio session owner's word (an interruption, its end, a reset, too long
-    /// away) for this engine. Done on joining, never on making: SwiftUI makes a room view's
-    /// engine again each time it rebuilds the view and keeps only the first, so an engine
-    /// that claimed the owner when made left it telling one nobody used, and a phone call
-    /// never let go of the key (ios/voice-crossplay.sh's `interruption`).
+    /// Takes the audio session owner's and CallKit's word (an interruption, its end, a
+    /// CallKit activation/mute/hold/end, a reset, too long away) for this engine. Done on
+    /// joining, never on making: SwiftUI makes a room view's engine again each time it
+    /// rebuilds the view and keeps only the first, so an engine that claimed the owner when
+    /// made left it telling one nobody used, and a phone call never let go of the key
+    /// (ios/voice-crossplay.sh's `interruption`).
     private func claimOwner() {
         owner?.onPause = { [weak self] in self?.interrupted() }
         owner?.onResume = { [weak self] in self?.resumed() }
+        owner?.onCallKitActivated = { [weak self] in self?.callKitActivated() }
         owner?.onRebuild = { [weak self] in self?.rebuild() }
         owner?.onGiveUp = { [weak self] reason in self?.leave(because: reason) }
+        owner?.onExternalMute = { [weak self] muted in self?.externalMute(muted) }
+        callKit?.onMuteChanged = { [weak self] muted in self?.setMuted(muted) }
+        callKit?.onEndedBySystem = { [weak self] in self?.leave() }
+        callKit?.onHoldChanged = { [weak self] held in self?.setHeld(held) }
     }
 
     public static let noMicrophone =
         "HollerKey may not use the microphone, so you joined listening only. To talk, allow the microphone for HollerKey in Settings."
-    public static let backgrounded =
-        "You left voice when HollerKey went to the background. Join again to talk. Staying in voice with the screen locked comes in the next build."
+
+    public func setMode(_ mode: RoomMode) {
+        guard roomMode != mode else { return }
+        roomMode = mode
+        guard phase == .inVoice, let callKit else { return }
+        if CallController.usesCallKit(for: mode), callKit.activeCallID == nil {
+            callKit.startCall(mode: mode, muted: muted)
+        } else if !CallController.usesCallKit(for: mode), callKit.activeCallID != nil {
+            callKit.endCall()
+            try? owner?.enterVoice(microphone: microphone)
+            owner?.setInputMuted(!(sending && !muted && !listening && !held))
+        }
+    }
 
     public func join(room: String, microphone: Bool) async {
         guard phase == .out else { return }
@@ -127,14 +151,38 @@ public final class NativeVoice: VoiceEngine {
         self.room = room
         self.microphone = microphone
         listening = !microphone
+        held = false
+        audioStarted = false
         tries = 0
         unreached = 0
+        let useCallKit = callKit != nil && CallController.usesCallKit(for: roomMode)
         do {
             claimOwner()
-            try owner?.enterVoice(microphone: microphone)
-            try audio.start(microphone: microphone)
+            let wantSend = sending && !muted && !listening && !held
+            if useCallKit {
+                // CallKit activates the audio session via `provider(_:didActivate:)`,
+                // never beside it (`P5.4`).
+                try owner?.prepareForCallKit(microphone: microphone)
+                owner?.setInputMuted(!wantSend)
+                callKit?.startCall(mode: roomMode, muted: muted)
+            } else {
+                try owner?.enterVoice(microphone: microphone)
+                owner?.setInputMuted(!wantSend)
+                try audio.start(microphone: microphone)
+                audioStarted = true
+            }
             try await connect()
             guard self.room == room else { return }
+            #if targetEnvironment(simulator)
+                // The iOS Simulator's mock telephony daemon does not always fire
+                // `provider(_:didActivate:)` for outgoing CallKit calls: start the audio
+                // engine directly if CallKit did not activate it yet so Simulator cross-play
+                // runs reliably.
+                if useCallKit, !audioStarted {
+                    try audio.start(microphone: microphone)
+                    audioStarted = true
+                }
+            #endif
             phase = .inVoice
             diary?.note(.joined)
             startMeter()
@@ -155,32 +203,77 @@ public final class NativeVoice: VoiceEngine {
         diary?.note(.failure(reason))
     }
 
-    /// The app went to the background. Until it has background audio (P5.4), it leaves
-    /// voice cleanly rather than sit in a room the system has silenced.
+    /// The app went to the background: `UIBackgroundModes: ["audio"]` keeps voice and the
+    /// room connection alive (`P5.4`).
     public func backgrounded() {
         guard phase != .out else { return }
         diary?.note(.backgrounded)
-        leave(because: Self.backgrounded)
     }
 
     private func stopAudio() {
         audio.stop()
+        audioStarted = false
+        callKit?.endCall()
         owner?.leaveVoice()
     }
 
+    private func callKitActivated() {
+        guard room != nil else { return }
+        if !audioStarted {
+            if (try? audio.start(microphone: microphone)) != nil {
+                audioStarted = true
+            }
+        } else {
+            try? (audio as? EngineAudio)?.ensureRunning()
+        }
+        let want = sending && !muted && !listening && !held
+        owner?.setInputMuted(!want)
+        if roomMode != .walkieTalkie, want, let session {
+            Task { try? await session.setSending(true) }
+        }
+    }
+
     private func interrupted() {
+        owner?.setInputMuted(true)
         if let session { Task { try? await session.setSending(false) } }
         onInterrupted?()
     }
 
     private func resumed() {
-        // The key is up after an interruption; the engine plays on.
-        if microphone { try? audio.start(microphone: true) }
+        if !audioStarted {
+            if (try? audio.start(microphone: microphone)) != nil {
+                audioStarted = true
+            }
+        } else {
+            try? (audio as? EngineAudio)?.ensureRunning()
+        }
+        // In a Walkie-Talkie channel the key stays up after an interruption; in a Call or
+        // Meeting an unmuted microphone resumes automatically once the other call ends.
+        let want = roomMode != .walkieTalkie && sending && !muted && !listening && !held
+        owner?.setInputMuted(!want)
+        if want, let session {
+            Task { try? await session.setSending(true) }
+        }
+    }
+
+    private func setHeld(_ on: Bool) {
+        held = on
+        setSending(sending)
+    }
+
+    private func externalMute(_ on: Bool) {
+        guard phase == .inVoice else { return }
+        if roomMode == .walkieTalkie {
+            if on { onInterrupted?() }
+        } else if !listening, muted != on {
+            setMuted(on)
+        }
     }
 
     private func rebuild() {
         do {
             try (audio as? EngineAudio)?.rebuild()
+            audioStarted = true
         } catch {
             leave(because: Self.words(for: error))
         }
@@ -194,6 +287,7 @@ public final class NativeVoice: VoiceEngine {
         session?.close()
         session = nil
         room = nil
+        held = false
         stopAudio()
         phase = .out
         level = 0
@@ -207,7 +301,8 @@ public final class NativeVoice: VoiceEngine {
 
     public func setSending(_ on: Bool) {
         sending = on
-        let want = on && !muted && !listening
+        let want = on && !muted && !listening && !held
+        owner?.setInputMuted(!want)
         guard let session else { return }
         Task {
             do {
@@ -226,6 +321,7 @@ public final class NativeVoice: VoiceEngine {
 
     public func setMuted(_ on: Bool) {
         muted = on
+        callKit?.syncMute(on)
         setSending(sending)
         tellStatus()
     }

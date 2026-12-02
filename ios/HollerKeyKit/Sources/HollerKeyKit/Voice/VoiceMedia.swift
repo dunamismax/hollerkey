@@ -23,6 +23,8 @@ public protocol VoiceAudio: AnyObject, Sendable {
     /// Plays a radio cue through the voice's own output, where the voice processing keeps
     /// it out of what the microphone sends; false when the audio is not running.
     func playCue(_ samples: [Float]) -> Bool
+    /// Low-power muted standby (`true`) vs live microphone input (`false`, P5.4).
+    func setInputMuted(_ muted: Bool)
 }
 
 public extension VoiceAudio {
@@ -30,6 +32,7 @@ public extension VoiceAudio {
     func stop() {}
     func setGain(_ gain: Float, stream: String) {}
     func playCue(_ samples: [Float]) -> Bool { false }
+    func setInputMuted(_ muted: Bool) {}
 }
 
 /// The level of a frame, 0 to 1: its RMS, scaled so ordinary speech fills most of a meter.

@@ -362,6 +362,18 @@ On ubuntu-vm (as above), release `cdcc076`, 2026-12-01: 14 Walkie-Talkie channel
 
 No refusal, no error and no socket lost; the unit's memory peaked at 44 MB, well under its 256 MB `MemoryHigh`, and the host's one-minute load at 1.67; the live site's `/healthz` was ok after. The 150 ms target holds by two orders of magnitude, so the platform's default limits stand.
 
+### Native Opus + SFrame frame budget (P5.6)
+
+[`OpusSFrameBenchmarkTests.swift`](../ios/HollerKeyKit/Tests/HollerKeyKitTests/OpusSFrameBenchmarkTests.swift) runs 200 continuous 20 ms 48 kHz mono frames (4 s of 733 Hz audio after 10 warm-up frames) through Apple's `OpusEncoder` + `SFrameSender.seal` (RFC 9605 `0x0004`, AES-128-GCM via CryptoKit) and `SFrameReceiver.open` + `OpusDecoder.decode` in `swift test` (`ios/test.sh package`), asserting zero refusals and that per-frame processing stays well under the 20 ms real-time frame budget:
+
+On Apple Silicon macOS (`arm64`, 2026-12-02, 200 frames at 64 kbps):
+
+| Pipeline stage | Mean | p50 | p95 | Max | Share of 20 ms frame budget (p95) |
+| --- | --- | --- | --- | --- | --- |
+| Opus encode + SFrame seal | 0.136 ms | 0.150 ms | 0.205 ms | 0.312 ms | 1.0% |
+| SFrame open + Opus decode | 0.079 ms | 0.074 ms | 0.150 ms | 0.436 ms | 0.8% |
+| Combined round trip | 0.215 ms | 0.224 ms | 0.356 ms | — | 1.8% |
+
 ## Testing
 
 - **SFrame:** RFC 9605 appendix C vectors, byte for byte, plus the key id layout, tampering, replay, wrong-sender and wrong-epoch tests, in Vitest (`sframe.spec.ts`). `pnpm voice:check` runs the vectors again on each engine's WebCrypto and sends a real call through the worker, on a page built as the client is and served under the site's CSP (`web/voice/check/`); CI's `voice` job runs it.

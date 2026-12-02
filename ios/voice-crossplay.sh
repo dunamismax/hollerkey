@@ -23,7 +23,10 @@
 #                                       interruption: Firefox stops hearing it, the app
 #                                       stays in the room and in voice, and is heard again
 #                                       once it resumes and keys up; then the background
-#                                       takes it out of voice, and it says so on return
+#                                       keeps it in voice with the same safety code (P5.4)
+#   ios/voice-crossplay.sh controls     a Group Call (P5.6): verifies mute, listen-only,
+#                                       deafen (paused streams), and per-speaker volume
+#                                       between the Simulator app and browsers
 #
 # HOLLERKEY_VOICE_CROSSPLAY_PORT  the proxy's port (4396); the Node server, the voice
 #                                 service and the listener take the next three
@@ -31,8 +34,8 @@
 set -euo pipefail
 
 mode=${1:-call}
-case "$mode" in call | ptt | psk | unreachable | interruption) ;; *)
-	echo "usage: ios/voice-crossplay.sh [call|ptt|psk|unreachable|interruption]" >&2
+case "$mode" in call | ptt | psk | unreachable | interruption | controls) ;; *)
+	echo "usage: ios/voice-crossplay.sh [call|ptt|psk|unreachable|interruption|controls]" >&2
 	exit 2
 	;;
 esac
@@ -120,6 +123,7 @@ ptt) only=testPushToTalk ;;
 psk) only=testRoomSecret ;;
 unreachable) only=testUnreachable ;;
 interruption) only=testInterruption ;;
+controls) only=testControls ;;
 esac
 status=0
 TEST_RUNNER_HOLLERKEY_CROSSPLAY="$mode" TEST_RUNNER_HOLLERKEY_SERVER="$server" \
@@ -184,16 +188,42 @@ if (mode === 'interruption') {
 	const judge = (name, from, to, hears) => {
 		const seen = heard(from, to);
 		const count = seen.filter(({ speaking }) => speaking).length;
-		console.log(`  ${name.padEnd(13)} Firefox heard the app in ${count} of ${seen.length} samples`);
+		console.log(`  ${name.padEnd(22)} Firefox heard the app in ${count} of ${seen.length} samples`);
 		if (!seen.length) problems.push(`${name}: Firefox recorded nothing`);
 		else if (hears && count === 0) problems.push(`${name}: Firefox never heard the app`);
 		else if (!hears && count > 0) problems.push(`${name}: Firefox heard the app in ${count} samples`);
 	};
 	judge('talking', steps.talking + 2000, steps.interrupted, true);
 	judge('interrupted', steps.interrupted + 3000, steps.resumed, false);
-	judge('talkingAgain', steps.talkingAgain + 2000, steps.talkingAgain + 8000, true);
-	const out = timeline.filter(({ t, voice }) => t >= steps.background && voice === 'out');
-	if (!out.length) problems.push('Firefox never saw the app leave voice in the background');
+	judge('talkingAgain', steps.talkingAgain + 2000, steps.background, true);
+	const dropped = timeline.filter(({ t, voice }) => t >= steps.background && t <= steps.back && voice === 'out');
+	if (dropped.length) problems.push(`Firefox saw the app leave voice in the background (${dropped.length} samples)`);
+	judge('talkingAfterBackground', steps.talkingAfterBackground + 2000, steps.talkingAfterBackground + 6000, true);
+}
+if (mode === 'controls') {
+	const timeline = web.timeline ?? [];
+	const heard = (from, to) => timeline.filter(({ t }) => t >= from && t <= to);
+	const judge = (name, from, to, hears, expectedVoice) => {
+		const seen = heard(from, to);
+		const count = seen.filter(({ speaking }) => speaking).length;
+		const voices = [...new Set(seen.map(({ voice }) => voice))];
+		console.log(`  ${name.padEnd(14)} Firefox heard the app in ${count} of ${seen.length} samples (voice: ${voices.join(',')})`);
+		if (!seen.length) problems.push(`${name}: Firefox recorded nothing`);
+		else if (hears && count === 0) problems.push(`${name}: Firefox never heard the app`);
+		else if (!hears && count > 0) problems.push(`${name}: Firefox heard the app in ${count} samples`);
+		if (expectedVoice && !seen.some(({ voice }) => voice === expectedVoice)) {
+			problems.push(`${name}: Firefox never saw voice=${expectedVoice} (saw ${voices.join(',')})`);
+		}
+	};
+	judge('talking', steps.talking + 1500, steps.muted, true);
+	judge('muted', steps.muted + 2000, steps.mutedEnd, false, 'muted');
+	judge('unmuted', steps.unmuted + 1500, steps.listening, true);
+	judge('listening', steps.listening + 2000, steps.listeningEnd, false, 'listening');
+	judge('talkingAgain', steps.talkingAgain + 1500, steps.deafened, true);
+	const deafSeen = heard(steps.deafened + 1500, steps.undeafened);
+	if (!deafSeen.some(({ voice }) => voice === 'deafened')) {
+		problems.push(`deafened: Firefox never saw voice=deafened`);
+	}
 }
 if (problems.length) {
 	console.error(`voice cross-play (${mode}) failed:\n- ${problems.join('\n- ')}`);
@@ -204,7 +234,8 @@ const said = {
 	ptt: `the app was heard on the air in Firefox, then heard Chromium with its own key busy (${lines('VOICE-BUSY').join('')})`,
 	psk: `the app bound the link's Room Secret: one code with the browsers, "${web.withApp}", and Firefox heard it`,
 	unreachable: `the app said: ${lines('VOICE-FAILURE').join('')}`,
-	interruption: 'the interruption silenced the app without leaving voice, it was heard again after resuming, and the background took it out of voice'
+	interruption: 'the interruption silenced the app without leaving voice, it was heard again after resuming, and it stayed in voice in the background and talked again on return',
+	controls: 'mute, listen-only, deafen (paused streams), and per-speaker volume all worked between the app and browsers'
 }[mode];
 console.log(`voice cross-play (${mode}): ${said}; ${lines('VOICE-HEARD').map((line) => `the app heard ${line}`).join('; ')}`);
 EOF

@@ -7,7 +7,7 @@
 // does each mode's part, and writes what it saw for the script to hold against what the
 // app printed. It ends when the script says the app is done.
 //
-//   CROSSPLAY_MODE        call | ptt | psk | unreachable | interruption
+//   CROSSPLAY_MODE        call | ptt | psk | unreachable | interruption | controls
 //   CROSSPLAY_PORT        the proxy's port; the Node server, the voice service and the
 //                         listener take the next three
 //   CROSSPLAY_ROOM_FILE   where to write the room for the app
@@ -42,7 +42,7 @@ import {
 } from './voice-people.ts';
 import { VoiceSite } from './voice-site.ts';
 
-type Mode = 'call' | 'ptt' | 'psk' | 'unreachable' | 'interruption';
+type Mode = 'call' | 'ptt' | 'psk' | 'unreachable' | 'interruption' | 'controls';
 const mode = (process.env.CROSSPLAY_MODE ?? 'call') as Mode;
 const base = Number(process.env.CROSSPLAY_PORT ?? 4387);
 const ports = { proxy: base, web: base + 1, voice: base + 2 };
@@ -133,7 +133,7 @@ test(`the app and three browsers in one room: ${mode}`, async () => {
 		const [chrome, fox, kit] = people;
 
 		// Chromium makes the room from the console; the others open its link.
-		if (mode === 'call') {
+		if (mode === 'call' || mode === 'controls') {
 			await chrome.page.goto(site.url);
 			await chrome.page.getByRole('button', { name: /Start Group Call/ }).click();
 			await chrome.page.waitForURL(/\/r\/[A-Za-z0-9_-]+/);
@@ -233,7 +233,7 @@ test(`the app and three browsers in one room: ${mode}`, async () => {
 			results.inRoom = true;
 		}
 
-		if (mode === 'interruption') {
+		if (mode === 'interruption' || mode === 'controls') {
 			// What Firefox hears of the app, four times a second, until the app is done:
 			// the script lays it beside the app's steps.
 			const timeline: { t: number; speaking: boolean; voice: string | null }[] = [];

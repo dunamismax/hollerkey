@@ -27,6 +27,17 @@ public enum VoiceNote: Sendable, Equatable, Codable {
     case left
     /// What the person was told, one of the app's own sentences.
     case failure(String)
+    /// CallKit lifecycle and actions (P5.4).
+    case callKitStarted
+    case callKitActivated
+    case callKitDeactivated
+    case callKitEnded
+    case callKitMuted(Bool)
+    case callKitHeld(Bool)
+    /// Wired / AirPods headset button or Action Button action (P5.4).
+    case headsetAction(String)
+    /// Microphone low-power standby (muted) vs live (P5.4).
+    case inputMuted(Bool)
 
     public var words: String {
         switch self {
@@ -42,9 +53,17 @@ public enum VoiceNote: Sendable, Equatable, Codable {
         case let .closed(code): "voice service closed: \(code)"
         case let .rejoining(n): "joining again (try \(n))"
         case .networkChanged: "network changed"
-        case .backgrounded: "app went to the background: leaving voice"
+        case .backgrounded: "app went to the background: staying in voice"
         case .left: "left voice"
         case let .failure(text): "said: \(text)"
+        case .callKitStarted: "CallKit: call started"
+        case .callKitActivated: "CallKit: audio session activated"
+        case .callKitDeactivated: "CallKit: audio session deactivated"
+        case .callKitEnded: "CallKit: call ended"
+        case let .callKitMuted(muted): muted ? "CallKit: muted" : "CallKit: unmuted"
+        case let .callKitHeld(held): held ? "CallKit: on hold" : "CallKit: resumed from hold"
+        case let .headsetAction(action): "headset: \(action)"
+        case let .inputMuted(muted): muted ? "microphone: standby" : "microphone: live"
         }
     }
 }

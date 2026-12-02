@@ -165,6 +165,10 @@ read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2>/dev/null || tr
 [ "$(read_plist CFBundleVersion)" = "$build" ] || fail "CFBundleVersion is $(read_plist CFBundleVersion), not $build"
 version=$(read_plist CFBundleShortVersionString)
 [ -n "$(read_plist NSMicrophoneUsageDescription)" ] || fail "no microphone usage description"
+# Background audio keeps rooms live with the screen locked (P5.4).
+if ! /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$plist" 2>/dev/null | grep -qw audio; then
+	fail "UIBackgroundModes does not include audio"
+fi
 # Only a debug build may speak plain HTTP to a local server, or answer the debug scheme
 # (AGENTS.md section 8).
 [ -z "$(read_plist NSAppTransportSecurity)" ] || fail "the release allows plain HTTP"

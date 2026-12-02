@@ -13,7 +13,7 @@ import Foundation
 /// that changes what it sends gets a new number and a new recording in
 /// `web/src/lib/server/api/app-sessions/` (AGENTS.md section 8, from P4.3a).
 public enum AppBuild {
-    public static let number = 4
+    public static let number = 5
 
     /// The header the server reads the kind of client from.
     public static let clientHeaderName = "HollerKey-Client"
