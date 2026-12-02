@@ -20,13 +20,22 @@ final class SettingsUITests: XCTestCase {
         let preset = app.buttons["settings.preset"]
         XCTAssertTrue(preset.waitForExistence(timeout: UIWait.sheet), "no preset")
         XCTAssertTrue(preset.label.contains("Standard"), "the preset reads \(preset.label)")
-        XCTAssertTrue(app.buttons["settings.copyDiary"].exists)
+        let copy = app.buttons["settings.copyDiary"]
+        let clear = app.buttons["settings.clearDiary"]
+        // Settings is a lazy SwiftUI List; scroll down to the Voice diagnostics section so
+        // its cells are instantiated on smaller phone screens.
+        for _ in 0..<5 where !copy.exists || !clear.exists { app.swipeUp() }
+        XCTAssertTrue(copy.waitForExistence(timeout: UIWait.sheet), "no Copy the log button in Settings")
         // Cleared, the log says it is empty and Copy waits for something to copy.
-        if app.buttons["settings.clearDiary"].isEnabled { app.buttons["settings.clearDiary"].tap() }
-        XCTAssertTrue(app.staticTexts["settings.diaryEmpty"].waitForExistence(timeout: UIWait.sheet))
-        XCTAssertFalse(app.buttons["settings.copyDiary"].isEnabled)
+        if clear.exists && clear.isEnabled { clear.tap() }
+        XCTAssertTrue(
+            app.staticTexts["settings.diaryEmpty"].waitForExistence(timeout: UIWait.sheet),
+            "empty diagnostics note did not appear after clearing")
+        XCTAssertFalse(copy.isEnabled, "Copy the log stayed enabled on an empty log")
         app.buttons["settings.done"].tap()
-        XCTAssertTrue(app.buttons["console.walkie_talkie"].waitForExistence(timeout: UIWait.sheet))
+        XCTAssertTrue(
+            app.buttons["console.walkie_talkie"].waitForExistence(timeout: UIWait.sheet),
+            "console did not reappear after closing Settings")
     }
 
     func testAVolumeIsGivenSomeoneInTheRoom() async throws {
@@ -93,6 +102,7 @@ final class SettingsUITests: XCTestCase {
         app.audioEvent("gone")
         app.tap(app.buttons["console.settings"], until: app.descendants(matching: .any)["settings.ready"].firstMatch)
         let noted = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "route lost")).firstMatch
+        for _ in 0..<5 where !noted.exists { app.swipeUp() }
         XCTAssertTrue(noted.waitForExistence(timeout: UIWait.sheet), "the hook's event is not in the log")
         app.buttons["settings.done"].tap()
     }

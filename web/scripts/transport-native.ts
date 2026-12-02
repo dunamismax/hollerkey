@@ -161,12 +161,23 @@ const check = async (what: string, run: () => Promise<void>) => {
 };
 
 // Opens the app's side of a WebRtcTransport, as the app does after `transport.create`.
-async function open(transport: ms.WebRtcTransport): Promise<void> {
-	const candidates = transport.iceCandidates
-		.filter(({ protocol }) => protocol === 'udp')
-		.map(({ address, port }) =>
-			address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`
-		);
+async function open(
+	transport: ms.WebRtcTransport,
+	options?: {
+		protocols?: ('udp' | 'tcp')[];
+		extraCandidates?: string[];
+	}
+): Promise<void> {
+	const allowed = new Set(options?.protocols ?? ['udp', 'tcp']);
+	const candidates = [
+		...(options?.extraCandidates ?? []),
+		...transport.iceCandidates
+			.filter(({ protocol }) => allowed.has(protocol))
+			.map(({ protocol, address, port }) => {
+				const host = address.includes(':') ? `[${address}]` : address;
+				return `${protocol} ${host}:${port}`;
+			})
+	];
 	const fingerprint = transport.dtlsParameters.fingerprints.find(
 		({ algorithm }) => algorithm === 'sha-256'
 	)!.value;
@@ -180,6 +191,21 @@ async function open(transport: ms.WebRtcTransport): Promise<void> {
 	await transport.connect({
 		dtlsParameters: { role: 'client', fingerprints: [{ algorithm: 'sha-256', value: local }] }
 	});
+}
+
+async function waitStats(
+	expectedProto: 'udp' | 'tcp',
+	ms = 5000
+): Promise<{ proto: string; rtt: number }> {
+	const deadline = Date.now() + ms;
+	let last = { proto: 'none', rtt: -1 };
+	while (Date.now() < deadline) {
+		const [proto, rttText] = await peer.run('stats');
+		last = { proto, rtt: Number(rttText) };
+		if (last.proto === expectedProto && last.rtt >= 0) return last;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	throw new Error(`expected ${expectedProto} with rtt >= 0, got ${last.proto} / ${last.rtt} ms`);
 }
 
 const send = await router.createWebRtcTransport({ listenInfos });
@@ -246,6 +272,10 @@ await check('what the app sends reaches a keyless listener at the Router unchang
 	const stats = await producer.getStats();
 	if (!stats.some(({ packetCount }) => packetCount >= sent.length * 0.95)) {
 		throw new Error('the producer counted too few packets');
+	}
+	const live = await waitStats('udp');
+	if (live.proto !== 'udp' || live.rtt < 0) {
+		throw new Error(`unexpected stats: ${live.proto} ${live.rtt} ms`);
 	}
 });
 
@@ -322,6 +352,134 @@ await check('ICE restarts under new credentials, and frames still arrive', async
 	}
 	if (peer.states.includes(3)) throw new Error('the transport closed');
 });
+
+await check(
+	'TCP-only transport connects over RFC 4571, carries audio, and reports TCP + RTT',
+	async () => {
+		await peer.run('close');
+		peer.states.length = 0;
+		const tcpTransport = await router.createWebRtcTransport({
+			listenInfos: [{ protocol: 'tcp', ip: '127.0.0.1' }]
+		});
+		await open(tcpTransport, { protocols: ['tcp'] });
+		await peer.until(() => peer.states.includes(1), 10_000, 'tcp connected');
+		const until = Date.now() + 10_000;
+		while (tcpTransport.dtlsState === 'connecting' && Date.now() < until) {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+		if (tcpTransport.dtlsState !== 'connected') {
+			throw new Error(`mediasoup's TCP DTLS is ${tcpTransport.dtlsState}`);
+		}
+		const tcpSsrc = 0x2a3b4c5d;
+		await peer.run('sender', String(tcpSsrc));
+		const tcpProducer = await tcpTransport.produce({
+			kind: 'audio',
+			rtpParameters: {
+				codecs: [
+					{
+						mimeType: 'audio/opus',
+						payloadType: 111,
+						clockRate: 48000,
+						channels: 2,
+						parameters: { useinbandfec: 1, usedtx: 1 }
+					}
+				],
+				headerExtensions: [],
+				encodings: [{ ssrc: tcpSsrc }],
+				rtcp: { cname: 'app-tcp' }
+			}
+		});
+		const tcpDirect = await router.createDirectTransport();
+		const tcpTap = await tcpDirect.consume({
+			producerId: tcpProducer.id,
+			rtpCapabilities: router.rtpCapabilities
+		});
+		const heard: string[] = [];
+		tcpTap.on('rtp', (packet) => heard.push(parseRtp(packet).payload.toString('hex')));
+		const sent = payloads();
+		for (const [at, payload] of sent.entries()) {
+			await peer.run('send', payload, String(at * 960));
+			await new Promise((resolve) => setTimeout(resolve, 15));
+		}
+		await peer
+			.until(() => heard.length >= sent.length, 3000, 'every TCP payload at the tap')
+			.catch(() => undefined);
+		expectSame(sent, heard, 'tcp tap');
+		const live = await waitStats('tcp');
+		if (live.proto !== 'tcp' || live.rtt < 0) {
+			throw new Error(`unexpected TCP stats: ${live.proto} ${live.rtt} ms`);
+		}
+		tcpDirect.close();
+		tcpTransport.close();
+	}
+);
+
+await check('unreachable UDP falls back automatically to passive ICE-TCP', async () => {
+	await peer.run('close');
+	peer.states.length = 0;
+	const fallbackTransport = await router.createWebRtcTransport({
+		listenInfos: [{ protocol: 'tcp', ip: '127.0.0.1' }]
+	});
+	// Port 9 (discard) on loopback drops UDP silently / refuses it while TCP reaches mediasoup.
+	await open(fallbackTransport, {
+		protocols: ['tcp'],
+		extraCandidates: ['udp 127.0.0.1:9']
+	});
+	await peer.until(() => peer.states.includes(1), 10_000, 'fallback tcp connected');
+	const consumer = await fallbackTransport.consume({
+		producerId: source.id,
+		rtpCapabilities: appCapabilities,
+		paused: true
+	});
+	const ssrc = consumer.rtpParameters.encodings![0].ssrc!;
+	await peer.run('receiver', String(ssrc));
+	await consumer.resume();
+	const before = peer.packets.filter((p) => p.ssrc === ssrc).length;
+	const sent = payloads();
+	await feed(sent);
+	await peer
+		.until(
+			() => peer.packets.filter((p) => p.ssrc === ssrc).length - before >= sent.length,
+			3000,
+			'fallback frames'
+		)
+		.catch(() => undefined);
+	const arrived = peer.packets
+		.filter((p) => p.ssrc === ssrc)
+		.slice(before)
+		.map((p) => p.payload);
+	expectSame(sent, arrived, 'fallback tcp recv');
+	const live = await waitStats('tcp');
+	if (live.proto !== 'tcp') throw new Error(`expected tcp after fallback, got ${live.proto}`);
+	fallbackTransport.close();
+});
+
+await check(
+	'IPv6 (::1) UDP and TCP transports connect as NAT64-synthesized candidates do',
+	async () => {
+		await peer.run('close');
+		peer.states.length = 0;
+		const v6Udp = await router.createWebRtcTransport({
+			listenInfos: [{ protocol: 'udp', ip: '::1' }]
+		});
+		await open(v6Udp, { protocols: ['udp'] });
+		await peer.until(() => peer.states.includes(1), 10_000, 'ipv6 udp connected');
+		const udpStats = await waitStats('udp');
+		if (udpStats.proto !== 'udp') throw new Error(`expected udp on ::1, got ${udpStats.proto}`);
+		v6Udp.close();
+
+		await peer.run('close');
+		peer.states.length = 0;
+		const v6Tcp = await router.createWebRtcTransport({
+			listenInfos: [{ protocol: 'tcp', ip: '::1' }]
+		});
+		await open(v6Tcp, { protocols: ['tcp'] });
+		await peer.until(() => peer.states.includes(1), 10_000, 'ipv6 tcp connected');
+		const tcpStats = await waitStats('tcp');
+		if (tcpStats.proto !== 'tcp') throw new Error(`expected tcp on ::1, got ${tcpStats.proto}`);
+		v6Tcp.close();
+	}
+);
 
 peer.close();
 worker.close();

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import HollerKeyMLS
 
@@ -194,6 +195,14 @@ final class VoiceSession {
     /// What has arrived on every stream heard (the telemetry drawer, P4.3b).
     var received: [ReceiveStats] { listeners.values.map { $0.listener.received } }
 
+    /// Latest RTCP / STUN round-trip time in milliseconds from the active transports (P5.3b).
+    var roundTripMs: Int? { send?.transport.roundTripMs ?? recv?.transport.roundTripMs }
+
+    /// Active nominated transport protocol (`UDP` or `TCP`, P5.3b).
+    var activeTransport: String {
+        send?.transport.activeProtocol?.label ?? recv?.transport.activeProtocol?.label ?? "UDP"
+    }
+
     // MARK: - What the person does
 
     /// Starts or stops sending: a walkie-talkie's key, or a mute. Starting asks the
@@ -317,29 +326,97 @@ final class VoiceSession {
     }
 
     /// The media server's side of a transport, from `transport.create`'s answer: its UDP
-    /// candidates best first, and its sha-256 fingerprint.
-    static func remote(_ info: VoiceTransportInfo) throws -> VoiceTransportRemote {
+    /// and passive TCP candidates best first (synthesized through `getaddrinfo` for IPv6/NAT64
+    /// networks, P5.3b), and its sha-256 fingerprint.
+    static func remote(
+        _ info: VoiceTransportInfo,
+        resolve: (String, Int, Bool) -> [String] = synthesizeAddresses
+    ) throws -> VoiceTransportRemote {
         guard let ufrag = info.iceParameters["usernameFragment"]?.string,
               let password = info.iceParameters["password"]?.string
         else { throw VoiceJoinError.badAnswer("ICE parameters") }
-        let candidates = info.iceCandidates
-            .filter { $0["protocol"]?.string == "udp" }
-            .compactMap { candidate -> (Double, String)? in
-                guard let address = candidate["address"]?.string ?? candidate["ip"]?.string,
-                      case let .number(port)? = candidate["port"] else { return nil }
-                var priority = 0.0
-                if case let .number(value)? = candidate["priority"] { priority = value }
-                let host = address.contains(":") ? "[\(address)]" : address
-                return (priority, "\(host):\(Int(port))")
+        let raw = info.iceCandidates.compactMap { candidate -> (isTcp: Bool, priority: Double, host: String, port: Int)? in
+            guard let proto = candidate["protocol"]?.string, proto == "udp" || proto == "tcp",
+                  let address = candidate["address"]?.string ?? candidate["ip"]?.string,
+                  case let .number(port)? = candidate["port"] else { return nil }
+            if proto == "tcp", let tcpType = candidate["tcpType"]?.string, tcpType != "passive" {
+                return nil
             }
-            .sorted { $0.0 > $1.0 }
-            .map(\.1)
-        guard !candidates.isEmpty else { throw VoiceJoinError.badAnswer("no UDP candidate") }
+            var priority = 0.0
+            if case let .number(value)? = candidate["priority"] { priority = value }
+            return (proto == "tcp", priority, address, Int(port))
+        }
+        // UDP candidates first (highest priority first), then passive TCP fallback candidates.
+        let ordered = raw.sorted { lhs, rhs in
+            if lhs.isTcp != rhs.isTcp { return !lhs.isTcp }
+            return lhs.priority > rhs.priority
+        }
+        var candidates: [String] = []
+        for entry in ordered {
+            let prefix = entry.isTcp ? "tcp" : "udp"
+            for addr in resolve(entry.host, entry.port, entry.isTcp) {
+                let formatted = "\(prefix) \(addr)"
+                if !candidates.contains(formatted) { candidates.append(formatted) }
+            }
+        }
+        guard !candidates.isEmpty else { throw VoiceJoinError.badAnswer("no ICE candidate") }
         guard case let .array(fingerprints)? = info.dtlsParameters["fingerprints"],
               let fingerprint = fingerprints.first(where: { $0["algorithm"]?.string == "sha-256" })?["value"]?.string
         else { throw VoiceJoinError.badAnswer("no sha-256 fingerprint") }
         return VoiceTransportRemote(
             usernameFragment: ufrag, password: password, candidates: candidates, fingerprint: fingerprint)
+    }
+
+    /// Resolves a server candidate through Darwin's `getaddrinfo` with `AF_UNSPEC` and no
+    /// `AI_NUMERICHOST` (Apple TN2418 / RFC 7050), so on IPv6-only NAT64 networks (including
+    /// Apple App Review) iOS synthesizes a reachable IPv6/NAT64 address from an announced IPv4
+    /// candidate automatically.
+    nonisolated static func synthesizeAddresses(host: String, port: Int, tcp: Bool) -> [String] {
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = tcp ? SOCK_STREAM : SOCK_DGRAM
+        hints.ai_protocol = tcp ? IPPROTO_TCP : IPPROTO_UDP
+        hints.ai_flags = 0
+
+        var result: UnsafeMutablePointer<addrinfo>?
+        let status = getaddrinfo(host, String(port), &hints, &result)
+        defer { if let result { freeaddrinfo(result) } }
+
+        var resolved: [String] = []
+        if status == 0 {
+            var cursor = result
+            while let info = cursor?.pointee {
+                if let formatted = formatSockAddr(info.ai_addr, family: info.ai_family, port: port),
+                   !resolved.contains(formatted)
+                {
+                    resolved.append(formatted)
+                }
+                cursor = info.ai_next
+            }
+        }
+        if resolved.isEmpty {
+            let bracketed = host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+            return [bracketed]
+        }
+        return resolved
+    }
+
+    private nonisolated static func formatSockAddr(_ addr: UnsafeMutablePointer<sockaddr>?, family: Int32, port: Int) -> String? {
+        guard let addr else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        if family == AF_INET {
+            var sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            guard inet_ntop(AF_INET, &sin, &buffer, socklen_t(buffer.count)) != nil else { return nil }
+            let ip = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            return "\(ip):\(port)"
+        }
+        if family == AF_INET6 {
+            var sin6 = addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+            guard inet_ntop(AF_INET6, &sin6, &buffer, socklen_t(buffer.count)) != nil else { return nil }
+            let ip = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            return "[\(ip)]:\(port)"
+        }
+        return nil
     }
 
     private func watchConnecting(_ id: String) {

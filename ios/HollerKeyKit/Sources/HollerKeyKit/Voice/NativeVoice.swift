@@ -416,7 +416,8 @@ public final class NativeVoice: VoiceEngine {
                 let received = VoiceTelemetry.received(session.received)
                 let telemetry = VoiceTelemetry(
                     epoch: self.epoch?.epoch, leaf: self.epoch?.leaf, secret: self.isLocked, bitrate: self.bitrate,
-                    loss: received.loss, jitter: received.jitter)
+                    loss: received.loss, jitter: received.jitter, roundTrip: session.roundTripMs,
+                    transport: session.activeTransport)
                 if telemetry != self.telemetry { self.telemetry = telemetry }
             }
         }

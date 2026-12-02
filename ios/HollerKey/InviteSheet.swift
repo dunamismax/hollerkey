@@ -98,13 +98,11 @@ struct InviteSheet: View {
     private var qr: some View {
         Group {
             if let image = QRCode.image(invites.shown.absoluteString, scale: 6) {
-                Image(decorative: image, scale: 1)
+                Image(image, scale: 1, label: Text("QR code of this room’s link"))
                     .interpolation(.none)
                     .resizable()
                     .aspectRatio(1, contentMode: .fit)
                     .frame(width: 220, height: 220)
-                    .accessibilityLabel("QR code of this room’s link")
-                    .accessibilityAddTraits(.isImage)
                     .accessibilityIdentifier("invite.qr")
             }
         }

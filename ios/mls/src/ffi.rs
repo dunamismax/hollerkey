@@ -438,8 +438,9 @@ struct CallbackSink {
     state: HkStateFn,
 }
 
-// The caller promises `context` may be used from the transport's thread.
+// The caller promises `context` may be used from the transport's threads.
 unsafe impl Send for CallbackSink {}
+unsafe impl Sync for CallbackSink {}
 
 impl transport::Sink for CallbackSink {
     fn packet(&self, packet: transport::Packet<'_>) {
@@ -501,11 +502,7 @@ pub unsafe extern "C" fn hk_transport_open(
         )?
         .lines()
         .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            line.trim()
-                .parse()
-                .map_err(|_| Error(format!("`{line}` is not a socket address")))
-        })
+        .map(transport::parse_candidate)
         .collect::<Result<Vec<_>, _>>()?;
         let fingerprint = text(
             unsafe { input(fingerprint, fingerprint_len) },
@@ -612,4 +609,26 @@ pub unsafe extern "C" fn hk_transport_restart_ice(
         transport.restart_ice(ufrag, pwd)
     })();
     unsafe { finish(result, error) }
+}
+
+/// Latest RTCP / STUN round-trip time in milliseconds, or -1 if not yet measured.
+///
+/// # Safety
+/// `transport` must be a live transport.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_rtt_ms(transport: *const Transport) -> i32 {
+    unsafe { &*transport }
+        .rtt_ms()
+        .map_or(-1, |ms| ms.min(i32::MAX as u32) as i32)
+}
+
+/// Active transport protocol: 0 unknown, 1 UDP, 2 TCP.
+///
+/// # Safety
+/// `transport` must be a live transport.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hk_transport_protocol(transport: *const Transport) -> u32 {
+    unsafe { &*transport }
+        .active_protocol()
+        .map_or(0, |proto| proto as u32)
 }

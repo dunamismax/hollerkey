@@ -79,9 +79,10 @@ typedef void (*HkPacketFn)(void *context, uint32_t ssrc, uint64_t seq, uint32_t 
 typedef void (*HkStateFn)(void *context, uint32_t state);
 
 // From transport.create's answer: the ICE username fragment and password, the
-// UDP candidates as socket addresses one a line ("1.2.3.4:3479", "[::1]:3479"),
-// best first, and the sha-256 DTLS fingerprint ("AB:CD:..."). `local_fingerprint`
-// is this side's, for transport.connect with role "client".
+// UDP and passive TCP candidates one a line ("udp 1.2.3.4:3479",
+// "tcp [::1]:3479", or bare "1.2.3.4:3479" for UDP), best first, and the
+// sha-256 DTLS fingerprint ("AB:CD:..."). `local_fingerprint` is this side's,
+// for transport.connect with role "client".
 int32_t hk_transport_open(const uint8_t *ufrag, size_t ufrag_len,
                           const uint8_t *pwd, size_t pwd_len,
                           const uint8_t *candidates, size_t candidates_len,
@@ -103,5 +104,9 @@ void hk_transport_remove_receiver(const HkTransport *transport, uint32_t ssrc);
 int32_t hk_transport_restart_ice(const HkTransport *transport,
                                  const uint8_t *ufrag, size_t ufrag_len,
                                  const uint8_t *pwd, size_t pwd_len, HkBytes *error);
+// Most recent RTCP / STUN RTT in milliseconds, or -1 if not measured yet.
+int32_t hk_transport_rtt_ms(const HkTransport *transport);
+// Active nominated protocol: 0 unknown, 1 UDP, 2 TCP.
+uint32_t hk_transport_protocol(const HkTransport *transport);
 
 #endif

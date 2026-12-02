@@ -56,16 +56,38 @@ struct VoiceSessionTests {
                     .object(["algorithm": .string("sha-256"), "value": .string("0A:1B")]),
                 ]),
             ]))
-        let remote = try VoiceSession.remote(info)
+        let remote = try VoiceSession.remote(info) { host, port, _ in
+            [host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"]
+        }
         #expect(remote.usernameFragment == "ufrag")
         #expect(remote.password == "pwd")
-        // UDP only, best first; an IPv6 address in brackets.
-        #expect(remote.candidates == ["203.0.113.9:3479", "[2001:db8::9]:3479"])
+        // UDP first (best priority first), then passive TCP; IPv6 in brackets.
+        #expect(remote.candidates == ["udp 203.0.113.9:3479", "udp [2001:db8::9]:3479", "tcp 203.0.113.9:3479"])
         #expect(remote.fingerprint == "0A:1B")
 
-        var noUdp = info
-        noUdp.iceCandidates = [info.iceCandidates[0]]
-        #expect(throws: VoiceJoinError.self) { try VoiceSession.remote(noUdp) }
+        // NAT64 synthesis turns an announced IPv4 candidate into a synthesized IPv6 address.
+        let nat64 = try VoiceSession.remote(info) { host, port, _ in
+            host == "203.0.113.9" ? ["[64:ff9b::cb00:7109]:\(port)"] : ["[\(host)]:\(port)"]
+        }
+        #expect(
+            nat64.candidates == [
+                "udp [64:ff9b::cb00:7109]:3479", "udp [2001:db8::9]:3479", "tcp [64:ff9b::cb00:7109]:3479",
+            ])
+
+        // Real getaddrinfo resolution preserves loopback IPv4 and IPv6 addresses.
+        #expect(VoiceSession.synthesizeAddresses(host: "127.0.0.1", port: 3479, tcp: false) == ["127.0.0.1:3479"])
+        #expect(VoiceSession.synthesizeAddresses(host: "::1", port: 3479, tcp: true) == ["[::1]:3479"])
+
+        // A TCP-only server answer is valid (passive ICE-TCP fallback).
+        var tcpOnly = info
+        tcpOnly.iceCandidates = [info.iceCandidates[0]]
+        let tcpRemote = try VoiceSession.remote(tcpOnly) { host, port, _ in ["\(host):\(port)"] }
+        #expect(tcpRemote.candidates == ["tcp 203.0.113.9:3479"])
+
+        // No usable candidates at all is refused.
+        var noCandidates = info
+        noCandidates.iceCandidates = []
+        #expect(throws: VoiceJoinError.self) { try VoiceSession.remote(noCandidates) }
         var noSha256 = info
         noSha256.dtlsParameters = .object(["fingerprints": .array([])])
         #expect(throws: VoiceJoinError.self) { try VoiceSession.remote(noSha256) }

@@ -70,11 +70,10 @@ public struct ReceiveStats: Sendable, Equatable {
     public var jitterMs: Double { jitter / Self.clockRate * 1000 }
 }
 
-/// The telemetry drawer's figures (the page's `Telemetry`, P3.3b), as the app measures
+/// The telemetry drawer's figures (the page's `Telemetry`, P3.3b, P5.3b), as the app measures
 /// them: the group's epoch and this device's leaf, whether a Room Secret is bound in, the
-/// Opus bitrate asked for, and what this device receives: loss and jitter over every
-/// stream heard. The round trip needs RTCP, which the app's transport does not read yet,
-/// so it is nil; the app's transport offers UDP alone (docs/voice.md).
+/// Opus bitrate asked for, loss and jitter over every stream heard, RTCP/STUN round-trip time,
+/// and the active transport (`UDP` or `TCP`).
 public struct VoiceTelemetry: Sendable, Equatable {
     public var epoch: UInt64?
     public var leaf: Int?

@@ -87,10 +87,8 @@ fn run(
         ["open", ufrag, pwd, candidates, fingerprint] => {
             let candidates = candidates
                 .split(',')
-                .map(|one| {
-                    one.parse()
-                        .map_err(|_| Error(format!("`{one}` is not an address")))
-                })
+                .filter(|one| !one.trim().is_empty())
+                .map(transport::parse_candidate)
                 .collect::<Result<Vec<_>, _>>()?;
             let digest = transport::fingerprint_bytes(fingerprint)
                 .ok_or_else(|| Error("bad fingerprint".into()))?;
@@ -104,6 +102,17 @@ fn run(
             let mine = transport::fingerprint_text(opened.fingerprint().1);
             *transport = Some(opened);
             Ok(mine)
+        }
+        ["stats"] => {
+            live(transport)?;
+            let live_t = transport.as_ref().unwrap();
+            let proto = match live_t.active_protocol() {
+                Some(transport::CandidateProto::Udp) => "udp",
+                Some(transport::CandidateProto::Tcp) => "tcp",
+                None => "none",
+            };
+            let rtt = live_t.rtt_ms().map_or(-1, |ms| ms as i64);
+            Ok(format!("{proto}\t{rtt}"))
         }
         ["sender", ssrc] => {
             live(transport)?;

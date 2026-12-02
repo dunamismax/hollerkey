@@ -13,7 +13,7 @@ import Synchronization
 public struct VoiceTransportRemote: Equatable, Sendable {
     public var usernameFragment: String
     public var password: String
-    /// UDP candidates as socket addresses (`1.2.3.4:3479`, `[::1]:3479`), best first.
+    /// UDP and passive TCP candidates (`udp 1.2.3.4:3479`, `tcp [::1]:3479`, or bare `1.2.3.4:3479` for UDP), best first.
     public var candidates: [String]
     /// The `sha-256` fingerprint, as mediasoup writes it (`AB:CD:…`).
     public var fingerprint: String
@@ -23,6 +23,18 @@ public struct VoiceTransportRemote: Equatable, Sendable {
         self.password = password
         self.candidates = candidates
         self.fingerprint = fingerprint
+    }
+}
+
+public enum VoiceTransportProtocol: UInt32, Sendable {
+    case udp = 1
+    case tcp = 2
+
+    public var label: String {
+        switch self {
+        case .udp: "UDP"
+        case .tcp: "TCP"
+        }
     }
 }
 
@@ -166,6 +178,23 @@ public final class VoiceTransport: Sendable {
                 }
             }
             try Self.check(status, error)
+        }
+    }
+
+    /// Most recent RTCP / STUN round-trip time in milliseconds, or nil before measured.
+    public var roundTripMs: Int? {
+        handle.withLock { handle in
+            guard let pointer = handle.pointer else { return nil }
+            let ms = hk_transport_rtt_ms(pointer)
+            return ms >= 0 ? Int(ms) : nil
+        }
+    }
+
+    /// Active nominated transport protocol (`UDP` or `TCP`), or nil before connected.
+    public var activeProtocol: VoiceTransportProtocol? {
+        handle.withLock { handle in
+            guard let pointer = handle.pointer else { return nil }
+            return VoiceTransportProtocol(rawValue: hk_transport_protocol(pointer))
         }
     }
 

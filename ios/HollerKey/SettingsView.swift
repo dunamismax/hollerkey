@@ -106,9 +106,11 @@ struct SettingsView: View {
     }
 
     private func serverRow(_ server: Server) -> some View {
-        HStack {
+        let spoken = Self.spokenServer(server)
+        return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.name)
+                    .accessibilityLabel(spoken)
                 if server == current {
                     Text("The console is on it").font(.system(size: Metrics.textXS)).foregroundStyle(Palette.mist.text)
                 }
@@ -120,13 +122,25 @@ struct SettingsView: View {
                     forget(server)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Forget \(server.name)")
+                .accessibilityLabel("Forget \(spoken)")
                 .accessibilityIdentifier("settings.forgetServer")
             }
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.server")
+    }
+
+    /// Human-readable server description for VoiceOver and XCUITest's readability audit:
+    /// raw dotted hostnames (`hollerkey.com`) and IP:port literals (`127.0.0.1:4386`)
+    /// are flagged as non-human-readable identifiers unless spoken as words.
+    private static func spokenServer(_ server: Server) -> String {
+        if server == .live { return "HollerKey default server" }
+        let words = server.name
+            .replacingOccurrences(of: ":", with: " port ")
+            .replacingOccurrences(of: ".", with: " dot ")
+            .replacingOccurrences(of: "-", with: " ")
+        return "Server \(words)"
     }
 }
 

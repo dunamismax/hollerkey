@@ -2,7 +2,7 @@
 
 HollerKey's voice, crypto, server, deploy, test and CI foundation came from the owner's RiverMind Poker (`/Users/sawyer/github/rivermind-poker`), which keeps changing. This file records how far HollerKey has reviewed it, and what became of each relevant commit, so a fix or a hard-won pitfall there is not missed here.
 
-**Last reviewed:** `3296d94` (2026-12-02, "Record the deploy of 423d005").
+**Last reviewed:** `36ba12f` (2026-12-02, "Play LBR against the searching heads-up bot (P5.8)").
 
 ## How to check
 
@@ -23,6 +23,12 @@ For each listed commit, add a line below, newest review first: its short hash, s
 A commit outside the inherited paths needs a line only when it carries something HollerKey should mirror, such as a process step in RiverMind's `BUILD.md`. Then move **Last reviewed** to the newest commit you triaged and commit this file with the work it caused, or alone. When nothing is listed, move **Last reviewed** forward anyway and skip the ledger line.
 
 ## Ledger
+
+### Reviewed 2026-12-02: `3296d94`..`36ba12f`
+
+| Commit | Subject | Outcome |
+| --- | --- | --- |
+| `36ba12f` | Play LBR against the searching heads-up bot (P5.8) | **skipped**: poker bot LBR evaluation; its `AGENTS.md` line names bot commands alone. |
 
 ### Reviewed 2026-12-02 (owner's request: "voice features and code"): `4fda152`..`3296d94`
 

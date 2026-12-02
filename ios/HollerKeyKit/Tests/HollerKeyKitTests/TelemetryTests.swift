@@ -68,11 +68,13 @@ import Testing
         #expect(loss == 9.0 / 199.0)
         #expect(jitter == Int(b.jitterMs.rounded()))
         let shown = VoiceTelemetry(
-            epoch: 7, leaf: 2, secret: true, bitrate: 48_000, loss: loss, jitter: jitter)
+            epoch: 7, leaf: 2, secret: true, bitrate: 48_000, loss: loss, jitter: jitter, roundTrip: 24,
+            transport: "TCP")
         #expect(shown.epochText == "7 (leaf 2)")
         #expect(shown.lossText == "4.5%")
-        #expect(shown.roundTripText == "—")
-        #expect(shown.transport == "UDP")
+        #expect(shown.roundTripText == "24 ms")
+        #expect(shown.transport == "TCP")
         #expect(VoiceTelemetry(bitrate: 64_000).jitterText == "—")
+        #expect(VoiceTelemetry(bitrate: 64_000).roundTripText == "—")
     }
 }

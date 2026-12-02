@@ -15,6 +15,10 @@ BUILD.md tracks whatever is still open. Commit hashes refer to `main`.
 
 <!-- newest entries go directly below this line -->
 
+### 2026-12-02 · A handoff entry moved out of BUILD.md (`P5.3b`)
+
+**2026-12-01 · The app's voice cross-play passes; three app bugs fixed; build 3 (`P5.6a`; the owner's request).** After build 2 went up, the owner asked for the voice-join failure to be fixed here. It was four test faults hiding three app bugs. Test faults: a fresh install's microphone prompt nobody answered; the browsers' `span.font-semibold` locator for the app's row (a `member-open` button since `P3.3a`), which hung every mode's browser side for 12 minutes; a WebKit that left before the app could show the group's code; and the audio hook's "Open in HollerKey?" dialog, which never came in voice (now a Darwin notification). App bugs: in a Call or a Meeting the app never sent audio; the audio session owner's callbacks went to a throwaway engine made by SwiftUI's rebuilds, so an interruption never reached the real one; and an interruption reset the key as if the socket had dropped, keeping the floor on the server. All five modes pass on the final code; see `P5.6a`. **Build 2 on TestFlight has these bugs: nobody hears it in a Group Call or Meeting.** Build 3 is committed with `build-3.json`, then uploaded at the owner's word: internal testers have it; it is in `Friends` but waits to be submitted until build 2's Beta App Review completes (one build of a version in review at a time). **Next:** submit build 3 once build 2's review clears; `P5.3b`.
+
 ### 2026-12-02 · `P4.2b`, `P6.1` and a handoff entry moved out of BUILD.md (plan streamlining, `D-20`)
 
 - [x] **P4.2b · Native QR scanner and spoken-code join in the app** · Depends on: P4.2, P2.2 · *Split from `P4.2` (`D-19`); real-camera iPhone check consolidated into `P6.3` (`D-20`)*

@@ -48,14 +48,22 @@ final class InviteSheetUITests: XCTestCase {
         XCTAssertEqual(said.label, "Saved as CH 1.")
         app.buttons["invite.done"].tap()
 
-        // Back on the console the dial holds it.
+        // Back on the console the dial holds it (below the console keys on phones, inside a LazyVGrid).
         app.buttons["room.leave"].tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["console.ready"].firstMatch.waitForExistence(timeout: UIWait.screen),
+            "console did not reappear after leaving room")
         let preset = app.buttons["dial.preset"]
-        XCTAssertTrue(preset.waitForExistence(timeout: UIWait.screen), "the dial does not hold it")
+        for _ in 0..<5 where !preset.exists { app.swipeUp() }
+        XCTAssertTrue(preset.waitForExistence(timeout: UIWait.sheet), "the dial does not hold it")
         XCTAssertTrue(preset.label.hasPrefix("CH 1, Channel "), "the preset says \(preset.label)")
         // Forgotten, and the dial is gone with its last channel.
-        app.buttons["dial.edit"].tap()
-        app.buttons["dial.forget"].tap()
+        let edit = app.buttons["dial.edit"]
+        for _ in 0..<3 where !edit.isHittable { app.swipeUp() }
+        edit.tap()
+        let forget = app.buttons["dial.forget"]
+        for _ in 0..<3 where !forget.exists || !forget.isHittable { app.swipeUp() }
+        forget.tap()
         XCTAssertTrue(preset.waitForNonExistence(timeout: UIWait.sheet), "the preset stayed")
         XCTAssertFalse(app.descendants(matching: .any)["console.dial"].exists, "an empty dial is shown")
     }
