@@ -101,10 +101,10 @@
 		<h2 id="device" class={HEADING}>On your device</h2>
 		<p>
 			Your settings (microphone, sounds, keys and the like), each person’s volume, and the channels
-			on your dial stay in your browser’s own storage, or on the phone, and are never sent. The
-			iPhone app keeps a diagnostics log of voice’s events on the phone alone, which it never sends;
-			you can copy it yourself. The app tells the server its build number, the same for every copy
-			of that build, so older builds keep working.
+			and local nicknames on your dial stay in your browser’s own storage, or on your iPhone or
+			iPad, and are never sent. The iPhone and iPad app keeps a diagnostics log of voice’s events on
+			the device alone, which it never sends; you can copy it yourself. The app tells the server its
+			build number, the same for every copy of that build, so older builds keep working.
 		</p>
 	</section>
 

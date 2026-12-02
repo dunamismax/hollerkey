@@ -17,7 +17,8 @@
 		<ul class={LIST}>
 			<li>
 				Open the whole link you were sent. A link that ends in <span class="font-mono">#k=</span> and
-				a secret needs that part too, or the room’s voice will not open for you.
+				a secret needs that part too, or the room’s voice will not open for you. If a room uses a spoken
+				passphrase, tap “Have a passphrase?” before joining voice.
 			</li>
 			<li>
 				A spoken code goes into the console’s “Channel code or link” field. A code that says nothing
@@ -56,8 +57,10 @@
 	<section aria-labelledby="code" class="flex flex-col gap-3">
 		<h2 id="code" class={HEADING}>The safety code</h2>
 		<p>
-			If the four words differ between two people, or the room warns that someone is in its
-			encryption who is not in the room, stop talking and start a new room with a fresh link. See
+			Tap the <strong class="text-paper">Encrypted · Signal</strong> pill at the top of any room to
+			see its four-word safety code and live connection telemetry. If the four words differ between
+			two people, or the room warns that someone is in its encryption who is not in the room, stop
+			talking and start a new room with a fresh link. See
 			<a href={resolve('/security')}>Security</a>.
 		</p>
 	</section>
