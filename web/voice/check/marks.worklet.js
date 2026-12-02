@@ -1,4 +1,4 @@
-// AudioWorklet processors for the voice measurements (P1.6, ported from RiverMind Poker; delay.ts).
+// AudioWorklet processors for the voice measurements (P1.6, delay.ts).
 // `marks-source` plays marks at set intervals and says when each one started;
 // `marks-ear` says when it hears one start. Both read the wall clock on the
 // audio thread, in the block the sample is in, so the two ends of a call on

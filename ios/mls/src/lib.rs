@@ -1,8 +1,6 @@
 // One member's side of a room's voice group, for the iPhone and iPad app
 // (P5.1): the same design as the site's `web/src/lib/voice/group.ts`, on
 // mls-rs instead of ts-mls, so that an app and a page are members of one group.
-// Ported from RiverMind Poker's table voice.
-//
 //   - The first person creates the group, naming the voice service as its one
 //     external sender. Everyone after joins by an external commit from the
 //     GroupInfo the service holds.

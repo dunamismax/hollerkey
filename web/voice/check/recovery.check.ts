@@ -1,4 +1,4 @@
-// What brings a room's voice back by itself (P1.6, ported from RiverMind Poker),
+// What brings a room's voice back by itself (P1.6),
 // one engine a project: a
 // media worker that dies, a network that goes away and comes back as another,
 // and a service with no room left, each through the site's own VoiceRoom on a voice service of the check's own.

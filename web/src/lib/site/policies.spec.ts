@@ -20,7 +20,7 @@ import {
 } from './policies.ts';
 
 // What the privacy policy, the terms and the support page state must be what
-// the code does (P3.5, as RiverMind's policies.spec.ts).
+// the code does (P3.5).
 describe('the facts the policies state', () => {
 	it('gives the identity’s life and its erasure as the server keeps them', () => {
 		expect(SESSION_DAYS * 24 * 3600).toBe(SESSION_SECONDS);

@@ -96,7 +96,7 @@ LockPersonality=true
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
-# Beyond the web unit's sandbox, as RiverMind's voice unit has it: only the
+# Beyond the web unit's sandbox: only the
 # system calls a service needs, no view of other processes or of /proc beyond
 # its own, and a user namespace in which it is nobody on the host. After a Node
 # or mediasoup bump, try real UDP and TCP calls and a worker SIGKILL under a

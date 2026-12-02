@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The terms (P3.5, in RiverMind's plain style, Q-20): free software as it
-	// is, voice for adults, and how reports work (Q-19).
+	// The terms (P3.5, in plain words, Q-20): free software as it is, voice
+	// for adults, and how reports work (Q-19).
 	import { resolve } from '$app/paths';
 	import PublicPage from '#lib/site/PublicPage.svelte';
 	import {
@@ -12,6 +12,9 @@
 		SUSPENSION_HOURS
 	} from '#lib/site/policies.ts';
 	import { HEADING, LIST } from '#lib/site/text.ts';
+
+	// Written by scripts/third-party.js with every client build (P7.2).
+	const NOTICES = '/third-party-notices.txt';
 </script>
 
 <PublicPage path="/terms">
@@ -27,6 +30,10 @@
 			service at hollerkey.com is run by one person in their own time. It comes as it is, with no
 			promise that it will always be up, or that a room will always connect. Do not rely on it for
 			an emergency: call your local emergency number.
+		</p>
+		<p>
+			The free code its pages are built with, and each one’s licence, are in its
+			<a href={NOTICES} rel="external">third-party notices</a>.
 		</p>
 	</section>
 

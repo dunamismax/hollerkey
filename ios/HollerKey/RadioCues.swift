@@ -2,8 +2,8 @@ import AVFoundation
 import HollerKeyKit
 
 /// The radio's cues (P4.3a): each rendered once from earcons.ts's recipes (`Earcons`), off
-/// the main thread at launch, so a cue sounds at once and entering a room never stalls
-/// (RiverMind `dc129b5`). In voice a cue plays through the voice engine's own output, where
+/// the main thread at launch, so a cue sounds at once and entering a room never stalls.
+/// In voice a cue plays through the voice engine's own output, where
 /// the voice processing keeps it out of what is sent; out of voice through a small engine of
 /// its own, under the ambient session the app's one owner sets and activates
 /// (`VoiceAudioSession.readyForCues`): nothing here sets a category or activates the session

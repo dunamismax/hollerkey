@@ -1,4 +1,4 @@
-// Stronger noise suppression for voice (P1.5, ported from RiverMind Poker):
+// Stronger noise suppression for voice (P1.5):
 // RNNoise, built to WebAssembly, in an AudioWorklet between the microphone and
 // what the page encodes and seals (processing.ts puts it there, before the
 // noise gate). It runs in the speaker's browser before encryption, so it
@@ -44,7 +44,7 @@ export async function rnnoiseNode(
 	// a stereo microphone as two channels, cleans the first and leaves the
 	// second silent, and the two are then mixed down to half the level: a voice
 	// 6 dB quieter than it was, on any microphone the browser gives as stereo
-	// (RiverMind's capture measure found it).
+	// (a capture measure found it).
 	node.channelCount = 1;
 	node.channelCountMode = 'explicit';
 	node.channelInterpretation = 'speakers';

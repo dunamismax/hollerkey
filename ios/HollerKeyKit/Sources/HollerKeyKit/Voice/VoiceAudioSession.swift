@@ -24,7 +24,7 @@ public protocol AudioSessionControl: AnyObject {
     func setActive(_ active: Bool) throws
 }
 
-/// The app's one owner of the phone's audio session (P5.3; RiverMind `bebbdeb`: two
+/// The app's one owner of the phone's audio session (P5.3; two
 /// owners in one app interrupted each other the moment remote audio played, and both
 /// iPhones left voice within a second). Every call on `AVAudioSession` in the app is made
 /// through this type and `SystemAudioSession`, and `ios/test.sh package` fails if

@@ -1,5 +1,4 @@
-// What a room hears through a network that loses and delays packets (P1.6,
-// ported from RiverMind Poker):
+// What a room hears through a network that loses and delays packets (P1.6):
 // two people in each engine, one playing recorded speech to the other through
 // a network that drops a share of the packets and holds the rest 30 ms, give
 // or take 30. Run with `pnpm voice:measure loss`; the figures go in

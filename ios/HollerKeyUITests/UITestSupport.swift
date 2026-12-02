@@ -1,7 +1,7 @@
 import XCTest
 
-/// How long the UI tests wait (P4.1, sized as RiverMind Poker's were after its CI). CI's
-/// macOS runner is sometimes many times slower than this Mac: RiverMind's once took 23 s
+/// How long the UI tests wait (P4.1, sized for CI). CI's
+/// macOS runner is sometimes many times slower than this Mac: one once took 23 s
 /// to set up a launch's automation session, and 50 s for one accessibility snapshot.
 /// A wait returns as soon as its element comes, so a long one costs only a failing test.
 enum UIWait {
@@ -28,7 +28,7 @@ extension XCUIApplication {
     }
 
     /// Taps `button` until `target` is there, three times at most. A tap can land on a
-    /// banner from the system over the app's bar (RiverMind's CI simulator showed “Ready for
+    /// banner from the system over the app's bar (a CI simulator once showed “Ready for
     /// Apple Intelligence” there, and a tap opened Settings), so the app is brought
     /// back to the front before each try, and a banner is waited out.
     @discardableResult

@@ -1,6 +1,5 @@
 /**
- * Safety records (P2.5a), ported from RiverMind Poker's `safety.ts` (P4.5,
- * P4C.8) and reshaped for rooms.
+ * Safety records (P2.5a).
  *
  * - **Mute and block** (`guest_relations`). A mute is the muter's own: their
  *   page and app turn the person down to silence and nothing else changes. A

@@ -1,8 +1,7 @@
 import HollerKeyKit
 import SwiftUI
 
-/// An invite opened while the app is in a room (P4.2, after RiverMind Poker's card over its
-/// table): over the room, which stays as it is underneath, it names where the invite goes
+/// An invite opened while the app is in a room (P4.2): over the room, which stays as it is underneath, it names where the invite goes
 /// and offers "Leave and join" or "Stay here". Nothing leaves the room until the person
 /// chooses.
 struct InviteCard: View {

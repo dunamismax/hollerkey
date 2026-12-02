@@ -3,8 +3,6 @@
 // drawing data, and the app's icons, accent and launch colour, all written from
 // the same sources as the site's own art so the two cannot drift. `pnpm art`
 // writes them beside the site's art, and art.spec.ts fails on a file that drifts.
-// Ported from RiverMind Poker's generator of the same name.
-//
 // The sprites are not copied as SVG files. Each SVG ui.js draws is read back
 // here into a list of shapes (a path, a rect, a circle or an ellipse, with its
 // transform, fill and stroke as SVG works them out), and that list is written

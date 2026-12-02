@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Walkie-Talkie screen on every screen (P4.3a, after RiverMind Poker's `210c120`):
+/// The Walkie-Talkie screen on every screen (P4.3a):
 /// upright and held sideways, on an iPhone and an iPad, and on an iPad in the windows Split
 /// View and Stage Manager give it. In a channel of two on the debug build's silent voice,
 /// the talk key, every control, the lamps, the status line and the member strip are on the

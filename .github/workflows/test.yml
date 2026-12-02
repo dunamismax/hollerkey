@@ -176,7 +176,7 @@ jobs:
           retention-days: 7
 
   # The iPhone and iPad app (Phase 4, docs/ios.md), in two jobs from the start
-  # (RiverMind Poker's D-27 split, D-18). GitHub's newest stable runner has Xcode
+  # (D-18). GitHub's newest stable runner has Xcode
   # 26.6 and iOS 26.5, not the Xcode 27.2 this Mac has; 26.6 is pinned, which
   # also proves the app builds with Swift 6.2 for its oldest iOS, 26. Warnings
   # fail the build.
@@ -282,7 +282,7 @@ jobs:
             ios/DerivedData/logs/
           retention-days: 7
 
-  # ios-mls (P5.1, RiverMind's D-27 split, D-18): the app's MLS member, mls-rs
+  # ios-mls (P5.1, D-18): the app's MLS member, mls-rs
   # in ios/mls. pnpm voice:mls plays it against ts-mls (group.ts) under the
   # voice service's delivery rules for some 20,000 group steps, Room Secret
   # rooms included; build-apple.sh builds it for an iPhone, the Simulator and

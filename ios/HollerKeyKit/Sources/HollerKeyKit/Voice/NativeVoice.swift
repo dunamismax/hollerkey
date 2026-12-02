@@ -156,7 +156,7 @@ public final class NativeVoice: VoiceEngine {
     }
 
     /// The app went to the background. Until it has background audio (P5.4), it leaves
-    /// voice cleanly rather than sit in a room the system has silenced (RiverMind Q-16).
+    /// voice cleanly rather than sit in a room the system has silenced.
     public func backgrounded() {
         guard phase != .out else { return }
         diary?.note(.backgrounded)

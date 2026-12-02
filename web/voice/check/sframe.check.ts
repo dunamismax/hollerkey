@@ -1,4 +1,4 @@
-// SFrame and its worker in a real browser (P1.1, ported from RiverMind Poker),
+// SFrame and its worker in a real browser (P1.1),
 // one engine a project. The
 // vectors Vitest holds sframe.ts to under Node are run on each engine's own
 // WebCrypto, and a WebRTC call is sent through the worker, built and served as

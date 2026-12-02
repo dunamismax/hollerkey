@@ -80,6 +80,15 @@ test('the privacy page and terms say what the code does', async ({ page }) => {
 	await expect(page.getByRole('main')).toContainText(
 		'If 3 people report the same person from 3 different rooms and 3 different networks within 24 hours'
 	);
+	// The notices of the packages the pages bundle, which the terms link (P7.2).
+	await expect(page.getByRole('link', { name: 'third-party notices' })).toHaveAttribute(
+		'href',
+		'/third-party-notices.txt'
+	);
+	const notices = await page.request.get('/third-party-notices.txt');
+	expect(notices.status()).toBe(200);
+	expect(notices.headers()['content-type']).toMatch(/^text\/plain/);
+	expect(await notices.text()).toContain('== mediasoup-client ');
 	await page.goto('/support');
 	await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
 		'href',

@@ -2,11 +2,9 @@ import GameController
 import HollerKeyKit
 import UIKit
 
-/// A hardware keyboard's keys on the room screen (P4.3a, ported from RiverMind Poker's
-/// `TalkKeyReader`, `b96252e`): Space or V held talks, D deafens, M mutes in a Call. A
+/// A hardware keyboard's keys on the room screen (P4.3a): Space or V held talks, D deafens, M mutes in a Call. A
 /// SwiftUI shortcut acts on a key's press alone, and no UIKit responder in a SwiftUI screen
-/// gets presses while nothing holds the focus (RiverMind found a recognizer on the window saw
-/// none), so the keys are read from the GameController keyboard, which reports every key
+/// gets presses while nothing holds the focus (a recognizer on the window saw none), so the keys are read from the GameController keyboard, which reports every key
 /// going down and coming up whatever has the focus.
 ///
 /// Whatever ends a hold (the key's release, the keyboard going away, a text field taking

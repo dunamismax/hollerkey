@@ -96,7 +96,7 @@ struct HollerKeyApp: App {
 
     /// The app's screens, or in a debug build given `HOLLERKEY_WINDOW=WxH` the same in a
     /// window of that size at the screen's top left, as Split View and Stage Manager give it,
-    /// for `LayoutUITests` (P4.3a, RiverMind `210c120`).
+    /// for `LayoutUITests` (P4.3a).
     @ViewBuilder private var windowed: some View {
         #if DEBUG
             if let size = Self.window {
@@ -241,7 +241,7 @@ struct HollerKeyApp: App {
 
     /// The app's request timeout: 15 s, or in a debug build against a server on this Mac (the
     /// UI tests) `HOLLERKEY_REQUEST_TIMEOUT` seconds or 60, since CI's macOS runner once took
-    /// longer than 15 s to answer (RiverMind `31a1977`).
+    /// longer than 15 s to answer.
     static func requestTimeout(for server: Server) -> TimeInterval {
         #if DEBUG
             if server.origin.scheme == "http" {

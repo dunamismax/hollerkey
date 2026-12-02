@@ -1,4 +1,4 @@
-// The owner's counts (P6.2, from RiverMind a262910): what the live server and its
+// The owner's counts (P6.2): what the live server and its
 // voice service have seen, as numbers and never as who. `node build/counts.js`
 // reads them through the admin socket (server/admin.ts) as root on ubuntu-vm, and
 // deploy/update.sh prints them after each deploy. There is no third-party

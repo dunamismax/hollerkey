@@ -1,5 +1,4 @@
-// The browsers' side of the app's voice cross-play (P5.6a, ported from RiverMind
-// Poker's), run by ios/voice-crossplay.sh beside the app's VoiceCrossPlayUITests in
+// The browsers' side of the app's voice cross-play (P5.6a), run by ios/voice-crossplay.sh beside the app's VoiceCrossPlayUITests in
 // the Simulator. It starts the site as the live host runs it (voice-site.ts), with the
 // voice service from the source and a listener at the SFU that holds no key
 // (voice/check/tap-server.ts); puts a person in Chromium, Firefox and WebKit in one

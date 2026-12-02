@@ -1,5 +1,5 @@
-// What full voice rooms cost a machine's media worker (P1.6, ported from
-// RiverMind Poker): `pnpm voice:load`.
+// What full voice rooms cost a machine's media worker (P1.6):
+// `pnpm voice:load`.
 //
 //   node scripts/voice-load.ts [--rooms 1,2,4,8] [--people 4,16,50]
 //                              [--talking 16,2] [--seconds 15] [--worker-bin PATH]

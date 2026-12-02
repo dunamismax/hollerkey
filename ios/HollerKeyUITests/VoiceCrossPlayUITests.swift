@@ -1,7 +1,7 @@
 import XCTest
 
 /// Voice between the app in the Simulator and people in Chromium, Firefox and WebKit
-/// (P5.6a, ported from RiverMind Poker's), run by `ios/voice-crossplay.sh`, which makes the
+/// (P5.6a), run by `ios/voice-crossplay.sh`, which makes the
 /// room in the browsers (`web/e2e/app-voice.crossplay.ts`), puts them in its voice through
 /// a voice service with a listener at the SFU that holds no key, and hands this test the
 /// room's link. The app joins on a tone (`HOLLERKEY_VOICE_TONE`: the Simulator's microphone

@@ -17,7 +17,7 @@ import {
 } from './voice.svelte.ts';
 
 // RoomVoice against stand-ins for the voice room, the microphone and playback:
-// what it sends, what it shows, and what RiverMind's two-iPhone fix asks of it.
+// what it sends, what it shows, and what two real iPhones taught it.
 
 class FakeTrack extends EventTarget {
 	readyState: 'live' | 'ended' = 'live';

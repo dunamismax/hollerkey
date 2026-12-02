@@ -18,10 +18,12 @@ none='quick=false e2e=false voice=false ios_package=false ios_ui=false mls=false
 every='quick=true e2e=true voice=true ios_package=true ios_ui=true mls=true'
 
 expect "$none" BUILD.md
-expect "$none" BUILD.md AGENTS.md docs/upstream.md docs/build-history.md licenses/ts-mls.txt LICENSE
+expect "$none" BUILD.md AGENTS.md docs/voice.md docs/build-history.md licenses/ts-mls.txt LICENSE
 expect "$none" ''
 expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' deploy/update.sh
-expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' scripts/upstream-check.sh BUILD.md
+expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' deploy/smoke.sh BUILD.md
+expect 'quick=true e2e=false voice=false ios_package=false ios_ui=false mls=false' ios/appstore.mjs
+expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' licenses/browser-packages.txt
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' web/src/routes/+page.svelte
 expect 'quick=true e2e=true voice=false ios_package=false ios_ui=false mls=false' web/e2e/site.e2e.ts docs/design.md
 expect 'quick=true e2e=true voice=true ios_package=false ios_ui=false mls=true' web/src/lib/server/voice/media.ts

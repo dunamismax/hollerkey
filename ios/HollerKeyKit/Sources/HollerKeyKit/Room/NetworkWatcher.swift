@@ -2,8 +2,8 @@ import Foundation
 import Network
 
 /// Tells the room connection when the network moves (Wi-Fi to cellular, or back), so it
-/// rejoins at once on the new path instead of waiting for the old socket to time out
-/// (ported from RiverMind Poker's P5D.3). It reports a change only once a usable path is back and differs from the last
+/// rejoins at once on the new path instead of waiting for the old socket to time out.
+/// It reports a change only once a usable path is back and differs from the last
 /// one in its interfaces; losing the network altogether is left to the socket, which
 /// drops and retries with backoff.
 public final class NetworkWatcher: @unchecked Sendable {

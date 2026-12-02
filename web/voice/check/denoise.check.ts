@@ -1,4 +1,4 @@
-// A room's noise suppression (P1.6, ported from RiverMind Poker's P4C.6) in
+// A room's noise suppression (P1.6) in
 // each engine: the worklet and the WebAssembly load under the site's CSP, which allows
 // WebAssembly ('wasm-unsafe-eval') and nothing else new, and RNNoise takes a
 // room's noise out where nobody speaks, keeps the voice, and adds about 20 ms.
@@ -23,7 +23,7 @@ test('RNNoise loads under the site’s CSP, quiets the room and keeps the voice'
 	console.log(`[denoise] ${info.project.name}: ${JSON.stringify(measured)}`);
 	expect(measured.noiseCutDb).toBeGreaterThan(10);
 	expect(measured.speechKeptDb).toBeGreaterThan(-6);
-	// RiverMind aimed at under 20 ms. The processor holds 640 samples (13.3 ms) in its ring
+	// The aim was under 20 ms. The processor holds 640 samples (13.3 ms) in its ring
 	// buffer and RNNoise works in 10 ms frames, so it measures 20.7 ms (docs/voice.md);
 	// this guards against it growing.
 	expect(measured.delayMs).toBeLessThan(22);

@@ -26,8 +26,7 @@ extension APIError: LocalizedError {
     }
 }
 
-/// The HTTP API (`/api/*`, docs/protocol.md), as a page uses it (`web/src/lib/room/client.ts`),
-/// ported from RiverMind Poker's.
+/// The HTTP API (`/api/*`, docs/protocol.md), as a page uses it (`web/src/lib/room/client.ts`).
 ///
 /// It sends no `Origin`: the server serves a request without one from a client that is not
 /// a browser (`originAllowed`). The guest's `hk_session` cookie is kept per server in a
@@ -53,7 +52,7 @@ public struct APIClient: Sendable {
     /// How long a request may wait for the server before it fails: a phone on a poor
     /// network gets a clear "cannot be reached" and a way to try again, not a long spinner.
     /// A debug build against a local server raises it (`debugTimeout`): CI's starved macOS
-    /// runner once took longer than 15 s to answer (RiverMind `31a1977`).
+    /// runner once took longer than 15 s to answer.
     public static let defaultTimeout: TimeInterval = 15
     public static let debugTimeout: TimeInterval = 60
 

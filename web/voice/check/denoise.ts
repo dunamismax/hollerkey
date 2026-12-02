@@ -1,4 +1,4 @@
-// A room's noise suppression (P1.6, ported from RiverMind Poker's P4C.6) on
+// A room's noise suppression (P1.6) on
 // the voice checks' page, which carries the site's CSP: the worklet and the WebAssembly load as
 // the site loads them, and RNNoise runs on a 48 kHz OfflineAudioContext over a
 // room's noise, with and without a voice on top. `window.denoise` is what

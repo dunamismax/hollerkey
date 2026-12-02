@@ -1,9 +1,9 @@
-// The facts the privacy policy, the terms and the support page state (P3.5,
-// ported from RiverMind's policies.ts), kept in one place so each page says
-// the same and `policies.spec.ts` can hold them to the code they describe.
+// The facts the privacy policy, the terms and the support page state (P3.5),
+// kept in one place so each page says the same and `policies.spec.ts` can
+// hold them to the code they describe.
 
 /** When the privacy policy and the terms last changed. */
-export const POLICIES_UPDATED = '1 December 2026';
+export const POLICIES_UPDATED = '2 December 2026';
 
 /** How long an identity lasts after the last visit, in days (`SESSION_SECONDS`, `Q-11`). */
 export const SESSION_DAYS = 180;

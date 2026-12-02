@@ -1,5 +1,5 @@
-// People in a room's voice on the real voice service (P1.5, ported from
-// RiverMind Poker), one engine a project: they make and join the room's MLS
+// People in a room's voice on the real voice service (P1.5),
+// one engine a project: they make and join the room's MLS
 // group over voice signalling v1, key every frame from its epochs, and hear
 // each other through mediasoup, on a page built as the site's client is and
 // served under its CSP, through the site's own audio pipeline (room.ts here).
@@ -212,7 +212,7 @@ test('Playback plays each voice at its own volume and place, and lights its spea
 	console.log(`[${browserName}] playback: ${mode}`);
 	expect(mine.heard.map(({ gain }) => gain)).toEqual([1, 1]);
 	// Each voice's element is in the page, hidden and inline, with the loopback's
-	// beside them: out of the document, an iPhone may not play one (RiverMind `bebbdeb`).
+	// beside them: out of the document, an iPhone may not play one.
 	expect(await audioInPage(a)).toEqual(
 		Array.from({ length: mode === 'loopback' ? 3 : 2 }, () => ({ hidden: true, inline: true }))
 	);

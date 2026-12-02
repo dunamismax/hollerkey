@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Has GitHub's CI passed for a commit? (P0.4, ported from RiverMind Poker)
+// Has GitHub's CI passed for a commit? (P0.4)
 //
 //     node deploy/ci-status.mjs COMMIT
 //
@@ -31,9 +31,8 @@
 // before answering.
 //
 // Plain JavaScript with no packages, so ubuntu-vm runs it with node-26 before
-// anything is installed. Ported from the Python script it replaces, as
-// RiverMind Poker did (d3122b9); web/scripts/ci-status.spec.ts tests it
-// against a fake GitHub API.
+// anything is installed. web/scripts/ci-status.spec.ts tests it against a
+// fake GitHub API.
 
 import { pathToFileURL } from 'node:url';
 

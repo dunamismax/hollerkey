@@ -1,5 +1,5 @@
-// The voice service's check page (`pnpm voice:check`, P1.5, ported from
-// RiverMind Poker): one person in a room's voice on the real service
+// The voice service's check page (`pnpm voice:check`, P1.5):
+// one person in a room's voice on the real service
 // (voice/server.ts), through the site's own pipeline: the microphone's
 // processing (RNNoise and the noise gate, processing.ts), VoiceRoom (the MLS
 // group over voice signalling v1, with the Room Secret's PSK when given, each

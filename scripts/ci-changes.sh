@@ -46,6 +46,9 @@ while IFS= read -r file; do
 	case $file in
 		# CI itself: run everything to prove the change.
 		.github/* | scripts/ci-changes.sh | scripts/ci-changes.test.sh) all ;;
+		# The notices of the packages the pages bundle: the build fails on one they
+		# do not list (P7.2).
+		licenses/browser-packages.txt) quick=true e2e=true ;;
 		# Text only.
 		*.md | docs/* | licenses/* | LICENSE | .gitignore | .gitattributes) ;;
 		# Shell and the deploy's helpers: the quick job's shellcheck and Vitest.
@@ -56,6 +59,8 @@ while IFS= read -r file; do
 		ios/HollerKey/* | ios/HollerKeyUITests/* | ios/HollerKeyKit/Sources/* | \
 			ios/HollerKey.xcodeproj/* | ios/Config/* | ios/test.sh | ios/simulator.mjs)
 			ios_package=true ios_ui=true ;;
+		# The App Store tool, tested in Vitest (web/scripts/appstore.spec.ts, P7.1).
+		ios/appstore.mjs) quick=true ;;
 		ios/*) ios_package=true ;;
 		web/*)
 			quick=true e2e=true

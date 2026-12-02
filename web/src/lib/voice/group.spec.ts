@@ -1,4 +1,4 @@
-// The room's MLS group (P1.2, ported from RiverMind Poker): members (group.ts) and the voice service's
+// The room's MLS group (P1.2): members (group.ts) and the voice service's
 // delivery rules (delivery.ts) driven together, as the signalling socket will
 // drive them. After every join, leave, reload and collision, everyone in voice
 // holds the same epoch, the same SFrame base key and the same authenticator,

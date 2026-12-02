@@ -249,12 +249,7 @@ Found a bug, a security problem or have an idea? Open an issue on
 [Codeberg](https://codeberg.org/dunamismax/hollerkey/issues). The source is
 mirrored on both.
 
-## Origins and license
-
-HollerKey's voice engine comes from the owner's
-[RiverMind Poker](https://github.com/dunamismax/rivermind-poker), where it
-carries the voice at the poker tables. HollerKey takes that engine, turns
-tables into rooms of up to 50, and builds a voice-first product around it.
+## License
 
 HollerKey is licensed under the **GNU General Public License, version 3 or
 later**. See [LICENSE](LICENSE). The owner grants an additional permission
@@ -265,4 +260,6 @@ vectors (IETF Trust), `ts-mls` (MIT), `mls-rs` (Apache-2.0 or MIT), `str0m`
 (MIT or Apache-2.0), the BIP-39
 English word list (MIT), RNNoise through `@sapphi-red/web-noise-suppressor`
 (MIT, Apache-2.0 and BSD-3-Clause), mediasoup (ISC) and the `uqr` QR code
-encoder (MIT).
+encoder (MIT). Every package the site's pages bundle is listed with its notice
+in `licenses/browser-packages.txt`, served at
+[hollerkey.com/third-party-notices.txt](https://hollerkey.com/third-party-notices.txt).

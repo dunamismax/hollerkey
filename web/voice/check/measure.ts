@@ -1,6 +1,5 @@
 // What the voice measurements share (delay.measure.ts, loss.measure.ts): a
-// person on the measuring page, and the arithmetic (P1.6, ported from
-// RiverMind Poker).
+// person on the measuring page, and the arithmetic (P1.6).
 import { expect, type Browser, type BrowserType, type Page } from '@playwright/test';
 import { launch, canCapture } from './browsers.ts';
 import type { DelayOptions, DelayReport } from './delay.ts';

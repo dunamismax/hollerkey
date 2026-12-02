@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The privacy policy (P3.5, in RiverMind's plain style, Q-20): everything
+	// The privacy policy (P3.5, in plain words, Q-20): everything
 	// the site and the app keep, for how long and why. The facts it states are
 	// in policies.ts, which policies.spec.ts holds to the code.
 	import { resolve } from '$app/paths';

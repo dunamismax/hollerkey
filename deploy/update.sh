@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy hollerkey.com on ubuntu-vm, fix-forward, as docs/web-platform.md in
-# ubuntu-vm-backup sets out (P0.4, ported from RiverMind Poker's). Run as root:
+# ubuntu-vm-backup sets out (P0.4). Run as root:
 #
 #   bash /home/sawyer/github/hollerkey/deploy/update.sh
 #

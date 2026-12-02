@@ -10,8 +10,8 @@
 #   ios/test.sh app         the app alone (xcodebuild test; the coordinator's)
 #
 # HOLLERKEY_SERVER       use a server that is already running instead of starting one
-# HOLLERKEY_TEST_PORT    the port the started server listens on (4386; RiverMind Poker's
-#                        checks use 4380 to 4384, so both can run on one Mac)
+# HOLLERKEY_TEST_PORT    the port the started server listens on (4386; another
+#                        project's checks use 4380 to 4384 on this Mac)
 # HOLLERKEY_SIMULATOR    the simulator's name ("HollerKey Test"), made if missing
 # HOLLERKEY_DEVICE_TYPE  its device type when made (iPhone 17)
 # HOLLERKEY_ONLY         run only these UI tests: a class or class/method of

@@ -108,8 +108,8 @@ export function rosterOf(tree: RatchetTree): Leaf[] {
 // The extension that names the voice service as the group's only external
 // sender. Its data is RFC 9420's vector, `ExternalSender external_senders<V>`
 // (section 12.1.8.1), as mls-rs and the iPhone app read it. ts-mls 1.6 wrote
-// one ExternalSender without the vector, which mls-rs cannot read (RiverMind
-// Poker wrote that form for a while); `patches/ts-mls@1.6.4.patch` lets
+// one ExternalSender without the vector, which mls-rs cannot read;
+// `patches/ts-mls@1.6.4.patch` lets
 // ts-mls's own checks read both, and `externalSenders` here does too.
 const encodeSenders = encode(varLenTypeEncoder(externalSenderEncoder));
 const decodeSenders = decodeVarLenType(decodeExternalSender);

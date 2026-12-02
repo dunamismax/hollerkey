@@ -1,5 +1,5 @@
-// What a person chose about voice, kept in this browser (P1.5, ported from
-// RiverMind Poker): whether they talk or only listen, the microphone and its
+// What a person chose about voice, kept in this browser (P1.5):
+// whether they talk or only listen, the microphone and its
 // processing (the browser's own, RNNoise, the noise gate), the Opus preset,
 // the speakers, spatial playback, and the volume and mute they gave each
 // person. Nothing here leaves the browser.

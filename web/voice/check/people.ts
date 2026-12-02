@@ -1,5 +1,5 @@
-// What the voice checks that put people in a room share (room.check.ts, P1.5,
-// ported from RiverMind Poker): their identities and tokens, a person's page,
+// What the voice checks that put people in a room share (room.check.ts, P1.5):
+// their identities and tokens, a person's page,
 // joining, a page's report, the check that everyone hears everyone, and a
 // voice service of a check's own (room.check.ts, P1.5; the tap, recovery and
 // PSK checks, P1.6).

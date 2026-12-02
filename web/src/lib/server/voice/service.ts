@@ -651,7 +651,7 @@ export class VoiceService {
 		peer.recv?.close();
 		room.tellAll({ notice: 'left', peer: peer.id });
 		// How long they were in and how their socket closed, nobody named (P6.2):
-		// RiverMind found its two-iPhone bug from exactly this timing.
+		// A two-iPhone bug was once found from exactly this timing.
 		const code = peer.closed === null ? 'none' : String(peer.closed);
 		this.#tally.left[code] = (this.#tally.left[code] ?? 0) + 1;
 		const lasted = Math.max(0, this.#now() - peer.joined).toFixed(1);

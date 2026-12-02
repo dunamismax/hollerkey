@@ -1,4 +1,4 @@
-// A test build of the voice service (P1.6, ported from RiverMind Poker): voice/server.ts as it is, with a
+// A test build of the voice service (P1.6): voice/server.ts as it is, with a
 // listener attached at the SFU that holds no key, as the operator of the voice
 // server could attach one. For every producer on every Router it makes a
 // consumer on a DirectTransport of that Router and keeps what arrives: each

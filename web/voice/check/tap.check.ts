@@ -1,4 +1,4 @@
-// A listener at the SFU that holds no key (P1.6, ported from RiverMind Poker): a test build of the voice
+// A listener at the SFU that holds no key (P1.6): a test build of the voice
 // service (tap-server.ts) keeps every packet it forwards, as its operator
 // could, while three people in one engine talk through it, one arriving and
 // one leaving. Then the check asks what that copy is worth: to the listener,

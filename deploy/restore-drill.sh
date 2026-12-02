@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The restore drill for hollerkey.com's database (P6.2, from RiverMind e118bd5):
+# The restore drill for hollerkey.com's database (P6.2):
 # put a backup of hollerkey onto a scratch database on the host's cluster, check
 # that it is whole, have the serving release read it, and drop it again.
 #

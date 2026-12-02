@@ -1,5 +1,4 @@
-// A room's voice on the room page (P3.2, ported from RiverMind Poker's table
-// voice, `web/src/lib/nl/voice.svelte.ts` there): what the page shows of it and
+// A room's voice on the room page (P3.2): what the page shows of it and
 // what its controls do, over VoiceRoom (src/lib/voice/room.ts).
 //
 // The page asks to join, with the microphone or listening only; the click
@@ -8,8 +7,8 @@
 // key (talk-key.ts) is down and the floor allows it; in a Call or a Meeting it
 // sends unless the person muted themself.
 //
-// What RiverMind's two-iPhone fix (`bebbdeb`) changed in its controller is
-// here from the start:
+// What two real iPhones taught a page's voice controller is here from the
+// start:
 //
 //   - the hardware microphone track (`mic.raw`) is watched for `ended`, never
 //     `mic.track`, which is the processing's own and never ends; the page
@@ -373,7 +372,7 @@ export class RoomVoice {
 		this.outputs = outputs.map(named);
 	}
 
-	// A change in the voice settings (P3.4, ported from RiverMind Poker): kept,
+	// A change in the voice settings (P3.4): kept,
 	// and applied at once to the voice this page is in.
 	set<K extends keyof VoiceSettings>(name: K, value: VoiceSettings[K]): void {
 		this.#save({ [name]: value } as Partial<VoiceSettings>);
@@ -859,7 +858,7 @@ export class RoomVoice {
 				mic.meter(this.#playback?.context ?? null);
 				void this.#voice?.setTrack(track);
 			};
-			// The hardware track: the processing's own never ends (RiverMind `bebbdeb`).
+			// The hardware track: the processing's own never ends.
 			mic.raw.addEventListener('ended', () => {
 				if (this.#mic === mic && !(typeof document !== 'undefined' && document.hidden)) {
 					void this.#micEnded();

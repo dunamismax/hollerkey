@@ -1,5 +1,5 @@
-// The voice checks' page (`pnpm voice:check`, P1.1, ported from RiverMind
-// Poker). It runs what Vitest runs under Node in a real browser, and what Node
+// The voice checks' page (`pnpm voice:check`, P1.1).
+// It runs what Vitest runs under Node in a real browser, and what Node
 // cannot run at all: a WebRTC call whose every Opus frame passes through the
 // encoded-transform worker.
 //

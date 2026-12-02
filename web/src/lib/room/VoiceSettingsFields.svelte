@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-	// Voice's settings (P3.4, ported from RiverMind Poker's): the microphone and
+	// Voice's settings (P3.4): the microphone and
 	// the speakers, the microphone's processing (the browser's own and RNNoise),
 	// the noise gate and its sensitivity, the Opus quality, each voice from its
 	// place, the radio beeps and their volume, and how the talk key works. On

@@ -1,6 +1,6 @@
 // SFrame (RFC 9605) for room voice: every Opus frame is encrypted in the
 // sender's browser and opened only in a listener's, under keys the voice
-// server never holds (docs/voice.md, D-2). Ported from RiverMind Poker (P1.1).
+// server never holds (docs/voice.md, D-2). P1.1.
 //
 // The cipher suite is AES_128_GCM_SHA256_128 (0x0004), over WebCrypto. The
 // first half of this file is the RFC itself: the header (4.3), the key and salt

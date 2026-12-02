@@ -1,7 +1,7 @@
 // The iPhone and iPad app's MLS member against the site's (P5.1): mls-rs,
 // through the app's own crate (`ios/mls`), and ts-mls, through `group.ts`, in
 // one room's voice group, under the voice service's own delivery rules
-// (`delivery.ts`). Ported from RiverMind Poker's check of the same name.
+// (`delivery.ts`).
 //
 // It builds the crate's driver (`hollerkey-mls-peer`) with cargo, then plays
 // scripted rooms and seeded random ones in which people of either kind create
@@ -23,7 +23,7 @@
 // `applied` in the summary counts every MLS message a member applied or
 // refused, of either kind; the defaults play over 20,000.
 //
-// RiverMind found three places where ts-mls 1.6.4 departs from RFC 9420 and
+// There are three places where ts-mls 1.6.4 departs from RFC 9420 and
 // mls-rs does not: the external_senders and external_pub extensions'
 // encodings, and the commit secret when the root is not on the committer's
 // filtered direct path. `patches/ts-mls@1.6.4.patch` mends all three, as

@@ -1,6 +1,6 @@
 // Voice's settings away from a room (P3.4, /settings): as this browser keeps
 // them for the next room, with the devices once the microphone check has
-// been given a microphone. Ported from RiverMind Poker's StoredVoice.
+// been given a microphone.
 import { Microphone } from '../voice/microphone.ts';
 import { loadSettings, saveSettings, type VoiceSettings } from '../voice/settings.ts';
 import type { Device } from './voice.svelte.ts';

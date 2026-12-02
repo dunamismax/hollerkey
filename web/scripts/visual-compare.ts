@@ -1,4 +1,4 @@
-// Compares screenshots from `pnpm visual`, pixel for pixel (P0.5, carried over from RiverMind Poker):
+// Compares screenshots from `pnpm visual`, pixel for pixel (P0.5):
 //
 //   pnpm visual:compare <before dir>... <after dir> [--diff <dir>]
 //

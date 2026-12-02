@@ -34,6 +34,8 @@ describe.skipIf(!url || !run)("a run's databases on PostgreSQL", () => {
 		expect(journal.rows[0].n).toBeGreaterThan(0);
 	});
 
+	// Each DROP DATABASE forces a checkpoint, which waited 20 to 30 s on a busy disk
+	// (2026-12-02, load 375, another project writing): a timeout of its own.
 	it("drop a run whose process has gone, and leave a live run's databases", async () => {
 		const base = run!.base;
 		const dead = runDatabases(base, 2_000_000_001);
@@ -52,5 +54,5 @@ describe.skipIf(!url || !run)("a run's databases on PostgreSQL", () => {
 		} finally {
 			for (const name of names) await execute(base, `DROP DATABASE IF EXISTS "${name}"`);
 		}
-	});
+	}, 90_000);
 });

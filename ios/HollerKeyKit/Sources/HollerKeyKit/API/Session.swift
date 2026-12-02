@@ -22,7 +22,7 @@ public final class MemorySessionStore: SessionStore {
     public func save(_ value: String?) { self.value.withLock { $0 = value } }
 }
 
-/// The session in the Keychain (ported from RiverMind Poker): a generic password for the
+/// The session in the Keychain: a generic password for the
 /// service `com.hollerkey.app` with the server's origin as its account, so each server
 /// has its own guest and a debug build's local guests never mix with the live one.
 /// Readable after the first unlock, so voice in the background can reconnect with the

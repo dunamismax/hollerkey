@@ -3,7 +3,7 @@
 // the speaking ring, spatial places, the loopback's SDP, the microphone's
 // constraints and refusals, what a room tells a person when it ends, and what
 // Playback does with its audio elements and with a context WebKit interrupts
-// (ported from RiverMind Poker `bebbdeb`, with fakes for the page).
+// (with fakes for the page).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';

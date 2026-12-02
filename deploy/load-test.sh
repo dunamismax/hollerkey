@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The control-plane load check (P6.4, after RiverMind Poker's 6e88146), run by hand on
+# The control-plane load check (P6.4), run by hand on
 # ubuntu-vm as root:
 #
 #   with-deploy-lock bash deploy/load-test.sh [RELEASE] [-- load-test.ts options]

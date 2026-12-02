@@ -1,4 +1,4 @@
-// How a page plays the people it hears (P1.5, ported from RiverMind Poker,
+// How a page plays the people it hears (P1.5,
 // docs/voice.md): a Web Audio graph for each of them, with a gain for the
 // volume this person gave them (0 to 200%), a stereo panner that gives each
 // voice a place of its own from left to right (`panAt`), and an analyser for
@@ -26,8 +26,8 @@
 //
 // Every element here is in the page, hidden and `playsinline`, and is played
 // again when its track comes back from a mute; and a context WebKit has
-// `interrupted` is asked to run again at once. RiverMind Poker found on two
-// iPhones (2026-11-30) that an element out of the document, a track that
+// `interrupted` is asked to run again at once. Two real iPhones showed
+// (2026-11-30) that an element out of the document, a track that
 // starts muted and a context interrupted as the microphone starts can each
 // leave a room silent there.
 
@@ -435,7 +435,7 @@ export class Playback {
 			b.onicecandidate = ({ candidate }) => candidate && void a.addIceCandidate(candidate);
 			b.ontrack = ({ track, receiver }) => {
 				// Nothing on this pair crosses a network, so its jitter buffer is asked
-				// to hold as little as it can: RiverMind measured 30 ms more by default.
+				// to hold as little as it can: 30 ms more was measured by default.
 				for (const [name, value] of [
 					['jitterBufferTarget', 0],
 					['playoutDelayHint', 0]
@@ -568,7 +568,7 @@ export class Playback {
 
 // What the loopback asks of Opus: stereo, so the panning survives it, and
 // 10 ms frames in place of 20, since every millisecond a frame waits to be
-// filled is added to what the listener hears (RiverMind's delay measure). Nothing here leaves the
+// filled is added to what the listener hears (the delay measure). Nothing here leaves the
 // machine, so the bitrate and the smaller frames cost no one's network.
 export function forLoopback(sdp: string): string {
 	const opus = /a=rtpmap:(\d+) opus\/48000\/2/i.exec(sdp)?.[1];

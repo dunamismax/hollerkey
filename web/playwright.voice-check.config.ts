@@ -32,7 +32,7 @@ const voiceService = {
 // of the site, so they are apart from `pnpm e2e` and run beside it in CI. One
 // worker: WebKit lets one page of a browser capture at a time. P1.5 adds the
 // voice service as a second web server and the room checks (room.check.ts);
-// P1.6 the tap, recovery and measurement checks (ported from RiverMind Poker).
+// P1.6 the tap, recovery and measurement checks.
 const config = 'voice/check/vite.config.ts';
 
 export default defineConfig({

@@ -1,7 +1,6 @@
 // The iOS Simulator lookups the app's scripts share (test.sh, and any later script
 // that needs a simulator of its own), read from `xcrun simctl list -j`. Plain Node,
-// no packages; ported from RiverMind Poker (249f30b) with the python3 one-liners it
-// replaces.
+// no packages.
 //
 //     node ios/simulator.mjs udid NAME    the udid of the available iOS simulator called NAME, or nothing
 //     node ios/simulator.mjs runtime      the identifier of the newest available iOS runtime

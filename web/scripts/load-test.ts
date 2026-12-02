@@ -1,4 +1,4 @@
-// The control-plane load check (P6.4, after RiverMind Poker's P7.3): guests in Walkie-Talkie
+// The control-plane load check (P6.4): guests in Walkie-Talkie
 // channels and moderated meetings on a running room server, timing every action from the
 // moment its message is sent to the moment the room's answer shows it.
 //

@@ -1,5 +1,5 @@
-// From the room's MLS group to the keys its audio is sealed under (P1.2,
-// ported from RiverMind Poker): each epoch's SFrame base key (RFC 9605 section
+// From the room's MLS group to the keys its audio is sealed under (P1.2):
+// each epoch's SFrame base key (RFC 9605 section
 // 5.2), handed to the worker that seals and opens frames, the safety code for
 // the epoch, and the check of the group's leaves against the room's members.
 //

@@ -1,7 +1,6 @@
 // Writes the iPhone and iPad app's protocol types (P4.1): Swift `Codable` types
 // for room protocol v1 from `src/lib/protocol-v1.ts` and for voice signalling
-// v1 from `src/lib/voice/signalling.ts`, into HollerKeyKit. Ported from
-// RiverMind Poker's generator of the same name. The TypeScript files are
+// v1 from `src/lib/voice/signalling.ts`, into HollerKeyKit. The TypeScript files are
 // the source; never edit the Swift by hand. `protocol-swift.spec.ts` fails
 // while the committed Swift is stale.
 //

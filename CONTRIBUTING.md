@@ -73,7 +73,7 @@ It listens on `127.0.0.1:4325` (`HOST`, `PORT`). Start the local server with `HO
 
 ### Voice checks and measurements
 
-`pnpm voice:check` (from `web/`) builds the check pages in `web/voice/check/` as the client is built, serves them under the site's CSP on 4591, starts a voice service from the source on 4592, and runs every `*.check.ts` in Chromium, Firefox and WebKit, one test at a time. Some checks start services of their own: the restart and worker checks on 4593, the keyless listener's test build on 4594 (it says what it kept on 4595), the relayed service on 4596 with its media on 4597, and the PSK check's on 4598. RiverMind Poker's checks use 4391 and up, so both can run on one Mac, though not at once ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)). [docs/voice.md](docs/voice.md#verification-and-measurements-p16) has what each one found.
+`pnpm voice:check` (from `web/`) builds the check pages in `web/voice/check/` as the client is built, serves them under the site's CSP on 4591, starts a voice service from the source on 4592, and runs every `*.check.ts` in Chromium, Firefox and WebKit, one test at a time. Some checks start services of their own: the restart and worker checks on 4593, the keyless listener's test build on 4594 (it says what it kept on 4595), the relayed service on 4596 with its media on 4597, and the PSK check's on 4598. Another project's checks use 4391 and up on this Mac, so both can run here, though not at once ([AGENTS.md](AGENTS.md#5-parallel-sessions-and-background-runs)). [docs/voice.md](docs/voice.md#verification-and-measurements-p16) has what each one found.
 
 | Command (from `web/`) | What it does |
 | --- | --- |
@@ -188,6 +188,26 @@ Each run migrates one template database and clones a database from it for each V
 
 A push of text alone (`*.md`, `docs/`, `licenses/`) runs only `changes`, in seconds. `deploy/ci-status.mjs` passes a commit once `changes` and `quick` passed, whatever the browsers are still doing; a `quick` that `changes` skipped passes when the nearest earlier commit with a run passed, since the code is the same. A failed run is the next session's first job.
 
+## Releasing the app
+
+The app's release scripts are the coordinating session's (AGENTS.md section 4). From the repository root:
+
+```sh
+ios/release.sh                 # a manually signed archive and a checked .ipa in ios/DerivedData/release/
+ios/release.sh upload          # the same, then the .ipa to TestFlight with xcrun altool
+node ios/appstore.mjs status   # what App Store Connect has for the version being prepared
+```
+
+Both use the owner's App Store Connect API key, never the Apple ID signed in to Xcode: `HOLLERKEY_ASC_KEY_ID` (`FL7FBMC22J` by default, `D-15`) and `HOLLERKEY_ASC_ISSUER`, the team's issuer id (App Store Connect › Users and Access › Integrations), with the key's `.p8` in `~/.appstoreconnect/private_keys/`, never in the repository. Never pass `-allowProvisioningUpdates` or an `-authentication*` flag to `xcodebuild`: it signs the owner out of Xcode (AGENTS.md section 3). `release.sh` checks the `.ipa`: the bundle id, the build number, the microphone's usage description, no plain-HTTP exception, no debug scheme or debug-only switch, export compliance, no web page for voice, and an Apple Distribution signature.
+
+**A new App Store version** goes through [`ios/appstore.mjs`](ios/appstore.mjs), plain Node with no packages (`web/scripts/appstore.spec.ts` tests its token):
+
+1. `node ios/appstore.mjs version X.Y.Z` makes the version (or renames the one being prepared; the first release is `1.0.0`).
+2. `listing` sends `ios/AppStore/metadata/` (a later version also sends `en-US/release_notes.txt` as What's New), `screenshots` replaces the screenshots after `ios/screenshots.sh` remade them, and `build N` attaches a build App Store Connect has processed.
+3. `status` must show a build, a complete listing, the screenshots for both sizes, the App Review contact and France left out (`Q-3`); then `submit`. An approved version is released by itself (`AFTER_APPROVAL`).
+
+The privacy label (App Privacy) is not in the API, and the App Review contact is the owner's (`~/.config/hollerkey/review-contact.json`: `firstName`, `lastName`, `phone`, `email`), never in the repository.
+
 ## Deploying hollerkey.com
 
 `https://hollerkey.com` runs on the owner's `ubuntu-vm` under that host's web platform contract (`/home/sawyer/github/ubuntu-vm-backup/docs/web-platform.md`, which wins over this guide). Everything is in `deploy/`:
@@ -235,7 +255,7 @@ For a real recovery, follow `ubuntu-vm-backup`'s `docs/RESTORE.md`, which restor
 
 ### The control-plane load check
 
-`P6.4` (after RiverMind `6e88146`), never against the live service. As root on the host:
+`P6.4`, never against the live service. As root on the host:
 
 ```sh
 with-deploy-lock bash /home/sawyer/github/hollerkey/deploy/load-test.sh [RELEASE] [-- --minutes 3 --out /root/load.json]
@@ -249,4 +269,4 @@ Work on `main` alone: no branches, no pull requests, no force-pushes. Commit a s
 
 ## Licenses
 
-HollerKey is GPL-3.0-or-later (`LICENSE`), with an additional permission for the App Store (`licenses/App-Store-permission.txt`). Record the exact version and license of anything third-party that ships, in `licenses/`, in the same commit that adds it.
+HollerKey is GPL-3.0-or-later (`LICENSE`), with an additional permission for the App Store (`licenses/App-Store-permission.txt`). Record the exact version and license of anything third-party that ships, in `licenses/`, in the same commit that adds it. The packages the pages bundle are listed by a build: run `pnpm notices` (from `web/`) after a dependency changes, and check the new notices in `licenses/browser-packages.txt`; a client build fails while the file misses a package or a version it bundles. The site serves it at `/third-party-notices.txt`, linked from the terms.

@@ -1,5 +1,5 @@
 // A UDP relay between people's pages and a voice service's media port, for the
-// checks that need a network that misbehaves (P1.6, ported from RiverMind Poker): one that goes away and
+// checks that need a network that misbehaves (P1.6): one that goes away and
 // comes back as another, loses packets, or delivers them late and out of
 // step. The voice service listens on loopback and announces the relay's
 // address, so every page's audio passes through here both ways, as it would

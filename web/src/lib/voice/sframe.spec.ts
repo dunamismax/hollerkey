@@ -1,4 +1,4 @@
-// SFrame against RFC 9605 (P1.1, ported from RiverMind Poker): appendix C's vectors byte for byte, then
+// SFrame against RFC 9605 (P1.1): appendix C's vectors byte for byte, then
 // what the key store must refuse: a tampered header or frame, a replayed
 // counter, an unknown key id and a retired epoch. Each is refused, counted and
 // never passed on to the decoder. voice/check runs the vectors and the worker

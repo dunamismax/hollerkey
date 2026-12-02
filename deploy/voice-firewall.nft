@@ -1,6 +1,6 @@
 #!/usr/sbin/nft -f
 # HollerKey voice: a cap on TCP connections to the media port (3479, Q-1) from
-# one address, ported from RiverMind Poker's (P0.4).
+# one address (P0.4).
 #
 # mediasoup's worker answers ICE only for a transport's own credentials, but it
 # keeps a TCP connection that never sends a byte open, and the voice service

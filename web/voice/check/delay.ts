@@ -1,5 +1,5 @@
-// The delay measure's page (`pnpm voice:measure`, P1.6, ported from RiverMind
-// Poker): one person in a room's voice on the real service, through the site's VoiceRoom, who
+// The delay measure's page (`pnpm voice:measure`, P1.6):
+// one person in a room's voice on the real service, through the site's VoiceRoom, who
 // plays marks into the call and times the marks they hear from everyone else
 // (marks.worklet.js), both on the audio thread against the wall clock. Two
 // such pages on one machine give mouth-to-ear delay: from the block a mark is

@@ -4,7 +4,7 @@ import Testing
 @testable import HollerKeyKit
 
 /// A socket the test drives: what the app sent, and what the server says next
-/// (RiverMind Poker's, with the close code the server ends it with).
+/// (with the close code the server ends it with).
 final class FakeSocket: RoomSocket, @unchecked Sendable {
     let request: URLRequest
     private let lock = NSLock()
@@ -203,7 +203,7 @@ final class Harness {
     }
 }
 
-/// `RoomConnection` (P4.2): the page's socket state machine with RiverMind's rejoin.
+/// `RoomConnection` (P4.2): the page's socket state machine and its rejoin.
 @MainActor
 @Suite struct RoomConnectionTests {
     @Test func backoffDoublesToEightSeconds() {

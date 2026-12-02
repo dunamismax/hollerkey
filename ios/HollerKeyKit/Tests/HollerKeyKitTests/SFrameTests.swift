@@ -13,7 +13,7 @@ func unhex(_ text: String) -> [UInt8] {
     }
 }
 
-/// RFC 9605's appendix C against `SFrame` (P5.2, ported from RiverMind Poker): every
+/// RFC 9605's appendix C against `SFrame` (P5.2): every
 /// header vector (C.1) and the SFrame vector of cipher suite 0x0004 (C.3), with every
 /// value in between, from the file the TypeScript is held to
 /// (`web/src/lib/voice/sframe-vectors.json`). Its key ids and counters are hex

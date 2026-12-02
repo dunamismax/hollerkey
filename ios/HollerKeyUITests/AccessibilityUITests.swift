@@ -1,7 +1,7 @@
 import XCTest
 
-/// XCUITest's accessibility audit on every screen the app has (P4.3a's VoiceOver pass, after
-/// RiverMind Poker's `AccessibilityUITests`): the console and its room options, Settings, a
+/// XCUITest's accessibility audit on every screen the app has (P4.3a's VoiceOver pass): the
+/// console and its room options, Settings, a
 /// Walkie-Talkie channel in voice, the volume sheet and the safety code. Each audit fails the
 /// test with every issue it finds, named by its element. What the audit leaves out, and why,
 /// is in `audit` and docs/ios.md.
@@ -19,8 +19,8 @@ final class AccessibilityUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    /// Audits what is on screen, failing with each issue but these (as RiverMind's, owner
-    /// 2026-11-29: the D-25/D-27 bar):
+    /// Audits what is on screen, failing with each issue but these (the app's
+    /// accessibility bar, D-18):
     ///
     /// - Dynamic Type and clipped text are left out: the app's layout keeps its sizes (the
     ///   key, the status panel and the strip never move), so large text is not chased.
@@ -37,7 +37,7 @@ final class AccessibilityUITests: XCTestCase {
         usleep(1_200_000)
         let types = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .contrast, .textClipped])
         // An audit that does not finish in XCTest's own time (code -56) found nothing: CI's
-        // runner did that now and then for RiverMind. It is tried once more, and a second
+        // runner has done that now and then. It is tried once more, and a second
         // timeout is noted rather than failed. Issues an audit reports still fail.
         for attempt in 1...2 {
             do {

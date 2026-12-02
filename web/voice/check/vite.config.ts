@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 // The voice checks' page (`pnpm voice:check`, P1.1): built as the site's client
 // is, with the worker a bundled module of its own, and served with the site's
 // Content-Security-Policy, so a check that passes here passes under it.
-// Ports 4591 and up: RiverMind Poker's checks use 4391 and up on the same Mac.
+// Ports 4591 and up: another project's checks use 4391 and up on this Mac.
 export const PORT = 4591;
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
 // The voice service the room page talks to (playwright.voice-check.config.ts

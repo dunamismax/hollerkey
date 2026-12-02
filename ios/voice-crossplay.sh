@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Voice between the iPhone app and browsers (P5.6a, ported from RiverMind Poker's): the
+# Voice between the iPhone app and browsers (P5.6a): the
 # app in the Simulator and people in Chromium, Firefox and WebKit in one room, through the
 # voice service run from the source with a listener at the SFU that holds no key
 # (web/voice/check/tap-server.ts). web/e2e/app-voice.crossplay.ts starts the site, makes

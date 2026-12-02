@@ -1,4 +1,4 @@
-// The owner's way into the live server (P6.2, from RiverMind P6A.18 and a262910):
+// The owner's way into the live server (P6.2):
 // plain HTTP on a Unix socket, which `node build/counts.js` speaks to on ubuntu-vm.
 //
 // The running rooms live in this process's memory, so the owner's command must

@@ -1,4 +1,4 @@
-// The microphone for voice (P1.5, ported from RiverMind Poker): asked for only
+// The microphone for voice (P1.5): asked for only
 // once the person has chosen to talk, with the device and the browser's
 // processing they chose, and a level for the meter. A refusal is explained in
 // plain words, and the person stays in voice to listen. With `denoise` or

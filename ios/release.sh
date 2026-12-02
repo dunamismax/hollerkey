@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A release build of the iPhone and iPad app (P5.6a, docs/ios.md), ported from RiverMind
-# Poker's: archived, signed with the owner's team and exported for App Store Connect from the
+# A release build of the iPhone and iPad app (P5.6a, docs/ios.md):
+# archived, signed with the owner's team and exported for App Store Connect from the
 # command line, then checked. The coordinating session runs it, never a build run (AGENTS.md
 # section 4).
 #
@@ -17,7 +17,7 @@
 # Apple Distribution certificate in the login keychain and the App Store profile
 # “HollerKey App Store”, both made through the App Store Connect API with the key (D-15), and
 # the upload is altool's with the key. Never pass -allowProvisioningUpdates or an
-# -authentication* flag to xcodebuild: in RiverMind, with them it loaded the Apple ID signed
+# -authentication* flag to xcodebuild: with them it has loaded the Apple ID signed
 # in to Xcode, found its keychain entry invalid and signed the owner out of Xcode, every time
 # (AGENTS.md section 3). Around each xcodebuild the script compares Xcode's signed-in
 # accounts and stops if one went.

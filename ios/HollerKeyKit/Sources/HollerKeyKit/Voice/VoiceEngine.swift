@@ -16,7 +16,7 @@ public enum VoicePhase: Sendable, Hashable {
 /// against a real server without audio.
 ///
 /// Every failure is said in `failure`, in words for the person, never only logged
-/// (RiverMind `bebbdeb`: a spinner hid the bridge's errors).
+/// (a spinner once hid a voice bridge's errors).
 @MainActor
 public protocol VoiceEngine: AnyObject {
     var phase: VoicePhase { get }

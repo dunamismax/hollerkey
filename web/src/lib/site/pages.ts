@@ -1,4 +1,4 @@
-// The site's public pages (P3.5, ported from RiverMind's pages.ts): what each
+// The site's public pages (P3.5): what each
 // is called, what it says it is, and where it lives for good. Every public page
 // takes its title, description and social card from here (`PageMeta.svelte`,
 // or `hooks.server.ts` for the console, which renders in the browser alone),

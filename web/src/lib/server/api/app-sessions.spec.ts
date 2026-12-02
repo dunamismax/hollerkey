@@ -1,5 +1,5 @@
-// The iPhone and iPad app's recorded sessions, replayed against this server (P4.3a,
-// ported from RiverMind Poker's). An app build stays on phones for weeks, so a server
+// The iPhone and iPad app's recorded sessions, replayed against this server (P4.3a).
+// An app build stays on phones for weeks, so a server
 // change must keep serving every build from `OLDEST_APP_BUILD` on. Each build that
 // changes what it sends records its own session (`app-sessions/build-<n>.json`,
 // AppSessionRecordingTests.swift), and here:

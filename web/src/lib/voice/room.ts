@@ -1,4 +1,4 @@
-// One page in a room's voice (P1.5, ported from RiverMind Poker), over voice
+// One page in a room's voice (P1.5), over voice
 // signalling v1 (signalling.ts): it joins the room's MLS group (group.ts),
 // with the room's Room Secret when it has one (psk.ts), keys its frames from
 // each epoch (group-keys.ts) and carries the audio through mediasoup-client,

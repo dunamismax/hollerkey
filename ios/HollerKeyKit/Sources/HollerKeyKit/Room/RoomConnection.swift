@@ -1,6 +1,6 @@
 // The app's side of a room (P4.2): what the room page does on its socket
-// (`web/src/routes/r/[code]/+page.svelte` over `web/src/lib/room/socket.ts`), ported
-// from RiverMind Poker's `TableConnection`. One WebSocket on `/ws` says hello, then
+// (`web/src/routes/r/[code]/+page.svelte` over `web/src/lib/room/socket.ts`).
+// One WebSocket on `/ws` says hello, then
 // joins the room: by its id when this device was let in before (as the page keeps the
 // id per invite), else through the invite, and through the invite again when the room
 // no longer knows the guest by id. Each `room` message carries the room's whole state;
@@ -448,7 +448,7 @@ public final class RoomConnection {
         reader?.cancel()
         reader = nil
         // What was queued goes out first, as a page's socket sends what it buffered before
-        // it closes: closed at once, a `leave` would never be sent (RiverMind's P5D.12).
+        // it closes: closed at once, a `leave` would never be sent.
         if let closing {
             if let flushing, unsent > 0 {
                 Task {

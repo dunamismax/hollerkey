@@ -3,7 +3,7 @@ import Testing
 @testable import HollerKeyKit
 
 /// This build's recorded session, which the server's tests replay (P4.3a,
-/// `web/src/lib/server/api/app-sessions.spec.ts`, ported from RiverMind Poker's): a server
+/// `web/src/lib/server/api/app-sessions.spec.ts`): a server
 /// change that would break a build still served fails there, before it is deployed.
 let appSessionFile = repository.appending(
     path: "web/src/lib/server/api/app-sessions/build-\(AppBuild.number).json")

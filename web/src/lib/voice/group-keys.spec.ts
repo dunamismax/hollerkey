@@ -1,4 +1,4 @@
-// From the group to the audio (P1.2, ported from RiverMind Poker): each epoch's SFrame keys taken from the
+// From the group to the audio (P1.2): each epoch's SFrame keys taken from the
 // MLS group as RFC 9605 section 5.2 says, with real key stores sealing and
 // opening frames across joins and leaves; the grace window; the room safety
 // code; and a page that stops sending when its group holds a stranger.

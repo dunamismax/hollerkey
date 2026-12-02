@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// SFrame (RFC 9605) in Swift: the RFC's part of `web/src/lib/voice/sframe.ts`,
-/// ported from RiverMind Poker. The header (4.3), the key and salt (4.4.2), the
+/// SFrame (RFC 9605) in Swift: the RFC's part of `web/src/lib/voice/sframe.ts`.
+/// The header (4.3), the key and salt (4.4.2), the
 /// nonce and the sealed frame (4.4.3, 4.4.4) and key ids made of an MLS sender and
 /// epoch (5.2), for cipher suite AES_128_GCM_SHA256_128 (0x0004) on CryptoKit.
 /// `SFrameTests` holds it to appendix C's vectors, the file the TypeScript is held

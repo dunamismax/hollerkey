@@ -1,6 +1,5 @@
-// Mouth-to-ear delay through the voice service on this machine (P1.6, ported
-// from RiverMind Poker), with
-// a marked tone: every person plays marks into the call and times the marks
+// Mouth-to-ear delay through the voice service on this machine (P1.6),
+// with a marked tone: every person plays marks into the call and times the marks
 // they hear from the others (delay.ts). Run with `pnpm voice:measure delay`;
 // the figures go in docs/voice.md. One engine a project; the pairs across
 // engines run in the Chromium project.

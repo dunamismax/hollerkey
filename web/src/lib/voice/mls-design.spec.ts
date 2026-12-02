@@ -1,5 +1,4 @@
-// The design check for the group key (RiverMind Poker's P4C.1, ported at
-// P1.2): what docs/voice.md asks of ts-mls, shown to work for ciphersuite 0x0001. It
+// The design check for the group key (P1.2): what docs/voice.md asks of ts-mls, shown to work for ciphersuite 0x0001. It
 // stays as a guard for upgrades of the pinned package.
 //
 // ts-mls is imported by subpath throughout. Its package root also loads a

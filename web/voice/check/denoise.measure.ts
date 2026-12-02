@@ -1,5 +1,5 @@
 // RNNoise against the browser's own noise suppression, through a real capture
-// path (P1.6, ported from RiverMind Poker's P4C.6): Chromium on Linux
+// path (P1.6): Chromium on Linux
 // takes a file as its microphone, so the same room and voice are played into
 // `getUserMedia` four times, with neither kind of processing, with the
 // browser's alone, with RNNoise alone, and with both, as a room sends by
