@@ -342,7 +342,7 @@
 				class="ui-field min-w-0 font-mono text-m tracking-[0.06em]"
 				bind:value={typedCode}
 				oninput={formatTypedCode}
-				placeholder="K7QM-4TZX or invite link"
+				placeholder="K7QM-4TZX or link"
 				maxlength="512"
 				autocomplete="off"
 				autocapitalize="characters"

@@ -14,6 +14,8 @@ import SwiftUI
 struct RoomView: View {
     let link: RoomLink
     let connection: RoomConnection
+    let dial: ChannelDial
+    let switchChannel: (RoomLink) -> Void
     let leave: () -> Void
     let done: () -> Void
     /// Made once for the connection (SwiftUI keeps the first; the app gives each connection
@@ -22,10 +24,13 @@ struct RoomView: View {
 
     init(
         link: RoomLink, connection: RoomConnection, voice: @autoclosure () -> any VoiceEngine,
+        dial: ChannelDial, switchChannel: @escaping (RoomLink) -> Void,
         leave: @escaping () -> Void, done: @escaping () -> Void
     ) {
         self.link = link
         self.connection = connection
+        self.dial = dial
+        self.switchChannel = switchChannel
         self.leave = leave
         self.done = done
         let engine = voice()
@@ -33,13 +38,14 @@ struct RoomView: View {
             initialValue: RoomScreen(
                 connection: connection, voice: engine, cue: { RadioCues.shared.play($0, voice: engine) },
                 feel: { Haptics.shared.play($0) }))
-        _invites = State(initialValue: RoomInvites(link: link, api: connection.client, dial: HollerKeyApp.dial))
+        _invites = State(initialValue: RoomInvites(link: link, api: connection.client, dial: dial))
     }
 
     /// The Invite Sheet's links and codes (P4.3c), kept while the room is open: the host's
     /// new link replaces the room's for Copy as for the sheet.
     @State private var invites: RoomInvites
     @State private var showInvite = false
+    @State private var showDial = false
 
     @State private var reader = TalkKeyReader()
     @State private var copied = false
@@ -201,6 +207,16 @@ struct RoomView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showDial) {
+            RoomDialSheet(channels: otherDialChannels) { target in
+                showDial = false
+                screen.leaveVoice()
+                switchChannel(target)
+            } close: {
+                showDial = false
+            }
+            .presentationDetents([.medium, .large])
+        }
         // A sheet about someone who has gone, or host controls no longer this guest's, closes.
         .onChange(of: connection.room?.members.map(\.ref) ?? []) { _, refs in
             if let tuning, !refs.contains(tuning.ref) { self.tuning = nil }
@@ -240,6 +256,15 @@ struct RoomView: View {
 
     // MARK: - The parts
 
+    /// Other saved channels on this device's Channel Dial, excluding the current room (`P5B.3`).
+    private var otherDialChannels: [(slot: Int, preset: ChannelPreset, target: RoomLink)] {
+        dial.presets.enumerated().compactMap { slot, preset in
+            guard let preset, let target = preset.link else { return nil }
+            if target.server == link.server && target.code == link.code { return nil }
+            return (slot, preset, target)
+        }
+    }
+
     private func header(_ room: RoomState) -> some View {
         let alone = room.members.count == 1
         return HStack(spacing: Metrics.step * 2) {
@@ -269,22 +294,36 @@ struct RoomView: View {
             if screen.isHost {
                 Button("Host") { showHost = true }
                     .buttonStyle(SmallKey(on: !room.waiting.isEmpty))
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityLabel("Host controls")
                     .accessibilityValue(waitingValue)
                     .accessibilityIdentifier("room.host")
             }
+            if !otherDialChannels.isEmpty {
+                Button("Dial") { showDial = true }
+                    .buttonStyle(SmallKey())
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel("Channel dial")
+                    .accessibilityIdentifier("room.dial")
+            }
             Button {
                 showInvite = true
             } label: {
-                glyphLabel("Invite", "link")
+                ViewThatFits(in: .horizontal) {
+                    glyphLabel("Invite", "link")
+                    ArtView(named: "link").frame(width: 16, height: 16)
+                }
             }
             .buttonStyle(SmallKey(colours: alone ? ButtonPalette.amber : ButtonPalette.slate))
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("Invite")
             .accessibilityIdentifier("room.invite")
             Button("Leave") {
                 screen.leaveVoice()
                 leave()
             }
             .buttonStyle(SmallKey())
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("room.leave")
         }
     }
@@ -1182,6 +1221,60 @@ struct RoomAudioSheet: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("audio.sheet")
+    }
+}
+
+/// In-room Channel Dial switcher (`P5B.3`): lets iPhone/iPad users switch directly to
+/// another saved channel preset (`CH 1–CH 8`) from inside an active room.
+struct RoomDialSheet: View {
+    let channels: [(slot: Int, preset: ChannelPreset, target: RoomLink)]
+    let tune: (RoomLink) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.step * 3) {
+                    Text("Tuning to another channel leaves this one.")
+                        .font(.system(size: Metrics.textS))
+                        .foregroundStyle(Palette.mist.text)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Metrics.step * 2)], spacing: Metrics.step * 2) {
+                        ForEach(channels, id: \.slot) { item in
+                            Button {
+                                tune(item.target)
+                            } label: {
+                                HStack(spacing: Metrics.step * 2) {
+                                    ArtView(named: ConsoleView.dialGlyph(item.preset.mode))
+                                        .frame(width: 16, height: 16)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text("CH \(item.slot + 1)")
+                                            .font(.system(size: Metrics.textXS, design: .monospaced))
+                                            .foregroundStyle(Palette.amber.text)
+                                        Text(item.preset.label).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .buttonStyle(SmallKey(wide: true))
+                            .accessibilityLabel("CH \(item.slot + 1), \(item.preset.label)")
+                            .accessibilityIdentifier("room.dial.preset")
+                        }
+                    }
+                }
+                .padding(Metrics.step * 4)
+            }
+            .background(Palette.chassis.color.ignoresSafeArea())
+            .navigationTitle("Channel dial")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: close).accessibilityIdentifier("room.dial.done")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("room.dial.sheet")
     }
 }
 

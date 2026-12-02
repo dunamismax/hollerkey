@@ -55,21 +55,24 @@
 	border: calc(4 * var(--spacing)) solid transparent;
 	border-radius: var(--radius-m);
 	background-color: var(--color-panel);
+	background-image: linear-gradient(rgb(255 255 255 / 0.035), transparent 36%);
+	background-origin: border-box;
 	box-shadow:
-		0 0 0 1px rgb(255 255 255 / 0.08),
-		inset 0 1px 0 rgb(255 255 255 / 0.06),
+		0 0 0 1px rgb(255 255 255 / 0.09),
 		var(--elevation-2);
 }
 .ui-raised {
 	background-color: var(--color-raised);
+	background-image: linear-gradient(rgb(255 255 255 / 0.045), transparent 40%);
+	background-origin: border-box;
 	box-shadow:
 		0 0 0 1px rgb(255 255 255 / 0.1),
-		inset 0 1px 0 rgb(255 255 255 / 0.08),
 		var(--elevation-1);
 }
 /* A sunken well: readouts, fields, the member strip. */
 .ui-well {
 	background-color: var(--color-well);
+	background-image: none;
 	box-shadow:
 		0 0 0 1px rgb(255 255 255 / 0.08),
 		inset 0 2px 5px rgb(0 0 0 / 0.72),

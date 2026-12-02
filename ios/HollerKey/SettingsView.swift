@@ -13,11 +13,17 @@ struct SettingsView: View {
     /// The servers the person added, and the one the console is on.
     let servers: [Server]
     let current: Server
+    /// The guest's current callsign on `current`, and an action to burn their identity (`P5B.3`).
+    var callsign: String?
+    var burnIdentity: (() async -> Void)?
     let forget: (Server) -> Void
     let addServer: () -> Void
     let close: () -> Void
 
     @State private var copied = false
+    @State private var confirmBurn = false
+    @State private var burning = false
+    @State private var burned = false
     @State private var forgotten: Set<Server> = []
     @AppStorage(RoomScreen.toggleKey) private var tapMode = false
     @AppStorage(RoomScreen.earconsKey) private var earcons = true
@@ -39,6 +45,11 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.talkMode")
                     Toggle("Radio beeps", isOn: $earcons)
                         .accessibilityIdentifier("settings.earcons")
+                    Button("Test radio beeps") {
+                        RadioCues.shared.play(.roger, voice: nil)
+                    }
+                    .disabled(!earcons)
+                    .accessibilityIdentifier("settings.testBeep")
                 } header: {
                     Text("Voice")
                 } footer: {
@@ -59,6 +70,68 @@ struct SettingsView: View {
                     Text(
                         "Each server has its own identity on this device. Forgetting a server erases the identity this device keeps for it; a link to it asks again before connecting."
                     )
+                }
+                if burnIdentity != nil {
+                    Section {
+                        if let callsign {
+                            HStack {
+                                Text("Callsign")
+                                Spacer()
+                                Text(callsign)
+                                    .font(.system(size: Metrics.textS, design: .monospaced))
+                                    .foregroundStyle(Palette.amber.text)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                        if confirmBurn {
+                            Text(
+                                "Burning your identity takes you out of every room and erases everything this server keeps about you. You get a new callsign."
+                            )
+                            .font(.system(size: Metrics.textS))
+                            .foregroundStyle(Palette.paper.text)
+                            Button("Burn it", role: .destructive) {
+                                guard let burnIdentity else { return }
+                                burning = true
+                                confirmBurn = false
+                                Task {
+                                    await burnIdentity()
+                                    burning = false
+                                    burned = true
+                                }
+                            }
+                            .disabled(burning)
+                            .accessibilityIdentifier("settings.burnConfirm")
+                            Button("Keep it") { confirmBurn = false }
+                                .accessibilityIdentifier("settings.burnKeep")
+                        } else {
+                            Button("Burn identity", role: .destructive) {
+                                burned = false
+                                confirmBurn = true
+                            }
+                            .disabled(burning)
+                            .accessibilityIdentifier("settings.burn")
+                        }
+                        if burned {
+                            Text("Identity burned. You have a new callsign.")
+                                .font(.system(size: Metrics.textS))
+                                .foregroundStyle(Palette.mist.text)
+                                .accessibilityIdentifier("settings.burned")
+                        }
+                    } header: {
+                        Text("Identity")
+                    } footer: {
+                        Text("No account, email, or phone number. Burn your callsign any time for a clean slate.")
+                    }
+                }
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    Section {
+                        shortcutRow("Space or V", "Hold to talk in Walkie-Talkie channels")
+                        shortcutRow("M", "Mute or unmute in Calls and Meetings")
+                        shortcutRow("D", "Deafen or hear the room")
+                        shortcutRow("H", "Raise or lower your hand")
+                    } header: {
+                        Text("Keyboard shortcuts")
+                    }
                 }
                 Section {
                     if diary.entries.isEmpty {
@@ -103,6 +176,20 @@ struct SettingsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.ready")
+    }
+
+    private func shortcutRow(_ keys: String, _ meaning: String) -> some View {
+        HStack(spacing: Metrics.step * 3) {
+            Text(keys)
+                .font(.system(size: Metrics.textS, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Palette.amber.text)
+            Spacer()
+            Text(meaning)
+                .font(.system(size: Metrics.textS))
+                .foregroundStyle(Palette.mist.text)
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func serverRow(_ server: Server) -> some View {

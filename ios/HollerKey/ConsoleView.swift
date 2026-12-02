@@ -311,7 +311,7 @@ struct ConsoleView: View {
                 .foregroundStyle(Palette.mist.text)
                 .accessibilityHidden(true)
             HStack(spacing: Metrics.step * 2) {
-                TextField("K7QM-4TZX or invite link", text: $typedCode)
+                TextField("K7QM-4TZX or link", text: $typedCode)
                     .font(.system(size: Metrics.textM, design: .monospaced))
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
@@ -631,7 +631,7 @@ struct SmallKey: ButtonStyle {
             .font(.system(size: Metrics.textS, weight: .semibold))
             .foregroundStyle(colours.label.color)
             .padding(.horizontal, Metrics.step * 3)
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .background {
                 ZStack {
                     (down ? colours.down : colours.face).color

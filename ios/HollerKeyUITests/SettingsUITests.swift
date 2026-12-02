@@ -24,7 +24,7 @@ final class SettingsUITests: XCTestCase {
         let clear = app.buttons["settings.clearDiary"]
         // Settings is a lazy SwiftUI List; scroll down to the Voice diagnostics section so
         // its cells are instantiated on smaller phone screens.
-        for _ in 0..<5 where !copy.exists || !clear.exists { app.swipeUp() }
+        for _ in 0..<8 where !copy.exists || !clear.exists { app.swipeUp() }
         XCTAssertTrue(copy.waitForExistence(timeout: UIWait.sheet), "no Copy the log button in Settings")
         // Cleared, the log says it is empty and Copy waits for something to copy.
         if clear.exists && clear.isEnabled { clear.tap() }
@@ -102,7 +102,7 @@ final class SettingsUITests: XCTestCase {
         app.audioEvent("gone")
         app.tap(app.buttons["console.settings"], until: app.descendants(matching: .any)["settings.ready"].firstMatch)
         let noted = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "route lost")).firstMatch
-        for _ in 0..<5 where !noted.exists { app.swipeUp() }
+        for _ in 0..<8 where !noted.exists { app.swipeUp() }
         XCTAssertTrue(noted.waitForExistence(timeout: UIWait.sheet), "the hook's event is not in the log")
         app.buttons["settings.done"].tap()
     }

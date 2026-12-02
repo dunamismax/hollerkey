@@ -137,6 +137,11 @@ struct HollerKeyApp: App {
             RoomView(
                 link: link, connection: connection,
                 voice: HollerKeyApp.voice(client: connection.client, secret: { opener.link?.secret ?? .none }),
+                dial: HollerKeyApp.dial,
+                switchChannel: { next in
+                    opener.leave()
+                    opener.open(next)
+                },
                 leave: opener.leave, done: opener.forget
             )
             .id(ObjectIdentifier(connection))
@@ -161,6 +166,8 @@ struct HollerKeyApp: App {
                 SettingsView(
                     preferences: HollerKeyApp.preferences, diary: HollerKeyApp.diary,
                     servers: serverList.load(), current: console.server,
+                    callsign: console.guest?.callsign,
+                    burnIdentity: { await console.burn() },
                     forget: { server in
                         serverList.forget(server)
                         // Its identity on this device goes too.
