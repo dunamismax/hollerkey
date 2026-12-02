@@ -840,6 +840,7 @@ struct TalkKeyView: View {
     static let latchDistance: CGFloat = 56
 
     @State private var touch: Touch?
+    @GestureState private var pressing = false
 
     private struct Touch {
         /// The touch started by turning a latched or Tap-mode key off, or joining: its lift does nothing.
@@ -883,17 +884,25 @@ struct TalkKeyView: View {
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($pressing) { _, state, _ in state = true }
                 .onChanged { value in
                     if touch == nil { touch = Touch(spent: began()) }
                     if let touch, !touch.spent, !screen.latched, -value.translation.height > Self.latchDistance {
                         screen.latch()
                     }
                 }
-                .onEnded { _ in
-                    if let touch, !touch.spent { screen.release() }
-                    touch = nil
-                }
+                .onEnded { _ in finishTouch() }
         )
+        .onChange(of: pressing) { _, active in
+            if !active { finishTouch() }
+        }
+        .onChange(of: screen.joining) { _, joining in
+            if joining && !pressing { finishTouch() }
+        }
+        .onChange(of: screen.inVoice) { _, _ in
+            if !pressing { finishTouch() }
+        }
+        .onDisappear { finishTouch() }
         .disabled(screen.joining)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Talk key: \(label.top), \(label.small)")
@@ -926,6 +935,13 @@ struct TalkKeyView: View {
         }
         screen.press()
         return false
+    }
+
+    /// Cleans up an active touch on lift or SwiftUI gesture cancellation (e.g. `.disabled(true)`
+    /// while joining voice, an incoming alert, or leaving the screen).
+    private func finishTouch() {
+        if let touch, !touch.spent { screen.release() }
+        touch = nil
     }
 
     /// VoiceOver's activate: a hold cannot be made, so it latches or lets go.
