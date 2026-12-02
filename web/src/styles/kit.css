@@ -75,8 +75,7 @@
 	background-image: none;
 	box-shadow:
 		0 0 0 1px rgb(255 255 255 / 0.08),
-		inset 0 2px 5px rgb(0 0 0 / 0.72),
-		inset 0 0 0 1px rgb(0 0 0 / 0.45);
+		inset 0 2px 5px rgb(0 0 0 / 0.72);
 }
 /* A frame that wants attention: an invite, the safety code. */
 .ui-amber {

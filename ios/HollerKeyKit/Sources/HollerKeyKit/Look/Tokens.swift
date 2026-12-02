@@ -151,9 +151,9 @@ public enum ButtonPalette {
 
 /// The kit’s frames (kit.css `.ui-panel` and its kin): surface, rings and shadows.
 public enum FramePalette {
-    public static let panel = FrameColours(surface: Paint(Palette.panel), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.07))], shadow: Shadows.elevation2, inner: nil)
-    public static let raised = FrameColours(surface: Paint(Palette.raised), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.09))], shadow: Shadows.elevation1, inner: nil)
-    public static let well = FrameColours(surface: Paint(Palette.well), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.07))], shadow: nil, inner: Shadow(y: 1, blur: 3, paint: Paint(RGB(0x000000), opacity: 0.6)))
+    public static let panel = FrameColours(surface: Paint(Palette.panel), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.09))], shadow: Shadows.elevation2, inner: nil)
+    public static let raised = FrameColours(surface: Paint(Palette.raised), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.1))], shadow: Shadows.elevation1, inner: nil)
+    public static let well = FrameColours(surface: Paint(Palette.well), rings: [Ring(width: 1, paint: Paint(Palette.white, opacity: 0.08))], shadow: nil, inner: Shadow(y: 2, blur: 5, paint: Paint(RGB(0x000000), opacity: 0.72)))
     public static let amber = FrameColours(surface: Paint(Palette.panel), rings: [Ring(width: 2, paint: Paint(Palette.amber))], shadow: Shadows.elevation2, inner: nil)
     public static let alert = FrameColours(surface: Paint(Palette.transmitDeep), rings: [Ring(width: 2, paint: Paint(Palette.transmit))], shadow: Shadows.elevation2, inner: nil)
 }
