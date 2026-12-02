@@ -16,12 +16,32 @@ struct InviteSheet: View {
 
     @State private var copied = false
 
+    /// The link displayed as text and QR code: `invites.shown`, or in a debug screenshot
+    /// capture (`HOLLERKEY_DISPLAY_ORIGIN`) rewritten to that origin so local captures show
+    /// `https://hollerkey.com/r/…`.
+    private var displayedLink: URL {
+        let shown = invites.shown
+        #if DEBUG
+            if let text = ProcessInfo.processInfo.environment["HOLLERKEY_DISPLAY_ORIGIN"],
+               let display = Server(origin: text),
+               var parts = URLComponents(url: shown, resolvingAgainstBaseURL: false),
+               let target = URLComponents(url: display.origin, resolvingAgainstBaseURL: false)
+            {
+                parts.scheme = target.scheme
+                parts.host = target.host
+                parts.port = target.port
+                if let rewritten = parts.url { return rewritten }
+            }
+        #endif
+        return shown
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.step * 4) {
                     qr
-                    Text(invites.shown.absoluteString)
+                    Text(displayedLink.absoluteString)
                         .font(.system(size: Metrics.textXS, design: .monospaced))
                         .foregroundStyle(Palette.paperDim.text)
                         .textSelection(.enabled)
@@ -122,7 +142,7 @@ struct InviteSheet: View {
     /// The QR code, drawn here from the link the sheet shows.
     private var qr: some View {
         Group {
-            if let image = QRCode.image(invites.shown.absoluteString, scale: 6) {
+            if let image = QRCode.image(displayedLink.absoluteString, scale: 6) {
                 Image(image, scale: 1, label: Text("QR code of this room’s link"))
                     .interpolation(.none)
                     .resizable()

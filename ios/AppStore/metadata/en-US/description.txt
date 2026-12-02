@@ -1,0 +1,26 @@
+HollerKey is a free, open-source, anonymous, end-to-end encrypted walkie-talkie, voice call, and group audio meeting app. Open a channel, share a link, and talk — with anyone on iPhone, iPad, or any modern desktop or mobile browser at hollerkey.com.
+
+No sign-up. No phone number. No text chat. No ads, analytics, or trackers. No server that can hear a word you say.
+
+THREE VOICE MODES ON ONE ENGINE
+• Walkie-Talkie (PTT): Thumb-safe hardware talk key with press-and-hold, slide-up-to-latch, or tap mode, Single-Speaker Floor Control (with turn timer, busy tone, and host priority break-in) or Open PTT, synthesized radio clicks and Roger Beeps, and tactile haptics.
+• Direct & Group Calls: Live Speaker Stage sorting active speakers to the front, crisp 48 kHz Opus audio with Apple hardware Voice Processing, per-speaker volume (0–200%), mute here, deafen, listen-only, and 1-tap "Drop a Line" instant 1-on-1 calls.
+• Moderated Group Meetings: Live Raise Hand speaker queue, room lock, knock-to-join waiting lobby, polite mute-all, live mode switching, and host moderation with instant key rotation. Up to 50 people per room.
+
+END-TO-END ENCRYPTED — ZERO UNENCRYPTED FALLBACK
+• Every audio frame is sealed on your device with SFrame (RFC 9605, AES-128-GCM) under epoch keys from an MLS group (RFC 9420). The server relays ciphertext it cannot decrypt and never records or stores audio.
+• Forward secrecy & post-compromise security: every join, leave, or removal rotates the group epoch immediately.
+• 4-Word Safety Code: Read four words aloud to verify no intermediary is in the group. If an unverified device ever enters the key tree, outbound audio halts immediately.
+• Optional Room Secret: Lock any room with a #k= link secret or spoken passphrase that never leaves your device.
+
+BUILT FOR IPHONE & IPAD
+• Background & lock-screen audio keeps active channels and calls live when your screen is locked or while using other apps.
+• CallKit integration for Calls and Meetings with privacy-safe call labels (no room names or callsigns saved to Recents).
+• 1-tap Speaker, Earpiece, AirPods, and Bluetooth output switcher.
+• Wired & AirPods headset button PTT/mute toggle, Action Button and Siri Shortcuts support, and hardware keyboard PTT (Space or V).
+• Universal Links, on-device QR code display and camera QR scanning, short spoken channel codes, and a device-local Channel Dial (CH 1–CH 8) with custom nicknames that never leave your device.
+
+ANONYMOUS & SELF-HOSTABLE
+• Ephemeral rooms live strictly in RAM and vanish when empty. Persistent Channels are opt-in when a family, crew, or team wants a lasting dial preset.
+• Burn your anonymous identity in one tap at any time.
+• Connects to hollerkey.com by default, or add any self-hosted https:// HollerKey server in Settings.

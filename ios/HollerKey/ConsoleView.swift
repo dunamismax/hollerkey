@@ -105,6 +105,19 @@ struct ConsoleView: View {
 
     // MARK: - The parts
 
+    /// The server name shown under the wordmark: `console.server.name`, or in a debug
+    /// screenshot capture (`HOLLERKEY_DISPLAY_ORIGIN`) the public host (`hollerkey.com`).
+    private var shownServerName: String {
+        #if DEBUG
+            if let text = ProcessInfo.processInfo.environment["HOLLERKEY_DISPLAY_ORIGIN"],
+               let display = Server(origin: text)
+            {
+                return display.name
+            }
+        #endif
+        return console.server.name
+    }
+
     private var header: some View {
         HStack(spacing: Metrics.step * 3) {
             ArtView(named: "mark")
@@ -123,14 +136,14 @@ struct ConsoleView: View {
                     Button("Add a server…", action: addServer)
                 } label: {
                     HStack(spacing: Metrics.step) {
-                        Text(console.server.name)
+                        Text(shownServerName)
                             .font(.system(size: Metrics.textS, design: .monospaced))
                         Image(systemName: "chevron.down").font(.system(size: Metrics.textXS))
                     }
                     .foregroundStyle(Palette.haze.text)
                     .frame(minHeight: 44)
                 }
-                .accessibilityLabel("Server: \(console.server.name)")
+                .accessibilityLabel("Server: \(shownServerName)")
                 .accessibilityIdentifier("console.server")
             }
             Spacer(minLength: 0)

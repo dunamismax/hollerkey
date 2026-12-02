@@ -1,0 +1,16 @@
+HollerKey requires no account, sign-up, email, or password — no demo credentials are needed.
+
+How to test in 30 seconds:
+1. Open the app. An anonymous callsign is assigned automatically on https://hollerkey.com.
+2. Tap "New Walkie-Talkie" (or "Group Call" / "Group Meeting") to open a room.
+3. Tap "Join voice" and allow microphone access.
+4. To test live two-way end-to-end encrypted audio with a second device or any desktop/mobile browser: tap "Invite", copy or scan the QR code / link (or tap "Channel code" and type the 8-character code at https://hollerkey.com), and join the same room.
+5. In Walkie-Talkie mode, press and hold the center key (or slide up to latch) to transmit; tap the top "Encrypted · Signal" pill to compare the matching 4-word safety code and inspect live SFrame/MLS telemetry.
+
+Notes for App Review:
+• Background Audio (UIBackgroundModes: audio): Used solely to keep active voice channels and calls connected when the screen is locked or the user switches apps.
+• CallKit: Used for Group Calls and Group Meetings (with includesCallsInRecents = false and generic "HollerKey Call" / "HollerKey Meeting" labels to protect anonymity).
+• Camera Permission: Used solely when the user taps "Scan a QR code" on the Home Console to scan a room invite link; nothing is stored or transmitted.
+• IPv6 / NAT64 & TCP fallback: Native transport supports dual-stack IPv4/IPv6 and ICE-TCP fallback on port 3479.
+• Encryption / Export Compliance: ITSAppUsesNonExemptEncryption is false (standard TLS, SFrame RFC 9605, and MLS RFC 9420 using CryptoKit and RustCrypto; France is excluded from distribution territories).
+• Data Collection: None. Ephemeral rooms store zero database rows; voice audio is end-to-end encrypted and never recorded.

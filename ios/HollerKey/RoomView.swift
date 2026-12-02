@@ -265,6 +265,19 @@ struct RoomView: View {
         }
     }
 
+    /// The server host shown under the channel name: `link.server.name`, or in a debug
+    /// screenshot capture (`HOLLERKEY_DISPLAY_ORIGIN`) the public host (`hollerkey.com`).
+    private var shownServerName: String {
+        #if DEBUG
+            if let text = ProcessInfo.processInfo.environment["HOLLERKEY_DISPLAY_ORIGIN"],
+               let display = Server(origin: text)
+            {
+                return display.name
+            }
+        #endif
+        return link.server.name
+    }
+
     private func header(_ room: RoomState) -> some View {
         let alone = room.members.count == 1
         return HStack(spacing: Metrics.step * 2) {
@@ -284,7 +297,7 @@ struct RoomView: View {
                             .accessibilityIdentifier("room.locked")
                     }
                 }
-                Text("\(RoomWords.roomKind(room)) on \(link.server.name)")
+                Text("\(RoomWords.roomKind(room)) on \(shownServerName)")
                     .font(.system(size: Metrics.textS))
                     .foregroundStyle(Palette.haze.text)
                     .lineLimit(1)

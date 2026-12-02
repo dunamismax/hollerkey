@@ -49,10 +49,10 @@ while IFS= read -r file; do
 		# The notices of the packages the pages bundle: the build fails on one they
 		# do not list (P7.2).
 		licenses/browser-packages.txt) quick=true e2e=true ;;
-		# Text only.
-		*.md | docs/* | licenses/* | LICENSE | .gitignore | .gitattributes) ;;
+		# Text only (including App Store metadata and screenshots).
+		*.md | docs/* | licenses/* | LICENSE | .gitignore | .gitattributes | ios/AppStore/*) ;;
 		# Shell and the deploy's helpers: the quick job's shellcheck and Vitest.
-		scripts/* | deploy/*) quick=true ;;
+		scripts/* | deploy/* | ios/screenshots.sh) quick=true ;;
 		# The app's Rust MLS member and media transport, held to ts-mls and
 		# mediasoup by voice:mls and voice:transport, and linked into the app (P5.3).
 		ios/mls/*) mls=true ios_package=true ios_ui=true ;;

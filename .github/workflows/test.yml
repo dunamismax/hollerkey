@@ -76,7 +76,7 @@ jobs:
       - name: shellcheck and the CI path filter
         working-directory: .
         run: |
-          shellcheck -S warning deploy/*.sh deploy/docker/*.sh scripts/*.sh
+          shellcheck -S warning deploy/*.sh deploy/docker/*.sh scripts/*.sh ios/screenshots.sh
           scripts/ci-changes.test.sh
       - run: pnpm check
       - run: pnpm lint
