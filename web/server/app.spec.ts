@@ -441,4 +441,29 @@ describe('shutting down', () => {
 		]);
 		await expect(fetch(`http://${host}/healthz`)).rejects.toThrow();
 	});
+
+	it('closes room sockets with 1012 without dropping rooms or notifying voice (D-8, P6.4)', async () => {
+		let closedCalls = 0;
+		const app = createApp({
+			handler: (_req, res) => res.end('ok'),
+			shutdownTimeoutMs: 2000,
+			sockets: {
+				allowed: () => true,
+				open: () => ({
+					receive() {},
+					closed() {
+						closedCalls++;
+					},
+					idle: async () => {}
+				})
+			}
+		});
+		const host = await listen(app.server);
+		const ws = new WebSocket(`ws://${host}/ws`);
+		await opened(ws);
+		const code = closed(ws);
+		await app.close();
+		expect(await code).toBe(1012);
+		expect(closedCalls).toBe(0);
+	});
 });

@@ -280,7 +280,12 @@ export function createApp({
 				if (isBinary) ws.close(UNSUPPORTED_DATA);
 				else session.receive(data.toString());
 			});
-			ws.on('close', () => session.closed());
+			ws.on('close', () => {
+				// During a web-only restart (1012 SERVICE_RESTART), do not drop rooms
+				// or push empty /members lists to hollerkey-voice: live calls stay up
+				// on the separate voice service without interruption (D-8, P6.4).
+				if (!closing) session.closed();
+			});
 			// A frame over the limit or a broken connection: ws closes the socket itself.
 			ws.on('error', () => {});
 		});
