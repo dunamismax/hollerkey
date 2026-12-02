@@ -74,6 +74,14 @@ public final class TalkKey {
         update()
     }
 
+    /// Host Priority Break-In (`D-4`, `P5B.2`): take the floor from whoever holds it.
+    public func breakIn() {
+        pressed = true
+        claim = .asked
+        send(.floorBreakIn(FloorBreakInMessage(room: room)))
+        update()
+    }
+
     /// The key came up.
     public func lift() {
         if !pressed { return }

@@ -152,7 +152,7 @@ function setup(change: Partial<RoomVoiceDeps> = {}) {
 		...change
 	};
 	const voice = new RoomVoice(deps);
-	const sent: (p.FloorClaimMessage | p.FloorReleaseMessage)[] = [];
+	const sent: (p.FloorClaimMessage | p.FloorReleaseMessage | p.FloorBreakInMessage)[] = [];
 	voice.connect((message) => sent.push(message));
 	const grantsMade = () => grants;
 	return { voice, calls, uses, logs, playback, opened, sent, grantsMade };

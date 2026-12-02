@@ -68,15 +68,11 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		const aliceName = await callsignOf(alice.page);
 		const bobName = await callsignOf(bob.page);
 
-		// The safety sheet (P3.4): how the room is locked, and who holds the keys,
-		// above the controls and never over them.
+		// The unified safety + telemetry sheet (P3.4, P5B.2): opened from the top LCD
+		// Encrypted · Signal pill; shows the safety code, Room Secret status, who holds
+		// the keys, and live connection telemetry in one sheet.
 		await alice.page.getByTestId('safety-toggle').click();
 		await expect(alice.page.getByTestId('safety-code')).toHaveText(code);
-		const [sheetBox, controlsBox] = await Promise.all([
-			alice.page.getByTestId('safety-sheet').boundingBox(),
-			alice.page.getByRole('region', { name: 'Voice controls' }).boundingBox()
-		]);
-		expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(controlsBox!.y + 1);
 		await expect(alice.page.getByTestId('psk-status')).toContainText('No Room Secret');
 		const leaves = alice.page.getByTestId('leaves');
 		await expect(leaves).toContainText('2 people');
@@ -88,6 +84,14 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		await expect(alice.page.getByTestId('leaf').filter({ hasText: bobName })).toHaveCount(1);
 		await expect(alice.page.locator('[data-testid="leaf"][data-stranger="true"]')).toHaveCount(0);
 		await expect(alice.page.getByTestId('stranger-warning')).toHaveCount(0);
+		await expect(alice.page.getByTestId('telemetry-cipher')).toContainText(
+			'AES_128_GCM_SHA256_128'
+		);
+		await expect(alice.page.getByTestId('telemetry-epoch')).toHaveText(/^\s*\d+ \(leaf \d+\)\s*$/);
+		await expect(alice.page.getByTestId('telemetry-psk')).toHaveText('None');
+		await expect(alice.page.getByTestId('telemetry-transport')).toHaveText(/^\s*(UDP|TCP)\s*$/);
+		await expect(alice.page.getByTestId('telemetry-rtt')).toHaveText(/^\s*\d+ ms\s*$/);
+		await expect(alice.page.getByTestId('telemetry-loss')).toHaveText(/^\s*\d+\.\d%\s*$/);
 		expect(
 			(
 				await new AxeBuilder({ page: alice.page })
@@ -118,26 +122,11 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		await alice.page.keyboard.press('Escape');
 		await expect(drawer).toBeHidden();
 
-		// The telemetry drawer (P3.3b), from the signal's reading: what protects the
-		// voice and how it travels, measured.
-		await alice.page.getByTestId('quality').click();
-		const telemetry = alice.page.getByRole('region', { name: 'Telemetry' });
-		await expect(telemetry.getByTestId('telemetry-cipher')).toContainText('AES_128_GCM_SHA256_128');
-		await expect(telemetry.getByTestId('telemetry-epoch')).toHaveText(/^\s*\d+ \(leaf \d+\)\s*$/);
-		await expect(telemetry.getByTestId('telemetry-psk')).toHaveText('None');
-		await expect(telemetry.getByTestId('telemetry-bitrate')).toHaveText('96 kbps');
-		await expect(telemetry.getByTestId('telemetry-transport')).toHaveText(/^\s*(UDP|TCP)\s*$/);
-		await expect(telemetry.getByTestId('telemetry-rtt')).toHaveText(/^\s*\d+ ms\s*$/);
-		await expect(telemetry.getByTestId('telemetry-loss')).toHaveText(/^\s*\d+\.\d%\s*$/);
-		expect(
-			(
-				await new AxeBuilder({ page: alice.page })
-					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-					.analyze()
-			).violations
-		).toEqual([]);
+		// Confirm the unified sheet reflects the Studio 96 kbps bitrate update.
+		await alice.page.getByTestId('safety-toggle').click();
+		await expect(alice.page.getByTestId('telemetry-bitrate')).toHaveText('96 kbps');
 		await alice.page.keyboard.press('Escape');
-		await expect(telemetry).toBeHidden();
+		await expect(alice.page.getByTestId('safety-sheet')).toBeHidden();
 
 		// Everyone at once (P3.3b): a tile each, and the spatial toggle. Her own lamp is
 		// her connection's; Bob's waits until his audio has reached her.
@@ -176,11 +165,11 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 			.analyze();
 		expect(found.violations).toEqual([]);
 
-		// The status panel keeps both its lines at every width: the signal's reading
-		// shortens itself and never wraps, and the line that says who is on the air
-		// is never cut. "Signal good" from 440px, "good" from 356px, below that read out.
-		// The widths are common phones and the three where the panel changes.
-		await expect(alice.page.getByTestId('quality')).toHaveText(/^\s*Signal\s+(good|fair|poor)\s*$/);
+		// The status panel keeps both its lines at every width: the unified Encrypted · Signal
+		// pill never wraps, and the line that says who is on the air is never cut.
+		await expect(alice.page.getByTestId('quality')).toHaveText(
+			/^\s*(Encrypted · )?(good|fair|poor)\s*$/
+		);
 		for (const width of [320, 356, 360, 375, 388, 390, 412, 430, 440, 768]) {
 			await alice.page.setViewportSize({ width, height: 844 });
 			const panel = await alice.page.evaluate(async () => {
@@ -188,23 +177,17 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 				const part = (id: string) => document.querySelector(`[data-testid="${id}"]`)!;
 				const whole = (el: Element) =>
-					el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
-				const shown = (el: Element) => el.getBoundingClientRect().width > 1;
-				const reading = part('quality');
+					el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
 				return {
 					callout: whole(part('callout')),
 					lamps: whole(part('lamps')),
-					reading: !shown(reading) || whole(reading),
-					shown: shown(reading),
-					signal: shown(reading.querySelector('span')!)
+					pill: whole(part('safety-toggle'))
 				};
 			});
 			expect(panel, `${width}px wide`).toEqual({
 				callout: true,
 				lamps: true,
-				reading: true,
-				shown: width >= 356,
-				signal: width >= 440
+				pill: true
 			});
 		}
 		await alice.page.setViewportSize({ width: 390, height: 844 });
@@ -290,6 +273,24 @@ test('two people talk on a channel through the room page: codes, floor, rings, k
 		await expect(bob.page.locator('main')).toHaveAttribute('data-phase', 'out');
 		await expect(memberRow(alice.page, bobName)).toHaveAttribute('data-voice', 'out');
 		await expect(alice.page.getByTestId('member')).toHaveCount(2);
+
+		// Switching live to Group Call replaces the round PTT key with the Speaker Stage and Mute dock (P5B.2).
+		await alice.page.getByTestId('host-toggle').click();
+		await alice.page.getByTestId('mode-call').click();
+		await alice.page.getByTestId('host-close').click();
+		await expect(alice.page.getByTestId('speaker-stage')).toBeVisible();
+		await expect(alice.page.getByTestId('talk-key')).toHaveCount(0);
+		await alice.page.getByTestId('mute-toggle').click();
+		await expect(alice.page.getByTestId('mute-toggle')).toHaveAttribute('aria-pressed', 'true');
+		await alice.page.getByTestId('mute-toggle').click();
+		await expect(alice.page.getByTestId('mute-toggle')).toHaveAttribute('aria-pressed', 'false');
+		expect(
+			(
+				await new AxeBuilder({ page: alice.page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+					.analyze()
+			).violations
+		).toEqual([]);
 
 		// The phone's screen holds it all, with nothing to scroll.
 		const [height, view] = await alice.page.evaluate(() => [

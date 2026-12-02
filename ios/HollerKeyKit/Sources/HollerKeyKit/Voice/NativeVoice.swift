@@ -60,6 +60,8 @@ public final class NativeVoice: VoiceEngine {
     @ObservationIgnored private let makeSocket: SocketMaker
     @ObservationIgnored private let secret: @MainActor () -> RoomSecretFragment
     @ObservationIgnored private let diary: VoiceDiary?
+    /// Optional spoken passphrase kept strictly in memory on this device (`P5B.2`).
+    @ObservationIgnored private var passphrase: String?
     @ObservationIgnored private var session: VoiceSession?
     @ObservationIgnored private var room: String?
     @ObservationIgnored private var roomMode = RoomMode.walkieTalkie
@@ -123,6 +125,11 @@ public final class NativeVoice: VoiceEngine {
 
     public static let noMicrophone =
         "HollerKey may not use the microphone, so you joined listening only. To talk, allow the microphone for HollerKey in Settings."
+
+    public func setPassphrase(_ phrase: String?) {
+        let trimmed = phrase?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        passphrase = trimmed.isEmpty ? nil : trimmed
+    }
 
     public func setMode(_ mode: RoomMode) {
         guard roomMode != mode else { return }
@@ -390,7 +397,19 @@ public final class NativeVoice: VoiceEngine {
         guard let room else { return }
         let psk: VoiceRoomPsk?
         switch secret() {
-        case .none: psk = nil
+        case .none:
+            if let passphrase {
+                let normalized = RoomSecretFragment.normalizePassphrase(passphrase)
+                guard normalized.count >= RoomSecretFragment.passphraseMinChars else {
+                    throw NativeVoiceError.shortPassphrase
+                }
+                let roomID = room
+                psk = try await Task.detached(priority: .userInitiated) {
+                    try VoiceRoomPsk.passphrase(room: roomID, normalized: normalized)
+                }.value
+            } else {
+                psk = nil
+            }
         case .invalid: throw NativeVoiceError.badSecret
         case let .secret(bytes): psk = try VoiceRoomPsk.link(room: room, secret: Data(bytes))
         }
@@ -533,8 +552,13 @@ public final class NativeVoice: VoiceEngine {
         if let refusal = error as? VoiceRefusal, let code = refusals[refusal.error.rawValue] {
             return words(closed: code)
         }
-        if error is NativeVoiceError {
-            return "This room’s link has a Room Secret that is not one, so the app joins no voice under it. Ask for the room’s link again."
+        if let nativeError = error as? NativeVoiceError {
+            switch nativeError {
+            case .badSecret:
+                return "This room’s link has a Room Secret that is not one, so the app joins no voice under it. Ask for the room’s link again."
+            case .shortPassphrase:
+                return "A room passphrase needs at least 12 characters."
+            }
         }
         if error is OpusError {
             return "This device could not start its audio for voice. Leave the room and try again."
@@ -568,4 +592,6 @@ public final class NativeVoice: VoiceEngine {
 enum NativeVoiceError: Error {
     /// The link's `#k=` is not a Room Secret.
     case badSecret
+    /// The spoken passphrase is shorter than `RoomSecretFragment.passphraseMinChars`.
+    case shortPassphrase
 }

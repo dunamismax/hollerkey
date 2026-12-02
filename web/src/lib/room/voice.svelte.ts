@@ -322,8 +322,12 @@ export class RoomVoice {
 	}
 
 	// Where floor messages go: the room socket.
-	#send: ((message: p.FloorClaimMessage | p.FloorReleaseMessage) => void) | null = null;
-	connect(send: (message: p.FloorClaimMessage | p.FloorReleaseMessage) => void): void {
+	#send:
+		| ((message: p.FloorClaimMessage | p.FloorReleaseMessage | p.FloorBreakInMessage) => void)
+		| null = null;
+	connect(
+		send: (message: p.FloorClaimMessage | p.FloorReleaseMessage | p.FloorBreakInMessage) => void
+	): void {
 		this.#send = send;
 	}
 
@@ -589,6 +593,17 @@ export class RoomVoice {
 		if (!this.canTalk || !this.walkie) return;
 		this.latched = true;
 		this.#key?.press();
+	}
+
+	// Host Priority Break-In (D-4, P5B.2): take the floor from whoever holds it.
+	breakIn(): void {
+		if (!this.#room || !this.walkie) return;
+		if (this.canTalk && this.#key) {
+			this.latched = true;
+			this.#key.breakIn();
+		} else {
+			this.#send?.({ type: 'floor.break_in', room: this.#room.id });
+		}
 	}
 
 	// The key came up, or the page let it go.

@@ -89,6 +89,29 @@ public enum RoomSecretFragment: Sendable, Hashable {
 
     public static let minBytes = 16
     public static let maxBytes = 64
+    /// Minimum normalized characters for a spoken room passphrase (psk.ts's `PASSPHRASE_MIN_CHARS`).
+    public static let passphraseMinChars = 12
+
+    /// Normalizes a spoken room passphrase identically to `web/src/lib/voice/psk.ts`'s
+    /// `normalizePassphrase`: NFKC, lowercased, runs of non-letter/non-number characters
+    /// collapsed to single ASCII spaces, trimmed.
+    public static func normalizePassphrase(_ phrase: String) -> String {
+        let lower = phrase.precomposedStringWithCompatibilityMapping.lowercased()
+        var out = ""
+        var inSpace = true
+        for scalar in lower.unicodeScalars {
+            let props = scalar.properties
+            if props.isAlphabetic || props.numericType != nil {
+                out.unicodeScalars.append(scalar)
+                inSpace = false
+            } else if !inSpace {
+                out.append(" ")
+                inSpace = true
+            }
+        }
+        if out.hasSuffix(" ") { out.removeLast() }
+        return out
+    }
 
     /// The fragment of a URL (`location.hash`), with or without its `#`.
     public init(hash: String) {

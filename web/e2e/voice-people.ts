@@ -71,13 +71,16 @@ export async function newChannel(page: Page, origin: string, locked = false): Pr
 	}
 	await page.getByRole('button', { name: /New Walkie-Talkie/ }).click();
 	await page.waitForURL(/\/r\/[A-Za-z0-9_-]+/);
-	await expect(page.getByTestId('join-voice')).toBeEnabled();
+	await expect(page.getByTestId('talk-key')).toBeEnabled();
 	return page.url();
 }
 
 export async function joinVoice(page: Page, passphrase?: string): Promise<void> {
-	if (passphrase) await page.getByTestId('passphrase').fill(passphrase);
-	await page.getByTestId('join-voice').click();
+	if (passphrase) {
+		await page.getByTestId('passphrase-toggle').click();
+		await page.getByTestId('passphrase').fill(passphrase);
+	}
+	await page.getByTestId('talk-key').click();
 	await expect(page.locator('main')).toHaveAttribute('data-phase', 'in', { timeout: 30_000 });
 }
 

@@ -125,6 +125,22 @@ describe('a talk key under Single-Speaker Floor Control', () => {
 		expect(talk.state).toBe('busy');
 	});
 
+	it('breaks in as host, taking the floor from another speaker and releasing cleanly', () => {
+		const { talk, sent, sending, cues } = key(single(0));
+		expect(talk.state).toBe('receiving');
+		talk.breakIn();
+		expect(sent).toEqual(['floor.break_in']);
+		expect(talk.state).toBe('waiting');
+		talk.heard({ type: 'floor.granted', room: ROOM, left_ms: 60_000 });
+		expect(sending).toEqual([true]);
+		expect(cues).toEqual(['key']);
+		expect(talk.state).toBe('transmitting');
+		talk.lift();
+		expect(sent).toEqual(['floor.break_in', 'floor.release']);
+		expect(sending).toEqual([true, false]);
+		expect(cues).toEqual(['key', 'roger']);
+	});
+
 	it('stops when the room is left or lost', () => {
 		const { talk, sending } = key();
 		talk.press();

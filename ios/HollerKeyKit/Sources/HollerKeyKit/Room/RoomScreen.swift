@@ -69,6 +69,8 @@ public final class RoomScreen {
     /// Whom this guest blocked (P4.3b), by reference: from the server's relations, kept
     /// as blocks and unblocks are made here.
     public private(set) var blocked: Set<String> = []
+    /// Optional spoken room passphrase, kept in memory on this device alone (`P5B.2`, `D-2`).
+    public var passphrase = ""
 
     @ObservationIgnored private var key: TalkKey?
     @ObservationIgnored private let settings: UserDefaults
@@ -243,8 +245,51 @@ public final class RoomScreen {
     /// (`#sendingNow`), so the engine is told to send before the join (the native session
     /// starts its producer so) and again once in, for an engine that only sends in voice.
     /// A Walkie-Talkie channel sends only while its key holds the floor (`TalkKey`).
+    /// Whether this host can trigger Priority Break-In on the current Walkie-Talkie floor (`P5B.2`).
+    public var canHostBreakIn: Bool {
+        guard isHost, walkie, let floor = room?.floor, floor.control == .single,
+            let holder = floor.holder, holder != me?.member
+        else { return false }
+        return true
+    }
+
+    /// Members ordered for the Group Call & Meeting Speaker Stage (`P5B.2`):
+    /// active speakers first, then raised hands in queue order, then host, then join order.
+    public var stageMembers: [RoomMember] {
+        guard let room else { return [] }
+        return room.members.sorted { a, b in
+            let aSpeak = isSpeaking(a)
+            let bSpeak = isSpeaking(b)
+            if aSpeak != bSpeak { return aSpeak }
+            let aHand = handPlace(of: a)
+            let bHand = handPlace(of: b)
+            switch (aHand, bHand) {
+            case let (x?, y?) where x != y: return x < y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: break
+            }
+            let aHost = a.member == room.host
+            let bHost = b.member == room.host
+            if aHost != bHost { return aHost }
+            return false
+        }
+    }
+
+    /// The room's host takes the floor from whoever holds it (`D-4`, `P5B.2`).
+    public func breakIn() {
+        guard walkie else { return }
+        if canTalk, let key {
+            latched = true
+            key.breakIn()
+        } else {
+            connection.breakIn()
+        }
+    }
+
     public func joinVoice(microphone: Bool) async {
         guard let room, voice.phase == .out else { return }
+        voice.setPassphrase(passphrase)
         voice.setMode(room.mode)
         connection.keepsConnectedInBackground = true
         voice.setSending(!walkie)
@@ -402,6 +447,7 @@ public final class RoomScreen {
                 switch message {
                 case .floorClaim: self.connection.claimFloor()
                 case .floorRelease: self.connection.releaseFloor()
+                case .floorBreakIn: self.connection.breakIn()
                 default: break
                 }
             },

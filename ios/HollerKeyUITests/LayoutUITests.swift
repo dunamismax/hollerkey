@@ -64,8 +64,8 @@ final class LayoutUITests: XCTestCase {
         let count = app.staticTexts["room.count"]
         XCTAssertTrue(count.waitForExistence(timeout: UIWait.screen), "\(name): no room screen")
         await expect(count, "label == %@", "2 of 50 here")
-        app.buttons["voice.join"].tap()
         let talk = element(app, "talk.key")
+        talk.tap()
         await expect(talk, "label == %@", "Talk key: Key, Hold to talk", timeout: UIWait.screen)
         XCUIDevice.shared.orientation = orientation
         settle(talk)
@@ -73,8 +73,8 @@ final class LayoutUITests: XCTestCase {
         let screen = window == nil ? app.windows.firstMatch.frame : element(app, "debug.window").frame
         print("LAYOUT \(name) screen \(screen) key \(talk.frame)")
         let controls = [
-            "voice.deafen", "voice.listening", "voice.earcons", "room.hand", "room.invite", "voice.talkMode", "voice.code",
-            "room.copy", "voice.leave", "room.leave",
+            "voice.deafen", "voice.listening", "voice.output", "voice.talkMode", "voice.code",
+            "room.invite", "voice.leave", "room.leave",
         ]
         var placed: [(String, CGRect)] = []
         for id in controls {

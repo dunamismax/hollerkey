@@ -179,6 +179,19 @@ test('the host’s page admits a knock, sees hands, locks, switches mode, makes 
 	await expect(sheet.getByTestId('lock')).toHaveAttribute('aria-pressed', 'true');
 	await sheet.getByTestId('mode-walkie_talkie').click();
 	await expect(sheet.getByTestId('mode-walkie_talkie')).toHaveAttribute('aria-pressed', 'true');
+	// Host Floor Controls (P5B.2): switch turn timer, toggle Open PTT / Floor Control, and Priority Break-In.
+	await expect(sheet.getByTestId('floor-single')).toHaveAttribute('aria-pressed', 'true');
+	await sheet.getByTestId('floor-seconds-30').click();
+	await expect(sheet.getByTestId('floor-seconds-30')).toHaveAttribute('aria-pressed', 'true');
+	await sheet.getByTestId('floor-open').click();
+	await expect(sheet.getByTestId('floor-open')).toHaveAttribute('aria-pressed', 'true');
+	await sheet.getByTestId('floor-single').click();
+	await expect(sheet.getByTestId('floor-single')).toHaveAttribute('aria-pressed', 'true');
+	// Guest takes the floor; host uses Priority Break-In to take it from them.
+	await say(guest, { type: 'floor.claim', room: made.room.id });
+	await expect(sheet.getByTestId('floor-break-in')).toBeVisible();
+	await sheet.getByTestId('floor-break-in').click();
+	await expect(sheet.getByTestId('host-said')).toContainText('Took the floor from');
 	await sheet.getByTestId('rotate').click();
 	await expect(sheet.getByTestId('host-said')).toContainText('A new link is made');
 	await sheet.getByTestId('host-close').click();

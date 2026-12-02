@@ -281,6 +281,47 @@ struct HostSheet: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Mode")
         }
+        if room.mode == .walkieTalkie, let floor = room.floor {
+            heading("Walkie-Talkie floor")
+            HStack(spacing: Metrics.step * 2) {
+                Button(RoomWords.controlName(.single)) {
+                    screen.connection.setFloor(.single, seconds: floor.seconds)
+                }
+                .buttonStyle(SmallKey(on: floor.control == .single, wide: true))
+                .accessibilityAddTraits(floor.control == .single ? .isSelected : [])
+                .accessibilityIdentifier("host.floor.single")
+                Button(RoomWords.controlName(.open)) {
+                    screen.connection.setFloor(.open, seconds: floor.seconds)
+                }
+                .buttonStyle(SmallKey(on: floor.control == .open, wide: true))
+                .accessibilityAddTraits(floor.control == .open ? .isSelected : [])
+                .accessibilityIdentifier("host.floor.open")
+            }
+            if floor.control == .single {
+                Text("Max turn timer")
+                    .font(.system(size: Metrics.textXS))
+                    .foregroundStyle(Palette.mist.text)
+                HStack(spacing: Metrics.step * 2) {
+                    ForEach([15, 30, 60, 120], id: \.self) { seconds in
+                        Button("\(seconds)s") {
+                            screen.connection.setFloor(.single, seconds: seconds)
+                        }
+                        .buttonStyle(SmallKey(on: floor.seconds == seconds, wide: true))
+                        .accessibilityAddTraits(floor.seconds == seconds ? .isSelected : [])
+                        .accessibilityIdentifier("host.floor.seconds.\(seconds)")
+                    }
+                }
+                if screen.canHostBreakIn, let holder = screen.holder {
+                    Button("Priority break-in (\(holder.callsign))") {
+                        screen.breakIn()
+                        said = "Took the floor from \(holder.callsign)."
+                        if screen.inVoice { close() }
+                    }
+                    .buttonStyle(SmallKey(colours: ButtonPalette.transmit, wide: true))
+                    .accessibilityIdentifier("host.breakIn")
+                }
+            }
+        }
         if let said {
             note(said).accessibilityIdentifier("host.said")
         }

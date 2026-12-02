@@ -32,7 +32,7 @@ export type TalkKeyOptions = {
 	room: string;
 	// This guest's public reference, to find their member number in the room.
 	ref: string;
-	send(message: p.FloorClaimMessage | p.FloorReleaseMessage): void;
+	send(message: p.FloorClaimMessage | p.FloorReleaseMessage | p.FloorBreakInMessage): void;
 	// Start or stop the microphone's audio (VoiceRoom.setSending).
 	sending(on: boolean): void;
 	cue?(cue: Cue): void;
@@ -72,6 +72,14 @@ export class TalkKey {
 		this.#pressed = true;
 		this.#claim = 'asked';
 		this.#options.send({ type: 'floor.claim', room: this.#options.room });
+		this.#update();
+	}
+
+	// The host takes the floor from whoever holds it (Priority Break-In, D-4, P5B.2).
+	breakIn(): void {
+		this.#pressed = true;
+		this.#claim = 'asked';
+		this.#options.send({ type: 'floor.break_in', room: this.#options.room });
 		this.#update();
 	}
 

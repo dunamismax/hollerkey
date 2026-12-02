@@ -233,4 +233,21 @@ import Testing
         try? await Task.sleep(for: .milliseconds(50))
         #expect(s.h.socket.types.filter { $0 == "floor.claim" }.count == 1)
     }
+
+    @Test func hostBreakInTakesTheFloorAndLatchesTransmission() async {
+        let s = await setUp()
+        // Someone else holds the floor; as host (member 0), breakIn takes it and latches TX.
+        await s.h.say(floorState(1))
+        #expect(s.screen.canHostBreakIn)
+        s.screen.breakIn()
+        await eventually { s.h.socket.types.last == "floor.break_in" }
+        await s.h.say(["type": "floor.granted", "room": "r_one", "left_ms": 60_000])
+        await s.h.say(floorState(0))
+        #expect(s.screen.transmitting)
+        #expect(s.screen.latched)
+        #expect(!s.screen.canHostBreakIn)
+        s.screen.tap()
+        await eventually { s.h.socket.types.last == "floor.release" }
+        #expect(!s.screen.transmitting)
+    }
 }

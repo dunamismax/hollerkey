@@ -43,6 +43,9 @@ public protocol VoiceEngine: AnyObject {
     func setMuted(_ on: Bool)
     /// Moves between talking and listening only, in voice.
     func setListening(_ on: Bool)
+    /// Sets an optional spoken passphrase used to derive the room's External PSK when no `#k=`
+    /// link fragment is present (`P5B.2`, never sent to any server).
+    func setPassphrase(_ phrase: String?)
     /// Informs the voice engine of the room's mode (Walkie-Talkie vs Call/Meeting, P5.4).
     func setMode(_ mode: RoomMode)
     /// The room's members changed (the room server's list): the group's leaves are
@@ -59,6 +62,7 @@ public protocol VoiceEngine: AnyObject {
 }
 
 public extension VoiceEngine {
+    func setPassphrase(_ phrase: String?) {}
     func setMode(_ mode: RoomMode) {}
     func members(_ members: [LeafIdentity]) {}
     var code: [String] { [] }

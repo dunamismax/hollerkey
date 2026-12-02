@@ -62,4 +62,17 @@ struct RoomLinkTests {
             #expect(RoomLink(url: URL(string: "hollerkey-test://other?invite=abc")!) == nil)
         }
     #endif
+
+    @Test func passphrasesNormalizeAsThePageNormalizesThem() {
+        #expect(
+            RoomSecretFragment.normalizePassphrase("Correct horse, battery staple!")
+                == "correct horse battery staple"
+        )
+        #expect(
+            RoomSecretFragment.normalizePassphrase("  Velvet Harbor,   quiet LANTERN orbit  ")
+                == "velvet harbor quiet lantern orbit"
+        )
+        #expect(RoomSecretFragment.normalizePassphrase("   ---  ") == "")
+        #expect(RoomSecretFragment.normalizePassphrase("Café 42 — North!").count >= RoomSecretFragment.passphraseMinChars)
+    }
 }

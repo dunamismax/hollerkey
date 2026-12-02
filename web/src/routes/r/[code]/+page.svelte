@@ -55,7 +55,6 @@
 	import QualityLamp from '#lib/room/QualityLamp.svelte';
 	import { readDial, relinkPreset, type Dial } from '#lib/room/presets.ts';
 	import SafetySheet from '#lib/room/SafetySheet.svelte';
-	import TelemetrySheet from '#lib/room/TelemetrySheet.svelte';
 	import VoiceSettingsFields from '#lib/room/VoiceSettingsFields.svelte';
 	import { RoomSocket, socketUrl } from '#lib/room/socket.ts';
 	import { SAFETY_WORDS, Speakers, spokenEvents } from '#lib/room/spoken.ts';
@@ -99,6 +98,8 @@
 	let lost = $state(false);
 	let secret = $state<'none' | 'secret' | 'invalid'>('none');
 	let passphrase = $state('');
+	let passphraseOpen = $state(false);
+	let quickCopied = $state(false);
 	let codeOpen = $state(false);
 	let inviteOpen = $state(false);
 	let shareLink = $state('');
@@ -107,9 +108,8 @@
 	let dialOpen = $state(false);
 	/** The settings drawer (P3.4): voice's settings, applied at once. */
 	let settingsOpen = $state(false);
-	/** Everyone at once, and the telemetry drawer (P3.3b). */
+	/** Everyone at once (P3.3b). */
 	let peopleOpen = $state(false);
-	let telemetryOpen = $state(false);
 	/** What a screen reader has heard of the room, the newest last (P3.5). */
 	let spoken = $state<{ id: number; text: string }[]>([]);
 	let spokenId = 0;
@@ -130,7 +130,6 @@
 		person: 'person-sheet',
 		invite: 'invite-sheet',
 		settings: 'settings-sheet',
-		telemetry: 'telemetry-sheet',
 		people: 'people-sheet',
 		dial: 'dial-sheet',
 		code: 'safety-sheet'
@@ -167,6 +166,31 @@
 	);
 	const mine = $derived(members.find((member) => member.you) ?? null);
 	const amHost = $derived(mine?.host ?? false);
+	const alone = $derived(room !== null && members.length === 1);
+	const stageMembers = $derived(
+		[...members].sort((a, b) => {
+			const aSpeak = Number(a.voice?.speaking ?? false);
+			const bSpeak = Number(b.voice?.speaking ?? false);
+			if (bSpeak !== aSpeak) return bSpeak - aSpeak;
+			const aHand = room?.hands.indexOf(a.member) ?? -1;
+			const bHand = room?.hands.indexOf(b.member) ?? -1;
+			if (aHand >= 0 !== bHand >= 0) return aHand >= 0 ? -1 : 1;
+			if (aHand >= 0 && bHand >= 0 && aHand !== bHand) return aHand - bHand;
+			return Number(b.host) - Number(a.host);
+		})
+	);
+	const stageGrid = $derived(
+		stageMembers.length <= 2
+			? 'grid w-full grid-cols-1 gap-3 sm:grid-cols-2'
+			: stageMembers.length <= 4
+				? 'grid w-full grid-cols-2 gap-3'
+				: stageMembers.length <= 8
+					? 'grid w-full grid-cols-2 gap-2.5 sm:grid-cols-3'
+					: 'grid w-full grid-cols-2 gap-2 sm:grid-cols-4'
+	);
+	const canHostBreakIn = $derived(
+		amHost && walkie && floor?.control === 'single' && holder !== null && !holder.you
+	);
 	const handRaised = $derived(mine !== null && (room?.hands.includes(mine.member) ?? false));
 	const person = $derived(
 		personOpen === null ? null : (members.find((one) => one.member === personOpen) ?? null)
@@ -432,8 +456,6 @@
 				return inviteOpen;
 			case 'settings':
 				return settingsOpen;
-			case 'telemetry':
-				return telemetryOpen;
 			case 'people':
 				return peopleOpen;
 			case 'dial':
@@ -460,9 +482,6 @@
 				settingsOpen = on;
 				// The devices' names, once the browser has given a microphone.
 				if (on) void voice.listDevices();
-				return;
-			case 'telemetry':
-				telemetryOpen = on;
 				return;
 			case 'people':
 				peopleOpen = on;
@@ -594,6 +613,16 @@
 		void voice.join(withMic);
 	}
 
+	async function copyRoomLink(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(currentLink ?? location.href);
+			quickCopied = true;
+			setTimeout(() => (quickCopied = false), 2000);
+		} catch {
+			openSheet('invite', null);
+		}
+	}
+
 	// The key: a press, a slide up to latch, a release; or a tap in toggle mode.
 	function keyDown(event: PointerEvent): void {
 		if (event.button !== 0) return;
@@ -701,8 +730,18 @@
 				</button>
 			{/if}
 			{#if room}
+				{#if alone}
+					<button
+						class="ui-btn small hidden sm:inline-flex"
+						type="button"
+						onclick={copyRoomLink}
+						data-testid="quick-copy"
+					>
+						{quickCopied ? 'Copied' : 'Copy link'}
+					</button>
+				{/if}
 				<button
-					class="ui-btn small"
+					class={alone ? 'ui-btn small amber' : 'ui-btn small'}
 					type="button"
 					aria-expanded={inviteOpen}
 					aria-controls="invite"
@@ -718,7 +757,12 @@
 	{#if hostOpen && room && amHost}
 		<HostSheet
 			{room}
+			myMember={mine?.member ?? null}
 			send={(message) => socket?.send(message)}
+			onBreakIn={() => {
+				voice.breakIn();
+				if (voice.inVoice) closeSheet('host');
+			}}
 			onRotate={newLink}
 			onClose={() => closeSheet('host')}
 		/>
@@ -776,24 +820,41 @@
 			data-testid="settings-sheet"
 		>
 			<div class="flex items-center justify-between gap-2">
-				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Settings</h2>
+				<h2 class="text-xs tracking-[0.15em] text-mist uppercase">Audio settings</h2>
 				<button class="ui-btn small" type="button" onclick={() => closeSheet('settings')}>
 					Close
 				</button>
 			</div>
 			<p class="text-s text-mist">Each change applies at once, and stays in this browser.</p>
+			{#if voice.inVoice && room.mode === 'meeting'}
+				<button
+					class="ui-btn small self-start"
+					type="button"
+					aria-pressed={voice.mode === 'listen'}
+					onclick={() => (voice.mode === 'listen' ? voice.speak() : voice.listenOnly())}
+					data-testid="listen-toggle"
+				>
+					<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>{voice.mode ===
+					'listen'
+						? 'Use microphone'
+						: 'Switch to listen only'}
+				</button>
+			{/if}
 			<VoiceSettingsFields {voice} onBeep={voice.inVoice ? () => voice.beep() : undefined} />
 			<a class="ui-btn small self-start" href={resolve('/settings')}>
 				All settings, the microphone check and your identity
 			</a>
 		</section>
 	{/if}
-	{#if telemetryOpen && room && voice.inVoice}
-		<TelemetrySheet
-			telemetry={voice.telemetry}
+	{#if codeOpen && voice.inVoice}
+		<SafetySheet
+			words={codeWords}
 			group={voice.group}
-			locked={voice.hasSecret}
-			onClose={() => closeSheet('telemetry')}
+			telemetry={voice.telemetry}
+			members={room?.members ?? []}
+			secret={voice.secretKind}
+			strangers={voice.strangers}
+			onClose={() => closeSheet('code')}
 		/>
 	{/if}
 	{#if peopleOpen && room}
@@ -848,42 +909,53 @@
 		</section>
 	{/if}
 
-	<!-- The status line: lamps, and who is on the air. Fixed height: it never pushes the key.
-	     The signal's reading must never wrap, or it squeezes the line below out of the panel.
-	     By the panel's own width it is "Signal good" (a screen 440px wide or more), "good"
-	     (388px), "good" with the lamps closer together (356px), or only read out. Each step
-	     leaves a few pixels spare, and a reading that still does not fit is cut, not wrapped. -->
+	<!-- The status line: lamps, unified Encrypted · Signal pill, and who is on the air.
+	     Fixed height: it never pushes the key or the speaker stage. -->
 	<section
 		class="ui-panel @container flex h-[88px] flex-col justify-center gap-2"
 		aria-label="Status"
 	>
 		<div
-			class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase @min-[20.25rem]:gap-4"
+			class="flex items-center gap-1.5 text-xs tracking-[0.08em] text-mist uppercase @min-[23rem]:gap-3.5 @min-[23rem]:tracking-[0.15em]"
 			data-testid="lamps"
 		>
-			<span class="flex items-center gap-1.5" data-testid="lamp-tx">
+			<span class="flex items-center gap-1 @min-[23rem]:gap-1.5" data-testid="lamp-tx">
 				<span class={transmitting ? 'ui-lamp tx lit' : 'ui-lamp'}></span>TX
 			</span>
-			<span class="flex items-center gap-1.5" data-testid="lamp-rx">
+			<span class="flex items-center gap-1 @min-[23rem]:gap-1.5" data-testid="lamp-rx">
 				<span class={receiving ? 'ui-lamp rx lit' : 'ui-lamp'}></span>RX
 			</span>
-			<span class="flex items-center gap-1.5">
+			<span class="flex items-center gap-1 @min-[23rem]:gap-1.5">
 				<span class={standby ? 'ui-lamp standby' : 'ui-lamp'}></span>Standby
 			</span>
-			<span class="flex items-center gap-1.5">
+			<span class="flex items-center gap-1 @min-[23rem]:gap-1.5">
 				<span class={busy ? 'ui-lamp busy lit' : 'ui-lamp'}></span>Busy
 			</span>
-			{#if voice.quality}
+			{#if voice.inVoice}
 				<button
-					class="ml-auto min-w-0 cursor-pointer truncate normal-case tracking-normal underline decoration-dotted underline-offset-4 @max-[18.25rem]:sr-only"
+					class={voice.strangers
+						? 'ui-tag tx ml-auto flex-none cursor-pointer animate-blink'
+						: 'ui-tag rx ml-auto flex-none cursor-pointer'}
 					type="button"
-					aria-expanded={telemetryOpen}
-					aria-controls="telemetry"
-					onclick={(event) => toggleSheet('telemetry', event.currentTarget)}
-					data-testid="quality"
+					aria-expanded={codeOpen}
+					aria-controls="safety-code"
+					onclick={(event) => toggleSheet('code', event.currentTarget)}
+					data-testid="safety-toggle"
 				>
-					<span class="@max-[23.5rem]:sr-only">Signal</span>
-					{voice.quality}
+					<span class="sprite glyph small glyph-shield" aria-hidden="true"></span>
+					<span
+						class="truncate normal-case tracking-normal @max-[19rem]:sr-only"
+						data-testid="quality"
+					>
+						{#if voice.strangers}
+							Alert
+						{:else if voice.quality}
+							<span class="@max-[26rem]:sr-only">Encrypted ·</span>
+							{voice.quality}
+						{:else}
+							Encrypted
+						{/if}
+					</span>
 				</button>
 			{/if}
 		</div>
@@ -909,9 +981,13 @@
 		{/if}
 	</section>
 
-	<!-- The key. Its box keeps one size in every state. -->
-	<section class="flex min-h-0 flex-col items-center justify-center gap-3" aria-label="Talk">
-		{#if room}
+	<!-- The center stage: hero Join key before voice, Walkie-Talkie PTT key in a channel,
+	     or purpose-built Speaker Stage in a Group Call / Group Meeting (P5B.2). -->
+	<section
+		class="flex min-h-0 flex-col items-center justify-center gap-3"
+		aria-label={voice.inVoice && !walkie ? 'Speakers' : 'Talk'}
+	>
+		{#if room && (!voice.inVoice || walkie)}
 			<div class="relative grid size-[216px] flex-none place-items-center">
 				<svg
 					class="pointer-events-none absolute inset-0 size-full -rotate-90"
@@ -960,15 +1036,117 @@
 						: 'Mutes and unmutes your microphone.'
 					: 'Joins the room’s voice with your microphone.'}
 			</p>
-			<div class="flex h-6 items-center gap-3">
-				<span class="ui-meter h-4" role="img" aria-label="Microphone level {voice.level} of 12">
-					{#each meter as on, i (i)}
-						<i class:on></i>
+			{#if !voice.inVoice}
+				<p class="text-center text-xs text-mist">
+					<span class="sprite glyph small glyph-shield align-middle" aria-hidden="true"></span>
+					End-to-end encrypted · no server can hear you
+				</p>
+				{#if alone}
+					<div class="flex items-center gap-2 sm:hidden">
+						<button
+							class="ui-btn small"
+							type="button"
+							onclick={copyRoomLink}
+							data-testid="quick-copy-mobile"
+						>
+							<span class="sprite glyph small glyph-link" aria-hidden="true"></span>{quickCopied
+								? 'Copied'
+								: 'Copy invite link'}
+						</button>
+					</div>
+				{/if}
+			{:else}
+				<div class="flex h-6 items-center gap-3">
+					<span class="ui-meter h-4" role="img" aria-label="Microphone level {voice.level} of 12">
+						{#each meter as on, i (i)}
+							<i class:on></i>
+						{/each}
+					</span>
+					<span class="ui-lcd w-[64px] text-center text-s" data-testid="floor-timer">
+						{left === null ? '--' : `${left}s`}
+					</span>
+				</div>
+				{#if canHostBreakIn}
+					<button
+						class="ui-btn small transmit"
+						type="button"
+						onclick={() => voice.breakIn()}
+						data-testid="stage-break-in"
+					>
+						Break in
+					</button>
+				{:else if !voice.latched && voice.settings.talkKey === 'hold' && voice.mode === 'talk'}
+					<p class="text-xs text-haze">Slide up to latch</p>
+				{/if}
+			{/if}
+		{:else if room}
+			<div
+				class="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-3 overflow-y-auto py-1"
+				data-testid="speaker-stage"
+			>
+				<ul class={stageGrid} aria-label="Speakers here">
+					{#each stageMembers as member (member.member)}
+						{@const handPlace = handOf(member.member)}
+						{@const isSpeaking = member.voice?.speaking ?? false}
+						<li
+							class={isSpeaking
+								? 'ui-panel flex min-h-[88px] flex-col justify-between gap-2 border-[12px] [box-shadow:0_0_0_2px_var(--color-signal),0_0_18px_rgb(95_211_141/0.22)]'
+								: handPlace !== null
+									? 'ui-panel flex min-h-[88px] flex-col justify-between gap-2 border-[12px] [box-shadow:0_0_0_1px_var(--color-violet-light)]'
+									: 'ui-panel flex min-h-[88px] flex-col justify-between gap-2 border-[12px]'}
+							data-testid="member"
+							data-member={member.member}
+							data-speaking={isSpeaking}
+							data-voice={member.voice?.state ?? 'none'}
+						>
+							<div class="flex items-center justify-between gap-2">
+								<span
+									class={isSpeaking
+										? 'sprite glyph glyph-mic ui-speaking'
+										: member.voice?.state === 'muted'
+											? 'sprite glyph glyph-mic-off'
+											: member.voice?.state === 'deafened'
+												? 'sprite glyph glyph-deafen'
+												: member.voice?.state === 'listening'
+													? 'sprite glyph glyph-listen'
+													: 'sprite glyph glyph-mic'}
+									aria-hidden="true"
+								></span>
+								<QualityLamp quality={member.voice?.quality ?? null} />
+							</div>
+							<div class="flex flex-col gap-1">
+								{#if member.you}
+									<span class="truncate font-semibold text-paper">{member.callsign}</span>
+								{:else}
+									<button
+										class="cursor-pointer truncate text-left font-semibold text-paper underline decoration-dotted underline-offset-4"
+										type="button"
+										aria-haspopup="dialog"
+										onclick={(event) => openPerson(member.member, event.currentTarget)}
+										data-testid="member-open"
+									>
+										{member.callsign}
+									</button>
+								{/if}
+								<div class="flex flex-wrap gap-1">
+									{#if member.you}<span class="ui-tag">You</span>{/if}
+									{#if member.host}<span class="ui-tag amber">Host</span>{/if}
+									{#if handPlace !== null}
+										<span class="ui-tag hand" data-testid="member-hand">Hand {handPlace}</span>
+									{/if}
+									{#if badge(member)}<span class="ui-tag listen">{badge(member)}</span>{/if}
+								</div>
+							</div>
+						</li>
 					{/each}
-				</span>
-				<span class="ui-lcd w-[64px] text-center text-s" data-testid="floor-timer">
-					{left === null ? '--' : `${left}s`}
-				</span>
+				</ul>
+				<div class="flex h-6 flex-none items-center gap-3">
+					<span class="ui-meter h-4" role="img" aria-label="Microphone level {voice.level} of 12">
+						{#each meter as on, i (i)}
+							<i class:on></i>
+						{/each}
+					</span>
+				</div>
 			</div>
 		{:else if failure}
 			<a class="ui-btn small" href={resolve('/')}>Back to the console</a>
@@ -983,21 +1161,12 @@
 		{/if}
 	</section>
 
-	<!-- The controls: fixed, below the key. -->
+	<!-- The controls: calm, thumb-safe 4-control dock below the stage (P5B.2). -->
 	<section class="relative flex flex-col gap-2" aria-label="Voice controls">
 		{#if room && !voice.inVoice}
-			<div class="grid grid-cols-2 gap-2">
+			<div class="flex flex-wrap items-center justify-center gap-2">
 				<button
-					class="ui-btn amber"
-					type="button"
-					disabled={voice.busy}
-					onclick={() => joinVoice(true)}
-					data-testid="join-voice"
-				>
-					<span class="sprite glyph small glyph-mic" aria-hidden="true"></span>Join voice
-				</button>
-				<button
-					class="ui-btn"
+					class="ui-btn small"
 					type="button"
 					disabled={voice.busy}
 					onclick={() => joinVoice(false)}
@@ -1005,16 +1174,40 @@
 				>
 					<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>Listen only
 				</button>
+				{#if room.mode === 'meeting'}
+					<button
+						class="ui-btn small"
+						type="button"
+						aria-pressed={handRaised}
+						onclick={toggleHand}
+						data-testid="hand-toggle"
+					>
+						<span class="sprite glyph small glyph-hand" aria-hidden="true"></span>{handRaised
+							? 'Lower hand'
+							: 'Raise hand'}
+					</button>
+				{/if}
+				{#if secret === 'none'}
+					<button
+						class="ui-btn small"
+						type="button"
+						aria-expanded={passphraseOpen}
+						onclick={() => (passphraseOpen = !passphraseOpen)}
+						data-testid="passphrase-toggle"
+					>
+						<span class="sprite glyph small glyph-lock" aria-hidden="true"></span>Have a passphrase?
+					</button>
+				{/if}
 			</div>
-			{#if secret === 'none'}
+			{#if secret === 'none' && passphraseOpen}
 				<label class="flex items-center gap-2 text-s text-mist">
 					<span class="flex-none">Passphrase</span>
 					<input
-						class="ui-field min-w-0 flex-1"
+						class="ui-field min-h-[40px] min-w-0 flex-1"
 						type="password"
 						autocomplete="off"
 						spellcheck="false"
-						placeholder="Only if the room uses one"
+						placeholder="Enter room passphrase"
 						bind:value={passphrase}
 						disabled={voice.busy}
 						data-testid="passphrase"
@@ -1022,116 +1215,151 @@
 				</label>
 			{/if}
 		{:else if room}
-			<div class="grid grid-cols-5 gap-2">
-				<button
-					class="ui-btn small flex-col"
-					type="button"
-					aria-pressed={voice.deafened}
-					onclick={() => voice.toggleDeafen()}
-					data-testid="deafen"
-				>
-					<span class="sprite glyph small glyph-deafen" aria-hidden="true"></span>{voice.deafened
-						? 'Hear'
-						: 'Deafen'}
-				</button>
-				<button
-					class="ui-btn small flex-col"
-					type="button"
-					aria-pressed={voice.mode === 'listen'}
-					onclick={() => (voice.mode === 'listen' ? voice.speak() : voice.listenOnly())}
-					data-testid="listen-toggle"
-				>
-					<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>{voice.mode ===
-					'listen'
-						? 'Talk'
-						: 'Listen'}
-				</button>
-				<button
-					class="ui-btn small flex-col"
-					type="button"
-					aria-pressed={voice.settings.earcons}
-					onclick={() => voice.toggleEarcons()}
-					data-testid="earcons"
-				>
-					<span class="sprite glyph small glyph-signal" aria-hidden="true"></span>Beeps
-				</button>
-				<button
-					class="ui-btn small flex-col"
-					type="button"
-					aria-expanded={codeOpen}
-					aria-controls="safety-code"
-					onclick={(event) => toggleSheet('code', event.currentTarget)}
-					data-testid="safety-toggle"
-				>
-					<span class="sprite glyph small glyph-shield" aria-hidden="true"></span>Code
-				</button>
-				<button
-					class="ui-btn small flex-col"
-					type="button"
-					aria-expanded={settingsOpen}
-					aria-controls="room-settings"
-					onclick={(event) => toggleSheet('settings', event.currentTarget)}
-					data-testid="settings-toggle"
-				>
-					<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Settings
-				</button>
-			</div>
-			<div class="flex items-center justify-between gap-2 text-xs text-mist">
+			<div class="grid grid-cols-4 gap-2">
 				{#if walkie}
 					<button
-						class="ui-btn small"
+						class="ui-btn small flex-col"
+						type="button"
+						aria-pressed={voice.deafened}
+						onclick={() => voice.toggleDeafen()}
+						data-testid="deafen"
+					>
+						<span class="sprite glyph small glyph-deafen" aria-hidden="true"></span>{voice.deafened
+							? 'Hear'
+							: 'Deafen'}
+					</button>
+					<button
+						class="ui-btn small flex-col"
+						type="button"
+						aria-pressed={voice.mode === 'listen'}
+						onclick={() => (voice.mode === 'listen' ? voice.speak() : voice.listenOnly())}
+						data-testid="listen-toggle"
+					>
+						<span class="sprite glyph small glyph-listen" aria-hidden="true"></span>{voice.mode ===
+						'listen'
+							? 'Talk'
+							: 'Listen'}
+					</button>
+					<button
+						class="ui-btn small flex-col"
+						type="button"
+						aria-expanded={settingsOpen}
+						aria-controls="room-settings"
+						onclick={(event) => toggleSheet('settings', event.currentTarget)}
+						data-testid="settings-toggle"
+					>
+						<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Audio
+					</button>
+					<button
+						class="ui-btn small flex-col"
 						type="button"
 						aria-pressed={voice.settings.talkKey === 'toggle'}
 						onclick={() =>
 							voice.setTalkKeyMode(voice.settings.talkKey === 'toggle' ? 'hold' : 'toggle')}
 						data-testid="talk-mode"
 					>
-						{voice.settings.talkKey === 'toggle' ? 'Tap mode' : 'Hold mode'}
+						<span class="sprite glyph small glyph-radio" aria-hidden="true"></span>{voice.settings
+							.talkKey === 'toggle'
+							? 'Tap'
+							: 'Hold'}
 					</button>
+				{:else}
+					<button
+						class={voice.selfMuted ? 'ui-btn small transmit flex-col' : 'ui-btn small flex-col'}
+						type="button"
+						aria-pressed={voice.selfMuted}
+						disabled={voice.mode === 'listen'}
+						onclick={() => voice.toggleSelfMute()}
+						data-testid="mute-toggle"
+					>
+						<span
+							class={voice.selfMuted
+								? 'sprite glyph small glyph-mic-off'
+								: 'sprite glyph small glyph-mic'}
+							aria-hidden="true"
+						></span>{voice.selfMuted ? 'Unmute' : 'Mute'}
+					</button>
+					<button
+						class="ui-btn small flex-col"
+						type="button"
+						aria-pressed={voice.deafened}
+						onclick={() => voice.toggleDeafen()}
+						data-testid="deafen"
+					>
+						<span class="sprite glyph small glyph-deafen" aria-hidden="true"></span>{voice.deafened
+							? 'Hear'
+							: 'Deafen'}
+					</button>
+					{#if room.mode === 'meeting'}
+						<button
+							class="ui-btn small flex-col"
+							type="button"
+							aria-pressed={handRaised}
+							onclick={toggleHand}
+							data-testid="hand-toggle"
+						>
+							<span class="sprite glyph small glyph-hand" aria-hidden="true"></span>{handRaised
+								? 'Lower'
+								: 'Hand'}
+						</button>
+					{:else}
+						<button
+							class="ui-btn small flex-col"
+							type="button"
+							aria-pressed={voice.mode === 'listen'}
+							onclick={() => (voice.mode === 'listen' ? voice.speak() : voice.listenOnly())}
+							data-testid="listen-toggle"
+						>
+							<span class="sprite glyph small glyph-listen" aria-hidden="true"
+							></span>{voice.mode === 'listen' ? 'Talk' : 'Listen'}
+						</button>
+					{/if}
+					<button
+						class="ui-btn small flex-col"
+						type="button"
+						aria-expanded={settingsOpen}
+						aria-controls="room-settings"
+						onclick={(event) => toggleSheet('settings', event.currentTarget)}
+						data-testid="settings-toggle"
+					>
+						<span class="sprite glyph small glyph-settings" aria-hidden="true"></span>Audio
+					</button>
+				{/if}
+			</div>
+			<div class="flex items-center justify-between gap-2 text-xs text-mist">
+				{#if walkie}
 					<span class="hidden sm:inline">
 						Hold <kbd class="ui-kbd">Space</kbd> or <kbd class="ui-kbd">V</kbd> to talk
 					</span>
+				{:else}
+					<span class="hidden sm:inline">
+						<kbd class="ui-kbd">M</kbd> mute · <kbd class="ui-kbd">D</kbd> deafen ·
+						<kbd class="ui-kbd">H</kbd> hand
+					</span>
 				{/if}
-				<button
-					class="ui-btn small"
-					type="button"
-					aria-pressed={handRaised}
-					onclick={toggleHand}
-					data-testid="hand-toggle"
-				>
-					<span class="sprite glyph small glyph-hand" aria-hidden="true"></span>{handRaised
-						? 'Lower'
-						: 'Hand'}
-				</button>
 				{#if voice.needsGesture}
 					<button class="ui-btn small amber" type="button" onclick={() => voice.resumeSound()}>
 						Turn on sound
 					</button>
 				{/if}
 				<button
-					class="ui-btn small ml-auto"
+					class="ml-auto cursor-pointer text-xs text-mist underline decoration-dotted underline-offset-4 hover:text-paper"
 					type="button"
 					onclick={() => voice.leave()}
 					data-testid="leave-voice"
 				>
-					Leave voice
+					Disconnect voice
 				</button>
 			</div>
 		{/if}
-		{#if codeOpen && voice.inVoice}
-			<SafetySheet
-				words={codeWords}
-				group={voice.group}
-				members={room?.members ?? []}
-				secret={voice.secretKind}
-				strangers={voice.strangers}
-				onClose={() => closeSheet('code')}
-			/>
-		{/if}
 	</section>
 
-	<!-- Who is here: one strip, its height fixed. -->
-	<section class="flex h-[76px] flex-col gap-1" aria-label="Members">
+	<!-- Who is here: compact strip in Walkie-Talkie / pre-join; slim summary bar when the
+	     Speaker Stage is active in a Group Call or Meeting. -->
+	<section
+		class={voice.inVoice && !walkie ? 'flex flex-col gap-1' : 'flex h-[76px] flex-col gap-1'}
+		aria-label="Members"
+	>
 		{#if room}
 			<h2 class="flex items-center gap-2 text-xs tracking-[0.15em] text-mist uppercase">
 				<span>{hereCount(members.length, room.capacity)}</span>
@@ -1149,49 +1377,51 @@
 					Everyone
 				</button>
 			</h2>
-			<!-- A strip that scrolls sideways: reachable from the keyboard to scroll it. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ul class="flex min-h-0 gap-2 overflow-x-auto pb-1" tabindex="0" aria-label="Members here">
-				{#each strip as member (member.member)}
-					<li
-						class="ui-raised flex flex-none items-center gap-2"
-						data-testid="member"
-						data-member={member.member}
-						data-speaking={member.voice?.speaking ?? false}
-						data-voice={member.voice?.state ?? 'none'}
-					>
-						{#if voice.inVoice}<QualityLamp quality={member.voice?.quality ?? null} />{/if}
-						<span
-							class={member.voice?.speaking || (member.holder && voice.inVoice)
-								? 'sprite glyph small glyph-mic ui-speaking'
-								: 'sprite glyph small glyph-mic'}
-							aria-hidden="true"
-						></span>
-						{#if member.you}
-							<span class="font-semibold">{member.callsign}</span>
-							<span class="ui-tag">You</span>
-						{:else}
-							<button
-								class="font-semibold underline decoration-dotted underline-offset-4"
-								type="button"
-								aria-haspopup="dialog"
-								onclick={(event) => openPerson(member.member, event.currentTarget)}
-								data-testid="member-open"
-							>
-								{member.callsign}
-							</button>
-						{/if}
-						{#if handOf(member.member) !== null}
-							<span class="ui-tag hand" data-testid="member-hand">
-								Hand {handOf(member.member)}
-							</span>
-						{/if}
-						{#if member.host}<span class="ui-tag amber">Host</span>{/if}
-						{#if member.holder}<span class="ui-tag tx">TX</span>{/if}
-						{#if badge(member)}<span class="ui-tag listen">{badge(member)}</span>{/if}
-					</li>
-				{/each}
-			</ul>
+			{#if !voice.inVoice || walkie}
+				<!-- A strip that scrolls sideways: reachable from the keyboard to scroll it. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<ul class="flex min-h-0 gap-2 overflow-x-auto pb-1" tabindex="0" aria-label="Members here">
+					{#each strip as member (member.member)}
+						<li
+							class="ui-raised flex flex-none items-center gap-2"
+							data-testid="member"
+							data-member={member.member}
+							data-speaking={member.voice?.speaking ?? false}
+							data-voice={member.voice?.state ?? 'none'}
+						>
+							{#if voice.inVoice}<QualityLamp quality={member.voice?.quality ?? null} />{/if}
+							<span
+								class={member.voice?.speaking || (member.holder && voice.inVoice)
+									? 'sprite glyph small glyph-mic ui-speaking'
+									: 'sprite glyph small glyph-mic'}
+								aria-hidden="true"
+							></span>
+							{#if member.you}
+								<span class="font-semibold">{member.callsign}</span>
+								<span class="ui-tag">You</span>
+							{:else}
+								<button
+									class="font-semibold underline decoration-dotted underline-offset-4"
+									type="button"
+									aria-haspopup="dialog"
+									onclick={(event) => openPerson(member.member, event.currentTarget)}
+									data-testid="member-open"
+								>
+									{member.callsign}
+								</button>
+							{/if}
+							{#if handOf(member.member) !== null}
+								<span class="ui-tag hand" data-testid="member-hand">
+									Hand {handOf(member.member)}
+								</span>
+							{/if}
+							{#if member.host}<span class="ui-tag amber">Host</span>{/if}
+							{#if member.holder}<span class="ui-tag tx">TX</span>{/if}
+							{#if badge(member)}<span class="ui-tag listen">{badge(member)}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{/if}
 	</section>
 

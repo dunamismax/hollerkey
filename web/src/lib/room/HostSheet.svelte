@@ -4,24 +4,37 @@
 	// waiting lobby, mute everyone, the room's mode switched live, and a new
 	// link that retires the old ones. The host sees callsigns alone (D-1, D-3).
 	import type * as p from '#lib/protocol-v1.ts';
-	import { MODE_NAMES } from '#lib/room/words.ts';
+	import { CONTROL_NAMES, MODE_NAMES } from '#lib/room/words.ts';
 
 	interface Props {
 		room: p.RoomState;
+		/** This host's member number, to show Priority Break-In when someone else holds the floor. */
+		myMember?: number | null;
 		send: (message: p.ClientMessage) => void;
+		/** Host Priority Break-In (P5B.2, D-4). */
+		onBreakIn?: () => void;
 		/** Retire every link of the room for a new one; resolves with what to say. */
 		onRotate: () => Promise<string>;
 		onClose: () => void;
 	}
 
-	let { room, send, onRotate, onClose }: Props = $props();
+	let { room, myMember = null, send, onBreakIn, onRotate, onClose }: Props = $props();
 
 	const MODES: readonly p.RoomMode[] = ['walkie_talkie', 'call', 'meeting'];
+	const FLOOR_SECONDS = [15, 30, 60, 120] as const;
 	let said = $state<string | null>(null);
 	let rotating = $state(false);
 
 	const hands = $derived(
 		room.hands.flatMap((number) => room.members.find((one) => one.member === number) ?? [])
+	);
+	const otherHolder = $derived(
+		room.mode === 'walkie_talkie' &&
+			room.floor?.control === 'single' &&
+			room.floor.holder !== null &&
+			room.floor.holder !== myMember
+			? (room.members.find((one) => one.member === room.floor?.holder) ?? null)
+			: null
 	);
 
 	async function rotate(): Promise<void> {
@@ -161,6 +174,80 @@
 					{MODE_NAMES[mode]}
 				</button>
 			{/each}
+		</div>
+	{/if}
+	{#if room.mode === 'walkie_talkie' && room.floor}
+		<div
+			class="flex flex-col gap-2 border-t border-bezel/40 pt-3"
+			role="group"
+			aria-label="Walkie-Talkie floor"
+		>
+			<h3 class="text-xs tracking-[0.15em] text-mist uppercase">Walkie-Talkie floor</h3>
+			<div class="grid grid-cols-2 gap-2">
+				<button
+					class="ui-btn small choice"
+					type="button"
+					aria-pressed={room.floor.control === 'single'}
+					onclick={() =>
+						send({
+							type: 'floor.policy',
+							room: room.id,
+							control: 'single',
+							seconds: room.floor?.seconds ?? 60
+						})}
+					data-testid="floor-single"
+				>
+					{CONTROL_NAMES.single}
+				</button>
+				<button
+					class="ui-btn small choice"
+					type="button"
+					aria-pressed={room.floor.control === 'open'}
+					onclick={() =>
+						send({
+							type: 'floor.policy',
+							room: room.id,
+							control: 'open',
+							seconds: room.floor?.seconds ?? 60
+						})}
+					data-testid="floor-open"
+				>
+					{CONTROL_NAMES.open}
+				</button>
+			</div>
+			{#if room.floor.control === 'single'}
+				<div class="flex flex-col gap-1">
+					<p class="text-xs text-mist">Max turn timer</p>
+					<div class="grid grid-cols-4 gap-2" role="group" aria-label="Max turn timer">
+						{#each FLOOR_SECONDS as seconds (seconds)}
+							<button
+								class="ui-btn small choice font-mono"
+								type="button"
+								aria-pressed={room.floor.seconds === seconds}
+								onclick={() =>
+									send({ type: 'floor.policy', room: room.id, control: 'single', seconds })}
+								data-testid="floor-seconds-{seconds}"
+							>
+								{seconds}s
+							</button>
+						{/each}
+					</div>
+				</div>
+				{#if otherHolder}
+					<button
+						class="ui-btn small transmit"
+						type="button"
+						onclick={() => {
+							if (onBreakIn) onBreakIn();
+							else send({ type: 'floor.break_in', room: room.id });
+							said = `Took the floor from ${otherHolder.callsign}.`;
+						}}
+						data-testid="floor-break-in"
+					>
+						Priority break-in ({otherHolder.callsign})
+					</button>
+				{/if}
+			{/if}
 		</div>
 	{/if}
 	{#if said}

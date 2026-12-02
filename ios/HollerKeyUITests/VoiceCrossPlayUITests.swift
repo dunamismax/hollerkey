@@ -69,7 +69,7 @@ final class VoiceCrossPlayUITests: XCTestCase {
     }
 
     func joinVoice(_ app: XCUIApplication) {
-        let join = app.buttons["voice.join"]
+        let join = talk(app)
         XCTAssertTrue(join.waitForExistence(timeout: UIWait.screen))
         join.tap()
         app.allowMicrophone()
@@ -229,14 +229,14 @@ final class VoiceCrossPlayUITests: XCTestCase {
     func testUnreachable() throws {
         let run = try run("unreachable")
         let app = enter(run)
-        app.buttons["voice.join"].tap()
+        talk(app).tap()
         app.allowMicrophone()
         // Two tries whose audio never reaches the media server, then voice ends (4504) and
         // the screen says why, in the room still.
         let problem = app.staticTexts["room.problem"]
         expect(problem, "label CONTAINS %@", "not its audio", timeout: 150)
         print("VOICE-FAILURE \(problem.label)")
-        XCTAssertTrue(app.buttons["voice.join"].waitForExistence(timeout: UIWait.sheet), "voice is not offered again")
+        XCTAssertTrue(talk(app).waitForExistence(timeout: UIWait.sheet), "voice is not offered again")
         XCTAssertTrue(app.staticTexts["room.count"].label.hasPrefix("\(run.names.count + 1) of "))
         leave(app)
     }
@@ -293,23 +293,24 @@ final class VoiceCrossPlayUITests: XCTestCase {
         let run = try run("controls")
         let app = enter(run)
         joinVoice(app)
-        let key = talk(app)
         let before = codes(app, count: 1, within: 60)
         XCTAssertEqual(before.count, 1)
         XCTAssertTrue(hears(app, frames: 100, within: 30), "the app heard nobody: \(heard(app))")
         print("VOICE-STEP talking \(now())")
         sleep(6)
 
-        // Mute via the center key in a Group Call.
-        key.tap()
-        expect(key, "label == %@", "Talk key: Muted, Tap to talk", timeout: UIWait.sheet)
+        // Mute via the Group Call dock's Mute key (P5B.2 Speaker Stage).
+        let mute = app.buttons["voice.mute"]
+        XCTAssertTrue(mute.waitForExistence(timeout: UIWait.sheet), "mute button missing in call")
+        mute.tap()
+        expect(mute, "label == %@", "Unmute", timeout: UIWait.sheet)
         print("VOICE-STEP muted \(now())")
         sleep(7)
 
         // Unmute.
         print("VOICE-STEP mutedEnd \(now())")
-        key.tap()
-        expect(key, "label == %@", "Talk key: Live, Tap to mute", timeout: UIWait.sheet)
+        mute.tap()
+        expect(mute, "label == %@", "Mute", timeout: UIWait.sheet)
         print("VOICE-STEP unmuted \(now())")
         sleep(6)
 

@@ -1,3 +1,4 @@
+import AVKit
 import HollerKeyKit
 import SwiftUI
 
@@ -42,12 +43,15 @@ struct RoomView: View {
 
     @State private var reader = TalkKeyReader()
     @State private var copied = false
-    /// The person whose sheet is open, from the member strip.
+    @State private var showPassphrase = false
+    @State private var showAudio = false
+    /// The person whose sheet is open, from the member strip or speaker stage.
     @State private var tuning: RoomMember?
     @State private var showCode = false
     @State private var showHost = false
     @Environment(\.scenePhase) private var scenePhase
     private let preferences = HollerKeyApp.preferences
+    private let audioSession = HollerKeyApp.audioSession
 
     var body: some View {
         Group {
@@ -64,13 +68,20 @@ struct RoomView: View {
                             VStack(spacing: Metrics.step * 3) {
                                 header(room)
                                 status
-                                members(room)
-                                Spacer(minLength: 0)
+                                if screen.inVoice && !screen.walkie {
+                                    speakerStage(room).frame(maxHeight: .infinity)
+                                    memberSummary(room)
+                                } else {
+                                    members(room)
+                                    Spacer(minLength: 0)
+                                }
                             }
                             .frame(maxWidth: .infinity)
                             VStack(spacing: Metrics.step * 3) {
                                 Spacer(minLength: 0)
-                                key(room)
+                                if !screen.inVoice || screen.walkie {
+                                    key(room)
+                                }
                                 controls(room)
                             }
                             .frame(width: Self.keyColumn(width: size.width))
@@ -81,9 +92,15 @@ struct RoomView: View {
                         VStack(spacing: Metrics.step * 3) {
                             header(room)
                             status
-                            key(room).frame(maxHeight: .infinity)
-                            controls(room)
-                            members(room)
+                            if screen.inVoice && !screen.walkie {
+                                speakerStage(room).frame(maxHeight: .infinity)
+                                controls(room)
+                                memberSummary(room)
+                            } else {
+                                key(room).frame(maxHeight: .infinity)
+                                controls(room)
+                                members(room)
+                            }
                         }
                         .frame(maxWidth: 560)
                         .frame(maxWidth: .infinity)
@@ -173,6 +190,17 @@ struct RoomView: View {
             HostSheet(screen: screen) { showHost = false }
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showAudio) {
+            RoomAudioSheet(
+                screen: screen,
+                preferences: preferences,
+                audioSession: audioSession,
+                showListenToggle: screen.room?.mode == .meeting
+            ) {
+                showAudio = false
+            }
+            .presentationDetents([.medium, .large])
+        }
         // A sheet about someone who has gone, or host controls no longer this guest's, closes.
         .onChange(of: connection.room?.members.map(\.ref) ?? []) { _, refs in
             if let tuning, !refs.contains(tuning.ref) { self.tuning = nil }
@@ -213,7 +241,8 @@ struct RoomView: View {
     // MARK: - The parts
 
     private func header(_ room: RoomState) -> some View {
-        HStack(spacing: Metrics.step * 2) {
+        let alone = room.members.count == 1
+        return HStack(spacing: Metrics.step * 2) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Metrics.step * 2) {
                     Text(room.name)
@@ -223,7 +252,7 @@ struct RoomView: View {
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("room.name")
-                    if link.secret != .none {
+                    if link.secret != .none || !screen.passphrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ArtView(named: "lock")
                             .frame(width: 16, height: 16)
                             .accessibilityLabel("Locked with a Room Secret")
@@ -244,6 +273,13 @@ struct RoomView: View {
                     .accessibilityValue(waitingValue)
                     .accessibilityIdentifier("room.host")
             }
+            Button {
+                showInvite = true
+            } label: {
+                glyphLabel("Invite", "link")
+            }
+            .buttonStyle(SmallKey(colours: alone ? ButtonPalette.amber : ButtonPalette.slate))
+            .accessibilityIdentifier("room.invite")
             Button("Leave") {
                 screen.leaveVoice()
                 leave()
@@ -253,55 +289,92 @@ struct RoomView: View {
         }
     }
 
-    /// The lamps and one line: fixed height, so it never pushes the key.
+    /// The lamps, unified Encrypted · Signal pill, and one line: fixed height, so it never pushes the key.
     private var status: some View {
-        VStack(alignment: .leading, spacing: Metrics.step * 2) {
-            // In a narrow column the lamps take two rows, inside the panel's fixed height.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Metrics.step * 4) {
-                    lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
-                    lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
-                    lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
-                    lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
-                }
-                VStack(alignment: .leading, spacing: Metrics.step * 2) {
-                    HStack(spacing: Metrics.step * 4) {
+        HStack(alignment: .center, spacing: Metrics.step * 2) {
+            VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                // In a narrow column the lamps take two rows, inside the panel's fixed height.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Metrics.step * 3.5) {
                         lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
                         lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
-                    }
-                    HStack(spacing: Metrics.step * 4) {
                         lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
                         lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
                     }
+                    VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                        HStack(spacing: Metrics.step * 3) {
+                            lamp("TX", lit: screen.transmitting, colour: Palette.transmit, id: "lamp.tx")
+                            lamp("RX", lit: screen.receiving, colour: Palette.signal, id: "lamp.rx")
+                        }
+                        HStack(spacing: Metrics.step * 3) {
+                            lamp("Standby", lit: screen.standby, colour: Palette.amber, id: "lamp.standby")
+                            lamp("Busy", lit: screen.busy, colour: Palette.transmit, id: "lamp.busy")
+                        }
+                    }
+                }
+                .font(.system(size: Metrics.textXS))
+                .tracking(1.5)
+                .foregroundStyle(Palette.mist.text)
+                if let problem = problem {
+                    Text(problem)
+                        .font(.system(size: Metrics.textS))
+                        .foregroundStyle(Palette.transmit.text)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("room.problem")
+                } else if let notice = connection.notice {
+                    Text(notice.text)
+                        .font(.system(size: Metrics.textS))
+                        .foregroundStyle(Palette.amberLight.text)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("room.notice")
+                } else {
+                    Text(screen.callout)
+                        .font(.system(size: Metrics.textM, weight: .semibold))
+                        .foregroundStyle(Palette.paper.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityIdentifier("room.callout")
                 }
             }
-            .font(.system(size: Metrics.textXS))
-            .tracking(1.5)
-            .foregroundStyle(Palette.mist.text)
-            if let problem = problem {
-                Text(problem)
-                    .font(.system(size: Metrics.textS))
-                    .foregroundStyle(Palette.transmit.text)
-                    .lineLimit(2)
-                    .accessibilityIdentifier("room.problem")
-            } else if let notice = connection.notice {
-                Text(notice.text)
-                    .font(.system(size: Metrics.textS))
-                    .foregroundStyle(Palette.amberLight.text)
-                    .lineLimit(2)
-                    .accessibilityIdentifier("room.notice")
-            } else {
-                Text(screen.callout)
-                    .font(.system(size: Metrics.textM, weight: .semibold))
-                    .foregroundStyle(Palette.paper.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .accessibilityIdentifier("room.callout")
+            Spacer(minLength: 0)
+            if screen.inVoice {
+                Button {
+                    showCode = true
+                } label: {
+                    HStack(spacing: Metrics.step) {
+                        ArtView(named: "shield")
+                            .frame(width: 14, height: 14)
+                            .colorMultiply(screen.voice.strangers ? Palette.transmit.color : Palette.signal.color)
+                            .accessibilityHidden(true)
+                        Text(screen.voice.strangers ? "Alert" : "E2EE")
+                            .font(.system(size: Metrics.textXS, weight: .semibold, design: .monospaced))
+                    }
+                }
+                .buttonStyle(
+                    SmallKey(
+                        colours: screen.voice.strangers ? ButtonPalette.transmit : ButtonPalette.slate,
+                        on: screen.voice.strangers
+                    )
+                )
+                .accessibilityLabel("Safety code")
+                .accessibilityValue(screen.voice.code.joined(separator: " "))
+                .accessibilityIdentifier("voice.code")
             }
         }
-        .padding(.horizontal, Metrics.step * 4)
+        .padding(.horizontal, Metrics.step * 3)
         .frame(maxWidth: .infinity, minHeight: 88, maxHeight: 88, alignment: .leading)
         .background(Palette.panel.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusM)
+                .stroke(
+                    LinearGradient(
+                        colors: [.white.opacity(0.14), .white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Status")
     }
@@ -329,25 +402,85 @@ struct RoomView: View {
     }
 
     private func key(_ room: RoomState) -> some View {
-        VStack(spacing: Metrics.step * 3) {
+        VStack(spacing: Metrics.step * 2.5) {
             TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 TalkKeyView(screen: screen, left: screen.turnLeft(at: context.date))
             }
             .frame(width: 216, height: 216)
-            HStack(spacing: Metrics.step * 3) {
-                Meter(level: screen.voice.level)
-                TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                    Text(screen.secondsLeft(at: context.date).map { "\($0)s" } ?? "--")
-                        .font(.system(size: Metrics.textS, design: .monospaced))
-                        .foregroundStyle(Palette.amber.text)
-                        .frame(width: 64)
-                        .padding(.vertical, 2)
-                        .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
-                        .accessibilityLabel(screen.secondsLeft(at: context.date).map { "\($0) seconds left" } ?? "Nobody on the air")
-                        .accessibilityIdentifier("talk.timer")
+            if !screen.inVoice {
+                HStack(spacing: Metrics.step * 1.5) {
+                    ArtView(named: "shield")
+                        .frame(width: 14, height: 14)
+                        .colorMultiply(Palette.signal.color)
+                        .accessibilityHidden(true)
+                    Text("End-to-end encrypted · no server can hear you")
+                        .font(.system(size: Metrics.textXS))
+                        .foregroundStyle(Palette.mist.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
+                .frame(height: 24)
+            } else {
+                HStack(spacing: Metrics.step * 3) {
+                    Meter(level: screen.voice.level)
+                    TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                        Text(screen.secondsLeft(at: context.date).map { "\($0)s" } ?? "--")
+                            .font(.system(size: Metrics.textS, design: .monospaced))
+                            .foregroundStyle(Palette.amber.text)
+                            .frame(width: 64)
+                            .padding(.vertical, 2)
+                            .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: Metrics.radiusS)
+                                    .stroke(.white.opacity(0.08), lineWidth: 1)
+                            )
+                            .accessibilityLabel(
+                                screen.secondsLeft(at: context.date).map { "\($0) seconds left" } ?? "Nobody on the air"
+                            )
+                            .accessibilityIdentifier("talk.timer")
+                    }
+                }
+                .frame(height: 24)
             }
-            .frame(height: 24)
+        }
+    }
+
+    /// Purpose-built live Speaker Stage for Group Calls and Group Meetings (`P5B.2`).
+    private func speakerStage(_ room: RoomState) -> some View {
+        let people = screen.stageMembers
+        let minCardWidth: CGFloat = people.count <= 4 ? 150 : 124
+        return VStack(spacing: Metrics.step * 2) {
+            ScrollView {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: minCardWidth), spacing: Metrics.step * 2.5)],
+                    spacing: Metrics.step * 2.5
+                ) {
+                    ForEach(people) { member in
+                        let you = member.ref == connection.guest?.ref
+                        SpeakerCard(
+                            member: member, you: you, host: member.member == room.host,
+                            badge: RoomWords.memberBadge(screen.voiceState(of: member)),
+                            volume: you ? nil : preferences.volume(for: member.ref),
+                            hand: screen.handPlace(of: member),
+                            mutedHere: !you && preferences.isMuted(member.ref),
+                            blocked: screen.blocked.contains(member.ref),
+                            speaking: screen.isSpeaking(member)
+                        )
+                        .onTapGesture { if !you { tuning = member } }
+                        .accessibilityAddTraits(you ? [] : .isButton)
+                        .accessibilityHint(
+                            you
+                                ? ""
+                                : "Their volume, mute, block and report\(screen.isHost ? ", and your host controls for them" : "")."
+                        )
+                    }
+                }
+                .padding(.vertical, Metrics.step)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("room.stage")
+            Meter(level: screen.voice.level)
+                .frame(height: 20)
         }
     }
 
@@ -356,89 +489,170 @@ struct RoomView: View {
             if !screen.inVoice {
                 HStack(spacing: Metrics.step * 2) {
                     Button {
-                        Task { await screen.joinVoice(microphone: true) }
-                    } label: {
-                        glyphLabel("Join voice", "mic")
-                    }
-                    .buttonStyle(SmallKey(colours: ButtonPalette.amber, wide: true))
-                    .accessibilityIdentifier("voice.join")
-                    Button {
                         Task { await screen.joinVoice(microphone: false) }
                     } label: {
                         glyphLabel("Listen only", "listen")
                     }
                     .buttonStyle(SmallKey(wide: true))
+                    .disabled(screen.joining)
                     .accessibilityIdentifier("voice.listen")
+                    if room.mode == .meeting {
+                        handKey(stacked: false)
+                    } else if room.members.count == 1 {
+                        Button(copied ? "Copied" : "Copy link") {
+                            UIPasteboard.general.url = invites.link.url()
+                            copied = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(2))
+                                copied = false
+                            }
+                        }
+                        .buttonStyle(SmallKey())
+                        .accessibilityIdentifier("room.quickCopy")
+                    }
+                    if link.secret == .none {
+                        Button {
+                            showPassphrase.toggle()
+                        } label: {
+                            glyphLabel("Passphrase", "lock")
+                        }
+                        .buttonStyle(SmallKey(on: showPassphrase))
+                        .accessibilityLabel("Have a passphrase?")
+                        .accessibilityIdentifier("voice.passphraseToggle")
+                    }
                 }
-                .disabled(screen.joining)
-                // The hand and the host's controls need no voice, as the page's.
-                HStack(spacing: Metrics.step * 2) {
-                    handKey(stacked: false)
-                    inviteKey(stacked: false)
-                    Spacer(minLength: 0)
+                if link.secret == .none && showPassphrase {
+                    SecureField("Enter room passphrase", text: $screen.passphrase)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .padding(.horizontal, Metrics.step * 2.5)
+                        .frame(minHeight: 44)
+                        .background(Palette.well.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Metrics.radiusS)
+                                .stroke(Palette.bezel.color.opacity(0.65), lineWidth: 1)
+                        )
+                        .foregroundStyle(Palette.paper.text)
+                        .accessibilityLabel("Room passphrase")
+                        .accessibilityIdentifier("voice.passphrase")
                 }
             } else {
+                // Calm, fixed-coordinate 4-control thumb dock (`P5B.2`).
                 HStack(spacing: Metrics.step * 2) {
-                    control(screen.voice.deafened ? "Hear" : "Deafen", "deafen", on: screen.voice.deafened, id: "voice.deafen") {
-                        screen.toggleDeafen()
+                    if screen.walkie {
+                        control(
+                            screen.voice.deafened ? "Hear" : "Deafen", "deafen",
+                            on: screen.voice.deafened, id: "voice.deafen"
+                        ) {
+                            screen.toggleDeafen()
+                        }
+                        control(
+                            screen.voice.listening ? "Talk" : "Listen", "listen",
+                            on: screen.voice.listening, id: "voice.listening"
+                        ) {
+                            screen.toggleListening()
+                        }
+                        outputKey
+                        control(
+                            screen.toggle ? "Tap" : "Hold", "radio",
+                            on: screen.toggle, id: "voice.talkMode"
+                        ) {
+                            screen.toggle.toggle()
+                        }
+                    } else {
+                        Button {
+                            screen.toggleMute()
+                        } label: {
+                            glyphLabel(
+                                screen.voice.muted ? "Unmute" : "Mute",
+                                screen.voice.muted ? "mic-off" : "mic"
+                            )
+                            .labelStyle(StackedLabel())
+                        }
+                        .buttonStyle(
+                            SmallKey(
+                                colours: screen.voice.muted ? ButtonPalette.transmit : ButtonPalette.slate,
+                                on: screen.voice.muted,
+                                wide: true
+                            )
+                        )
+                        .disabled(screen.voice.listening)
+                        .accessibilityLabel(screen.voice.muted ? "Unmute" : "Mute")
+                        .accessibilityAddTraits(screen.voice.muted ? .isSelected : [])
+                        .accessibilityIdentifier("voice.mute")
+                        control(
+                            screen.voice.deafened ? "Hear" : "Deafen", "deafen",
+                            on: screen.voice.deafened, id: "voice.deafen"
+                        ) {
+                            screen.toggleDeafen()
+                        }
+                        if room.mode == .meeting {
+                            handKey(stacked: true)
+                        } else {
+                            control(
+                                screen.voice.listening ? "Talk" : "Listen", "listen",
+                                on: screen.voice.listening, id: "voice.listening"
+                            ) {
+                                screen.toggleListening()
+                            }
+                        }
+                        outputKey
                     }
-                    control(screen.voice.listening ? "Talk" : "Listen", "listen", on: screen.voice.listening, id: "voice.listening") {
-                        screen.toggleListening()
-                    }
-                    control("Beeps", "signal", on: screen.earcons, id: "voice.earcons") { screen.earcons.toggle() }
-                    handKey(stacked: true)
-                    inviteKey(stacked: true)
                 }
-                // Shorter words when the row cannot hold the full ones (the key column of a
-                // phone held sideways or a small window), meaning the same to VoiceOver.
-                ViewThatFits(in: .horizontal) {
-                    voiceRow(short: false)
-                    voiceRow(short: true)
+                HStack(spacing: Metrics.step * 2) {
+                    if screen.canHostBreakIn {
+                        Button("Break in") { screen.breakIn() }
+                            .buttonStyle(SmallKey(colours: ButtonPalette.transmit))
+                            .accessibilityIdentifier("room.breakIn")
+                    } else if screen.walkie && !screen.latched && !screen.toggle && !screen.voice.listening {
+                        Text("Slide up to latch")
+                            .font(.system(size: Metrics.textXS))
+                            .foregroundStyle(Palette.haze.text)
+                    }
+                    #if DEBUG
+                        // Who the app hears, for ios/voice-crossplay.sh (P5.6a): not drawn.
+                        Text(screen.voice.heardSummary.isEmpty ? "none" : screen.voice.heardSummary)
+                            .font(.system(size: 1))
+                            .foregroundStyle(.clear)
+                            .frame(width: 1, height: 1)
+                            .accessibilityIdentifier("voice.heard")
+                    #endif
+                    Spacer(minLength: 0)
+                    Button("Disconnect voice") { screen.leaveVoice() }
+                        .buttonStyle(SmallKey())
+                        .accessibilityIdentifier("voice.leave")
                 }
             }
         }
         .frame(height: 44 * 2 + Metrics.step * 2, alignment: .top)
     }
 
-    private func voiceRow(short: Bool) -> some View {
-        HStack(spacing: Metrics.step * 2) {
-            if screen.walkie {
-                Button(short ? (screen.toggle ? "Tap" : "Hold") : (screen.toggle ? "Tap mode" : "Hold mode")) {
-                    screen.toggle.toggle()
-                }
-                .buttonStyle(SmallKey(on: screen.toggle))
-                .accessibilityLabel(screen.toggle ? "Tap mode" : "Hold mode")
-                .accessibilityAddTraits(screen.toggle ? .isSelected : [])
-                .accessibilityIdentifier("voice.talkMode")
+    private var outputKey: some View {
+        Button {
+            showAudio = true
+        } label: {
+            Label {
+                Text(audioSession.route.label)
+                    .lineLimit(1)
+            } icon: {
+                Image(systemName: Self.routeIcon(audioSession.route))
+                    .font(.system(size: 15, weight: .semibold))
             }
-            Button("Code") { showCode = true }
-                .buttonStyle(SmallKey(on: screen.voice.strangers))
-                .accessibilityLabel("Safety code")
-                .accessibilityValue(screen.voice.code.joined(separator: " "))
-                .accessibilityIdentifier("voice.code")
-            #if DEBUG
-                // Who the app hears, for ios/voice-crossplay.sh (P5.6a): not drawn.
-                Text(screen.voice.heardSummary.isEmpty ? "none" : screen.voice.heardSummary)
-                    .font(.system(size: 1))
-                    .foregroundStyle(.clear)
-                    .frame(width: 1, height: 1)
-                    .accessibilityIdentifier("voice.heard")
-            #endif
-            Button(copied ? "Copied" : short ? "Copy" : "Copy link") {
-                UIPasteboard.general.url = invites.link.url()
-                copied = true
-                Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    copied = false
-                }
-            }
-            .buttonStyle(SmallKey())
-            .accessibilityLabel(copied ? "Copied" : "Copy link")
-            .accessibilityIdentifier("room.copy")
-            Spacer(minLength: 0)
-            Button("Leave voice") { screen.leaveVoice() }
-                .buttonStyle(SmallKey())
-                .accessibilityIdentifier("voice.leave")
+            .labelStyle(StackedLabel())
+        }
+        .buttonStyle(SmallKey(wide: true))
+        .accessibilityLabel("Audio output: \(audioSession.route.label)")
+        .accessibilityIdentifier("voice.output")
+    }
+
+    static func routeIcon(_ route: AudioRoute) -> String {
+        switch route {
+        case .speaker: "speaker.wave.2.fill"
+        case .receiver: "phone.fill"
+        case .bluetooth: "airpodspro"
+        case .headphones: "headphones"
+        case .other: "speaker.wave.2"
         }
     }
 
@@ -458,21 +672,6 @@ struct RoomView: View {
         .accessibilityLabel(screen.handRaised ? "Lower your hand" : "Raise your hand")
         .accessibilityAddTraits(screen.handRaised ? .isSelected : [])
         .accessibilityIdentifier("room.hand")
-    }
-
-    /// The Invite Sheet's key (P4.3c): the QR code, the link, codes and the dial.
-    private func inviteKey(stacked: Bool) -> some View {
-        Button {
-            showInvite = true
-        } label: {
-            if stacked {
-                glyphLabel("Invite", "qr").labelStyle(StackedLabel())
-            } else {
-                glyphLabel("Invite", "qr")
-            }
-        }
-        .buttonStyle(SmallKey(wide: stacked))
-        .accessibilityIdentifier("room.invite")
     }
 
     /// How many wait in the lobby, for the Host key's VoiceOver value.
@@ -496,6 +695,21 @@ struct RoomView: View {
         } icon: {
             ArtView(named: glyph).frame(width: 16, height: 16).accessibilityHidden(true)
         }
+    }
+
+    /// Slim summary bar shown when the Speaker Stage already displays everyone in the center.
+    private func memberSummary(_ room: RoomState) -> some View {
+        HStack(spacing: Metrics.step * 2) {
+            Text(RoomWords.hereCount(room.members.count, of: room.capacity).uppercased())
+                .accessibilityLabel(RoomWords.hereCount(room.members.count, of: room.capacity))
+                .accessibilityIdentifier("room.count")
+            Tag(RoomWords.roomKind(room))
+            Tag(RoomWords.keepName(persistent: room.persistent))
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: Metrics.textXS))
+        .tracking(1.5)
+        .foregroundStyle(Palette.mist.text)
     }
 
     /// Who is here: one strip, its height fixed, scrolling sideways.
@@ -785,6 +999,204 @@ struct StackedLabel: LabelStyle {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+/// A speaker card on the Group Call & Group Meeting Speaker Stage (`P5B.2`).
+struct SpeakerCard: View {
+    let member: RoomMember
+    let you: Bool
+    let host: Bool
+    let badge: String?
+    var volume: Double?
+    var hand: Int?
+    var mutedHere = false
+    var blocked = false
+    var speaking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+            HStack {
+                ArtView(named: badge == "Muted" ? "mic-off" : badge == "Deafened" ? "deafen" : badge == "Listening" ? "listen" : "mic")
+                    .frame(width: 20, height: 20)
+                    .colorMultiply(speaking ? Palette.signal.color : Palette.paper.color)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                if speaking {
+                    Lamp(lit: true, colour: Palette.signal)
+                } else if hand != nil {
+                    Lamp(lit: true, colour: Palette.violetLight)
+                }
+            }
+            Text(member.callsign)
+                .font(.system(size: Metrics.textM, weight: .semibold))
+                .foregroundStyle(Palette.paper.text)
+                .lineLimit(1)
+            HStack(spacing: Metrics.step) {
+                if you { Tag("You") }
+                if host { Tag("Host", colour: Palette.amber) }
+                if let hand { Tag("Hand \(hand)", colour: Palette.violetLight) }
+                if let badge { Tag(badge, colour: Palette.blueLight) }
+                if blocked {
+                    Tag("Blocked", colour: Palette.transmit)
+                } else if mutedHere {
+                    Tag("Muted here", colour: Palette.transmit)
+                } else if let volume, volume != 1 {
+                    Tag("\(Int((volume * 100).rounded()))%", colour: Palette.amber)
+                }
+            }
+        }
+        .padding(Metrics.step * 3)
+        .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+        .background(Palette.panel.color, in: RoundedRectangle(cornerRadius: Metrics.radiusM))
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.radiusM)
+                .stroke(
+                    speaking
+                        ? Palette.signal.color
+                        : hand != nil ? Palette.violetLight.color : .white.opacity(0.08),
+                    lineWidth: speaking ? 2 : 1
+                )
+        )
+        .shadow(color: speaking ? Palette.signal.color.opacity(0.35) : .clear, radius: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(speaking ? "Speaking" : "")
+        .accessibilityIdentifier("room.member")
+    }
+}
+
+/// In-room Audio Output & Radio Beeps sheet (`P5B.2`, `P5B.3`): Speakerphone / Earpiece
+/// toggle routed strictly through `VoiceAudioSession`, native `AVRoutePickerView` for
+/// AirPods / Bluetooth / AirPlay routes, Radio Beeps toggle + test cue, and Listen-only
+/// toggle for Meetings.
+struct RoomAudioSheet: View {
+    @Bindable var screen: RoomScreen
+    @Bindable var preferences: VoicePreferences
+    let audioSession: VoiceAudioSession
+    let showListenToggle: Bool
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.step * 4) {
+                    VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                        Text("AUDIO OUTPUT")
+                            .font(.system(size: Metrics.textXS))
+                            .tracking(1.5)
+                            .foregroundStyle(Palette.mist.text)
+                            .accessibilityAddTraits(.isHeader)
+                        HStack(spacing: Metrics.step * 2) {
+                            Button {
+                                audioSession.setSpeaker(true)
+                            } label: {
+                                Label("Speaker", systemImage: "speaker.wave.2.fill")
+                            }
+                            .buttonStyle(SmallKey(on: audioSession.route == .speaker, wide: true))
+                            .accessibilityAddTraits(audioSession.route == .speaker ? .isSelected : [])
+                            .accessibilityIdentifier("audio.speaker")
+                            Button {
+                                audioSession.setSpeaker(false)
+                            } label: {
+                                Label("Earpiece", systemImage: "phone.fill")
+                            }
+                            .buttonStyle(SmallKey(on: audioSession.route == .receiver, wide: true))
+                            .accessibilityAddTraits(audioSession.route == .receiver ? .isSelected : [])
+                            .accessibilityIdentifier("audio.receiver")
+                        }
+                        HStack(spacing: Metrics.step * 2) {
+                            Text("AirPods, Bluetooth & AirPlay")
+                                .font(.system(size: Metrics.textS))
+                                .foregroundStyle(Palette.paper.text)
+                            Spacer()
+                            SystemRoutePicker()
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel("Choose AirPods or Bluetooth output")
+                                .accessibilityIdentifier("audio.routePicker")
+                        }
+                        .padding(.horizontal, Metrics.step * 3)
+                        .padding(.vertical, Metrics.step)
+                        .background(Palette.raised.color, in: RoundedRectangle(cornerRadius: Metrics.radiusS))
+                    }
+                    if showListenToggle {
+                        VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                            Text("MICROPHONE")
+                                .font(.system(size: Metrics.textXS))
+                                .tracking(1.5)
+                                .foregroundStyle(Palette.mist.text)
+                            Button {
+                                screen.toggleListening()
+                            } label: {
+                                Label {
+                                    Text(screen.voice.listening ? "Use microphone" : "Switch to listen only")
+                                } icon: {
+                                    ArtView(named: "listen").frame(width: 16, height: 16).accessibilityHidden(true)
+                                }
+                            }
+                            .buttonStyle(SmallKey(on: screen.voice.listening, wide: true))
+                            .accessibilityIdentifier("voice.listening")
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                        Text("RADIO BEEPS")
+                            .font(.system(size: Metrics.textXS))
+                            .tracking(1.5)
+                            .foregroundStyle(Palette.mist.text)
+                        Toggle("Key clicks, Roger Beeps & chimes", isOn: $screen.earcons)
+                            .font(.system(size: Metrics.textS))
+                            .foregroundStyle(Palette.paper.text)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("voice.earcons")
+                        Button("Test radio beep") {
+                            RadioCues.shared.play(.roger, voice: screen.voice)
+                        }
+                        .buttonStyle(SmallKey())
+                        .disabled(!screen.earcons)
+                        .accessibilityIdentifier("audio.testBeep")
+                    }
+                    VStack(alignment: .leading, spacing: Metrics.step * 2) {
+                        Text("VOICE QUALITY")
+                            .font(.system(size: Metrics.textXS))
+                            .tracking(1.5)
+                            .foregroundStyle(Palette.mist.text)
+                        HStack(spacing: Metrics.step * 2) {
+                            ForEach(VoicePreset.allCases, id: \.self) { preset in
+                                Button(preset.name) { preferences.preset = preset }
+                                    .buttonStyle(SmallKey(on: preferences.preset == preset, wide: true))
+                                    .accessibilityAddTraits(preferences.preset == preset ? .isSelected : [])
+                                    .accessibilityIdentifier("audio.preset.\(preset.rawValue)")
+                            }
+                        }
+                    }
+                }
+                .padding(Metrics.step * 4)
+            }
+            .background(Palette.chassis.color.ignoresSafeArea())
+            .navigationTitle("Audio & Output")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: close).accessibilityIdentifier("audio.done")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("audio.sheet")
+    }
+}
+
+/// Native iOS AirPods / Bluetooth / AirPlay output picker (`AVRoutePickerView`, `P5B.3`),
+/// leaving all audio session ownership to `VoiceAudioSession`.
+struct SystemRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.activeTintColor = UIColor(Palette.amber.color)
+        picker.tintColor = UIColor(Palette.paper.color)
+        picker.prioritizesVideoDevices = false
+        return picker
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
 /// A key in the kit's colours: a face, an edge and a label, 44 points tall at least.

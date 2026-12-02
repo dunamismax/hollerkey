@@ -45,7 +45,7 @@ final class WalkieTalkieUITests: XCTestCase {
         let talk = app.descendants(matching: .any)["talk.key"]
         XCTAssertTrue(talk.label.hasPrefix("Talk key: Join"))
 
-        app.buttons["voice.join"].tap()
+        talk.tap()
         expect(talk, "label == %@", "Talk key: Key, Hold to talk", timeout: UIWait.screen)
         XCTAssertEqual(lamp(app, "lamp.standby").value as? String, "On")
         // A slide up the key latches it: the server grants the floor and the key keys up.
@@ -76,8 +76,8 @@ final class WalkieTalkieUITests: XCTestCase {
         let callout = app.staticTexts["room.callout"]
         XCTAssertTrue(callout.waitForExistence(timeout: UIWait.screen), "no room screen")
         expect(app.staticTexts["room.count"], "label == %@", "2 of 50 here")
-        app.buttons["voice.join"].tap()
         let talk = app.descendants(matching: .any)["talk.key"]
+        talk.tap()
         expect(talk, "label == %@", "Talk key: Key, Hold to talk", timeout: UIWait.screen)
 
         try await other.claim()

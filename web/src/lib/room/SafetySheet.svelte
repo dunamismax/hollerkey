@@ -8,18 +8,23 @@
 	// authenticator, the same on every screen, and the Room Secret is named by
 	// its kind alone.
 	import type * as p from '#lib/protocol-v1.ts';
-	import type { GroupView, RoomSecret } from '#lib/room/voice.svelte.ts';
+	import type { GroupView, RoomSecret, Telemetry } from '#lib/room/voice.svelte.ts';
 
 	interface Props {
 		words: string[];
 		group: GroupView | null;
+		telemetry?: Telemetry | null;
 		members: p.RoomMember[];
 		secret: RoomSecret['kind'];
 		strangers: boolean;
 		onClose: () => void;
 	}
 
-	let { words, group, members, secret, strangers, onClose }: Props = $props();
+	let { words, group, telemetry = null, members, secret, strangers, onClose }: Props = $props();
+
+	const ms = (value: number | null | undefined) =>
+		value === null || value === undefined ? '—' : `${value} ms`;
+	const locked = $derived(secret === 'link' || secret === 'passphrase');
 
 	const SECRET_WORDS: Record<RoomSecret['kind'], string> = {
 		link: 'Locked with a Room Secret from the link. The server never sees it.',
@@ -48,7 +53,7 @@
 
 <div
 	id="safety-code"
-	class="ui-panel absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[min(60svh,420px)] flex-col gap-2 overflow-y-auto"
+	class="ui-panel fixed inset-x-4 top-16 z-20 mx-auto flex max-h-[calc(100svh-5rem)] max-w-[440px] flex-col gap-3 overflow-y-auto"
 	role="region"
 	aria-label="Safety code"
 	tabindex="-1"
@@ -111,4 +116,44 @@
 			</ul>
 		</details>
 	{/if}
+	<div class="flex flex-col gap-2 border-t border-bezel/40 pt-3">
+		<h3 class="text-xs tracking-[0.15em] text-mist uppercase">Connection & encryption</h3>
+		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-s" data-testid="telemetry">
+			<dt class="text-mist">Frames</dt>
+			<dd class="font-mono break-all text-paper" data-testid="telemetry-cipher">
+				SFrame AES_128_GCM_SHA256_128
+			</dd>
+			<dt class="text-mist">Group</dt>
+			<dd class="font-mono break-all text-paper">MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519</dd>
+			<dt class="text-mist">Epoch</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-epoch">
+				{group ? `${group.epoch} (leaf ${group.leaf})` : '—'}
+			</dd>
+			<dt class="text-mist">Room Secret</dt>
+			<dd class="text-paper" data-testid="telemetry-psk">
+				{#if locked}<span class="ui-tag amber">
+						<span class="sprite glyph small glyph-lock" aria-hidden="true"></span>PSK bound
+					</span>{:else}None{/if}
+			</dd>
+			<dt class="text-mist">Opus</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-bitrate">
+				{telemetry ? `${telemetry.bitrate / 1000} kbps` : '—'}
+			</dd>
+			<dt class="text-mist">Round trip</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-rtt">{ms(telemetry?.rtt)}</dd>
+			<dt class="text-mist">Jitter</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-jitter">{ms(telemetry?.jitter)}</dd>
+			<dt class="text-mist">Loss</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-loss">
+				{telemetry ? `${(telemetry.loss * 100).toFixed(1)}%` : '—'}
+			</dd>
+			<dt class="text-mist">Transport</dt>
+			<dd class="font-mono text-paper" data-testid="telemetry-transport">
+				{telemetry?.transport?.toUpperCase() ?? '—'}
+			</dd>
+		</dl>
+		<p class="text-xs text-mist">
+			The voice service forwards frames it cannot open and never records them.
+		</p>
+	</div>
 </div>

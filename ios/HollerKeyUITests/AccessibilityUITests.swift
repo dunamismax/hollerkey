@@ -103,9 +103,10 @@ final class AccessibilityUITests: XCTestCase {
         app.launchEnvironment["HOLLERKEY_VOICE"] = "silent"
         app.launchToConsole()
         app.open(InviteLinks.link(code, server: server))
-        XCTAssertTrue(app.buttons["voice.join"].waitForExistence(timeout: UIWait.screen), "no room screen")
+        let talk = element(app, "talk.key")
+        XCTAssertTrue(talk.waitForExistence(timeout: UIWait.screen), "no room screen")
         audit(app, "a channel, out of voice")
-        app.buttons["voice.join"].tap()
+        talk.tap()
         XCTAssertTrue(app.buttons["voice.leave"].waitForExistence(timeout: UIWait.screen), "not in voice")
         audit(app, "a channel, in voice")
 
